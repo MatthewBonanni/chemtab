@@ -414,7 +414,7 @@ Expert keys live in `[flamelets]` (source, continuation steps, `Z` resolution, b
 and `[table.grid.<axis>]` (kind, clustering), all defaulted. A first table in three commands:
 
 ```bash
-pip install chemtab
+uv pip install chemtab
 chemtab init h2-air            # writes chemtab.toml from a preset
 chemtab run chemtab.toml       # solve, build, check, write h2_fpv.h5 and report.html
 ```
