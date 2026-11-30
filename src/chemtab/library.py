@@ -32,6 +32,8 @@ class Flamelet:
 
 @dataclass(frozen=True)
 class Library:
+    """The flamelets of one mechanism, pressure and pair of streams on a common Z grid."""
+
     mechanism: str
     pressure: float
     fuel: Stream
@@ -42,6 +44,7 @@ class Library:
 
     @property
     def Z_st(self) -> float:
+        """The stoichiometric mixture fraction."""
         return self.streams.Z_st
 
     def progress(self, gas: ct.Solution, weights: Mapping[str, float]) -> Array:
@@ -49,10 +52,12 @@ class Library:
         return np.array([f.Y @ weight_vector(gas, weights) for f in self.flamelets])
 
     def C_st(self, gas: ct.Solution, weights: Mapping[str, float]) -> Array:
+        """C at Z_st of every flamelet, the label that orders them."""
         return np.array([np.interp(self.Z_st, self.Z, c) for c in self.progress(gas, weights)])
 
 
 def weight_vector(gas: ct.Solution, weights: Mapping[str, float]) -> Array:
+    """Progress-variable weights by species name as a vector over the mechanism's species."""
     w = np.zeros(gas.n_species)
     for name, value in weights.items():
         w[gas.species_index(name)] = value
