@@ -1,42 +1,32 @@
 # chemtab
 
-A chemistry table generator for CFD. chemtab computes the thermochemical
-states of a combustion model (steady flamelets for flamelet/progress-variable
-(FPV) tables first, then FGM, heat loss, pressure and more), integrates
-presumed PDFs, places the table's nodes to meet an interpolation tolerance, and
-writes the table in [Mallard](https://github.com/MatthewBonanni/mallard)'s
-format.
+Chemistry tables for CFD. chemtab solves the steady flamelet equations in
+mixture-fraction space with any [Cantera](https://cantera.org) mechanism and
+traces the whole S-curve, stable branch, extinction and unstable branch, in one
+pass of arc-length continuation. It is written to produce tables for
+[Mallard](https://github.com/MatthewBonanni/mallard).
 
-**Status: early development.** The agreed design is in
-[docs/design.md](docs/design.md). Implemented so far: the steady flamelet
-solver in mixture-fraction space with arclength continuation
-(`chemtab.sources.zspace`), validated in [docs/spike-zspace.md](docs/spike-zspace.md).
+Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
+[`docs/`](docs/index.md).
+
+## Install
+
+```bash
+uv venv
+uv pip install "chemtab @ git+https://github.com/MatthewBonanni/chemtab"
+```
 
 ## Development
 
 ```bash
 uv venv
 uv pip install -e ".[dev]"
-uv run pytest
+uv run pytest                      # tests, docstring coverage and a strict docs build
 uv run ruff check . && uv run mypy
+uv run mkdocs serve                # the documentation at http://127.0.0.1:8000
 ```
 
-## Planned use
-
-```bash
-uv pip install chemtab
-chemtab init h2-air        # writes chemtab.toml for a sample case
-chemtab run chemtab.toml   # solves the flamelets and writes the table
-```
-
-Python users get the same thing from `chemtab.build(config)`, which returns the
-table as NumPy arrays with named axes.
-
-## Acknowledgments
-
-chemtab is inspired by [FPVgen](https://github.com/IhmeGroup/FPVgen) (written by Matthew Bonanni at FX Lab (Ihme
-Group), Stanford University), which generates FPV tables from Cantera
-counterflow flames.
+Figures in the documentation are light/dark SVG pairs drawn by `tools/docs/*.py`.
 
 ## Bundled mechanisms
 
@@ -45,6 +35,12 @@ counterflow flames.
 <https://web.stanford.edu/group/haiwanglab/FFCM2>), unchanged except for a
 header naming its source. `chemtab.mechanism.mechanism_path("ffcm2.yaml")`
 resolves it; Cantera's own mechanisms resolve by name as usual.
+
+## Acknowledgments
+
+chemtab is inspired by [FPVgen](https://github.com/IhmeGroup/FPVgen) (written by Matthew Bonanni at FX Lab (Ihme
+Group), Stanford University), which generates FPV tables from Cantera
+counterflow flames.
 
 ## License
 
