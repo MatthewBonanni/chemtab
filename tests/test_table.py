@@ -50,6 +50,13 @@ def test_beta_weights_exact_for_piecewise_linear(mean: float, sz: float) -> None
     assert w @ Z == pytest.approx(mean, abs=1e-12)
 
 
+def test_beta_weights_are_never_negative() -> None:
+    """A mean of nonnegative mass fractions must be nonnegative, which Mallard's table checks."""
+    z = np.linspace(0.0, 1.0, 201)
+    w = np.array([beta_weights(z, m, sz) for m in z[1:-1] for sz in (1e-3, 0.01, 0.1, 0.5, 0.9)])
+    assert w.min() >= 0.0
+
+
 def test_beta_weights_limits() -> None:
     m = 0.37
     assert beta_weights(Z, m, 0.0) @ PHI == pytest.approx(np.interp(m, Z, PHI), abs=1e-14)

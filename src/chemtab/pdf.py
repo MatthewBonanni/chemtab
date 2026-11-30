@@ -15,7 +15,8 @@ def beta_weights(z: Array, mean: float, sz: float) -> Array:
     sz is the normalized variance var / (mean (1 - mean)). On a segment [z_i, z_i+1] of width h,
     int phi P dz = (phi_i (z_i+1 dF - dG) + phi_i+1 (dG - z_i dF)) / h, with F(z) = I_z(a, b) the
     beta CDF and G(z) = mean I_z(a + 1, b) its first moment. sz = 0 is a delta at the mean; sz = 1,
-    and means at 0 or 1, are deltas at z = 0 and z = 1 with weights 1 - mean and mean.
+    and means at 0 or 1, are deltas at z = 0 and z = 1 with weights 1 - mean and mean. Both
+    segment integrals are nonnegative; they are clipped at zero against cancellation.
     """
     z = np.asarray(z, dtype=float)
     w = np.zeros_like(z)
@@ -32,8 +33,8 @@ def beta_weights(z: Array, mean: float, sz: float) -> Array:
     F = betainc(a, b, z)
     G = mean * betainc(a + 1.0, b, z)
     dF, dG, h = np.diff(F), np.diff(G), np.diff(z)
-    w[:-1] += (z[1:] * dF - dG) / h
-    w[1:] += (dG - z[:-1] * dF) / h
+    w[:-1] += np.maximum(z[1:] * dF - dG, 0.0) / h
+    w[1:] += np.maximum(dG - z[:-1] * dF, 0.0) / h
     return w
 
 
