@@ -67,7 +67,10 @@ def short(x: Any) -> Any:
 
 # ------------------------------------------------------------------ Cantera counterflow reference
 def counterflow(name: str) -> dict[str, Any]:
-    """Unity-Lewis counterflow flames along the S-curve by two-point control (Cantera's own continuation).
+    """Unity-Lewis counterflow flames along the S-curve: the stable branch by strain scaling (inlet
+    mass fluxes and velocity profiles doubled on the fixed domain) until a step lowers T_max by 100 K
+    or extinguishes, then two-point control (Cantera's own continuation) through the turning point
+    and down the unstable branch.
 
     With unity Lewis number the counterflow is an exact Z-space flamelet
     with its own chi(Z) = 2 D |dZ/dx|^2, D = lambda/(rho cp), so the profiles are stored to rerun the
@@ -117,9 +120,39 @@ def counterflow(name: str) -> dict[str, Any]:
             Yx=f.Y[:, order].copy(),
         )
 
+    def report(p: dict[str, Any]) -> None:
+        print(
+            f"{name}: T_max {p['T_max']:7.1f} K  chi_st {p['chi_st']:10.4g} 1/s  C_st {p['C_st']:.4f}",
+            flush=True,
+        )
+
     t0 = time.perf_counter()
     f.solve(loglevel=0, auto=True)
     points = [record()]
+    T_in = max(fuel.T, AIR.T)
+    burning = T_in + 0.25 * (points[0]["T_max"] - T_in)
+    k = 2.0
+    while True:
+        saved = f.to_array()
+        x = (f.grid - f.grid[0]) / (f.grid[-1] - f.grid[0])
+        f.fuel_inlet.mdot *= k
+        f.oxidizer_inlet.mdot *= k
+        f.set_profile("velocity", x, f.velocity * k)
+        f.set_profile("spreadRate", x, f.spread_rate * k)
+        f.set_profile("Lambda", x, f.L * k**2)
+        try:
+            f.solve(loglevel=0)
+            ok = f.T.max() > burning
+        except ct.CanteraError:
+            ok = False
+        if ok:
+            points.append(record())
+            report(points[-1])
+            if points[-2]["T_max"] - points[-1]["T_max"] > 100.0:
+                break
+        else:
+            f.from_array(saved)
+            break
     f.two_point_control_enabled = True
     sign, dT = 1.0, 10.0
     while len(points) < 600:
@@ -138,10 +171,7 @@ def counterflow(name: str) -> dict[str, Any]:
         if ok:
             points.append(p)
             dT = min(1.3 * dT, 20.0)
-            print(
-                f"{name}: T_max {p['T_max']:7.1f} K  chi_st {p['chi_st']:10.4g} 1/s  C_st {p['C_st']:.4f}",
-                flush=True,
-            )
+            report(p)
         else:
             f.from_array(saved)
             dT /= 2

@@ -59,7 +59,7 @@ def s_curves(out: Path) -> None:
             ax.set_title(z["label"], fontsize=10)
             ax.grid(alpha=0.3, which="both", lw=0.5)
         row[1].set_yscale("log")
-        row[0].legend(fontsize=8, loc="lower left")
+        row[0].legend(fontsize=8, loc="upper right")
     fig.tight_layout()
     fig.savefig(out / "s_curves.svg")
     plt.close(fig)
