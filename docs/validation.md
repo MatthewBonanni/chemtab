@@ -23,11 +23,18 @@ hydrogen and \(Y_{CO_2} + Y_{CO} + Y_{H_2O} + Y_{H_2}\) for methane. chemtab use
 ![S-curves of both cases against Cantera's counterflow flames](images/s-curves-light.svg#gh-light-mode-only)
 ![S-curves of both cases against Cantera's counterflow flames](images/s-curves-dark.svg#gh-dark-mode-only)
 
-Peak temperature and progress variable \(C\) at \(Z_{st}\) against \(\chi_{st}\): chemtab with the
-erfc profile (blue), chemtab with the counterflow's \(\chi(Z)\) at extinction (orange), and the
-Cantera counterflow flames (circles). Solid lines are the burning branch, dashed lines the unstable
-branch and dotted lines the extinguished branch. The counterflow flames cover the burning and
-unstable branches only; the extinguished branch is chemtab's alone.
+Peak temperature and progress variable \(C\) at \(Z_{st}\) against \(\chi_{st}\). Each small filled
+marker is one flamelet chemtab solved, with the erfc \(\chi(Z)\): burning branch (circles, solid),
+unstable branch (squares, dashed) and extinguished branch (triangles, dotted). The thin lines only
+join neighbors; nothing is fitted or extrapolated. The open circles are the Cantera counterflow
+flames, the independent reference.
+
+The counterflow flames cover less of the curve. Strain scaling starts the burning branch from a flame
+on a fixed domain, 10 cm for H2/N2 and 2 cm for CH4, at 0.32 and 2.1 1/s, and two-point control stops
+on the unstable branch near 0.47 and 0.43 1/s, where it no longer converges. Lower \(\chi_{st}\)
+needs a domain wider in proportion to \(\chi_{st}^{-1/2}\), 10 times wider for each factor of 100,
+with the grid to match. chemtab's flamelets below that, down to 0.01 1/s, are each solved the same way
+as the rest. The reference does not compute the extinguished branch; it is chemtab's alone.
 
 Along the burning branch, at the counterflow's \(\chi_{st}\), chemtab's peak temperature is within
 20 K (1.6%, H2/N2) and 13 K (0.7%, CH4) of the counterflow's, and the source of \(C\) at \(Z_{st}\)
@@ -54,8 +61,14 @@ through the three points around the largest \(\chi_{st}\).
 | CH4: \(T_{max}\) (K) | 1789 | 1790 | +1.0 K | 1789 | −0.2 K |
 
 With the counterflow's own \(\chi(Z)\) the differences in extinction \(\chi_{st}\) fall to 0.1% and
-0.3%, and the curves overlap the counterflow's. What remains is that the counterflow's profile
-changes along the S-curve, while a prescribed one cannot:
+0.3%:
+
+![The turning point of both cases with the erfc and the counterflow's chi(Z)](images/extinction-zoom-light.svg#gh-light-mode-only)
+![The turning point of both cases with the erfc and the counterflow's chi(Z)](images/extinction-zoom-dark.svg#gh-dark-mode-only)
+
+The turning point on a linear axis: chemtab's flamelets with the erfc \(\chi(Z)\) and with the
+counterflow's \(\chi(Z)\) at extinction, against the Cantera counterflow flames. What remains is that
+the counterflow's profile changes along the S-curve, while a prescribed one cannot:
 
 ![Scalar dissipation rate profiles of the counterflow flames and the erfc profile](images/chi-profiles-light.svg#gh-light-mode-only)
 ![Scalar dissipation rate profiles of the counterflow flames and the erfc profile](images/chi-profiles-dark.svg#gh-dark-mode-only)

@@ -21,7 +21,11 @@ TABLE = RESULT.table
 Z = TABLE.axes["Z"].nodes
 SZ = TABLE.axes["SZ"].nodes
 LAMBDA = TABLE.axes["LAMBDA"].nodes
-BRANCHES = ((BURNING, "-", "burning"), (UNSTABLE, "--", "unstable"), (EXTINGUISHED, ":", "extinguished"))
+BRANCHES = (
+    (BURNING, "-", "o", "burning"),
+    (UNSTABLE, "--", "s", "unstable"),
+    (EXTINGUISHED, ":", "v", "extinguished"),
+)
 
 
 def s_curve(P: dict[str, Any]) -> Figure:
@@ -32,18 +36,19 @@ def s_curve(P: dict[str, Any]) -> Figure:
     T_max = np.array([float(T.max()) for T in curve.T])
     chi = np.array([p.chi_st for p in curve.points])
     branch = np.array([p.branch for p in curve.points])
-    for b, ls, name in BRANCHES:
+    for b, ls, marker, name in BRANCHES:
+        style = dict(ls=ls, lw=0.8, marker=marker, ms=3.0, mew=0, color=colors[b])
         m = branch == b
-        axes[0].plot(chi[m], T_max[m], ls, marker="o", ms=3, color=colors[b], label=f"{name} branch")
+        axes[0].plot(chi[m], T_max[m], label=f"chemtab flamelets, {name} branch", **style)
         m2 = r.branch == b
-        axes[1].plot(r.chi_st[m2], r.C_st[m2], ls, marker="o", ms=3, color=colors[b], label=f"{name} branch")
+        axes[1].plot(r.chi_st[m2], r.C_st[m2], **style)
     for ax in axes:
         ax.set_xscale("log")
         ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
     axes[0].set_ylabel(r"peak temperature $T_\mathrm{max}$ (K)")
     axes[1].set_ylabel(r"$C_\mathrm{st}$, the flamelets' label")
-    axes[0].legend(loc="center left")
-    fig.tight_layout()
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3)
+    fig.tight_layout(rect=(0, 0.09, 1, 1))
     return fig
 
 

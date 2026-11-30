@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="841.12pt" height="345.42pt" viewBox="0 0 841.12 345.42" xmlns="http://www.w3.org/2000/svg" version="1.1">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="841.12pt" height="344.92pt" viewBox="0 0 841.12 344.92" xmlns="http://www.w3.org/2000/svg" version="1.1">
  <metadata>
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
@@ -20,11 +20,11 @@
  </defs>
  <g id="figure_1">
   <g id="patch_1">
-   <path d="M 0 345.42 
-L 841.12 345.42 
+   <path d="M 0 344.92 
+L 841.12 344.92 
 L 841.12 0 
 L 0 0 
-L 0 345.42 
+L 0 344.92 
 z
 " style="fill: none"/>
   </g>
@@ -4123,14 +4123,14 @@ z
   </g>
   <g id="legend_1">
    <g id="line2d_68">
-    <path d="M 234.215937 310.725938 
-L 246.215937 310.725938 
-L 258.215937 310.725938 
+    <path d="M 218.687266 307.334766 
+L 231.687266 307.334766 
+L 244.687266 307.334766 
 " style="fill: none; stroke: #6b6166; stroke-width: 0.7; stroke-linecap: square"/>
    </g>
    <g id="text_35">
     <!-- counterflow, burning branch -->
-    <g style="fill: #1f1a1d" transform="translate(267.815937 314.925938) scale(0.12 -0.12)">
+    <g style="fill: #1f1a1d" transform="translate(255.087266 311.884766) scale(0.13 -0.13)">
      <defs>
       <path id="Helvetica-46" d="M 1703 3444 
 Q 2269 3444 2623 3169 
@@ -4369,14 +4369,14 @@ z
     </g>
    </g>
    <g id="line2d_69">
-    <path d="M 234.215937 328.380938 
-L 246.215937 328.380938 
-L 258.215937 328.380938 
+    <path d="M 218.687266 326.461016 
+L 231.687266 326.461016 
+L 244.687266 326.461016 
 " style="fill: none; stroke-dasharray: 0.7,1.155; stroke-dashoffset: 0; stroke: #6b6166; stroke-width: 0.7"/>
    </g>
    <g id="text_36">
     <!-- counterflow, unstable branch -->
-    <g style="fill: #1f1a1d" transform="translate(267.815937 332.580938) scale(0.12 -0.12)">
+    <g style="fill: #1f1a1d" transform="translate(255.087266 331.011016) scale(0.13 -0.13)">
      <defs>
       <path id="Helvetica-56" d="M 747 1050 
 Q 772 769 888 619 
@@ -4443,14 +4443,14 @@ z
     </g>
    </g>
    <g id="line2d_70">
-    <path d="M 444.575937 310.725938 
-L 456.575937 310.725938 
-L 468.575937 310.725938 
+    <path d="M 446.577266 307.334766 
+L 459.577266 307.334766 
+L 472.577266 307.334766 
 " style="fill: none; stroke: #d9730d; stroke-width: 1.6; stroke-linecap: square"/>
    </g>
    <g id="text_37">
     <!-- counterflow at extinction -->
-    <g style="fill: #1f1a1d" transform="translate(478.175937 314.925938) scale(0.12 -0.12)">
+    <g style="fill: #1f1a1d" transform="translate(482.977266 311.884766) scale(0.13 -0.13)">
      <defs>
       <path id="Helvetica-5b" d="M 94 3347 
 L 822 3347 
@@ -4495,14 +4495,14 @@ z
     </g>
    </g>
    <g id="line2d_71">
-    <path d="M 444.575937 327.765 
-L 456.575937 327.765 
-L 468.575937 327.765 
+    <path d="M 446.577266 325.79375 
+L 459.577266 325.79375 
+L 472.577266 325.79375 
 " style="fill: none; stroke: #2f6db5; stroke-width: 1.8; stroke-linecap: square"/>
    </g>
    <g id="text_38">
     <!-- erfc profile -->
-    <g style="fill: #1f1a1d" transform="translate(478.175937 331.965) scale(0.12 -0.12)">
+    <g style="fill: #1f1a1d" transform="translate(482.977266 330.34375) scale(0.13 -0.13)">
      <defs>
       <path id="Helvetica-49" d="M 553 3856 
 Q 566 4206 675 4369 

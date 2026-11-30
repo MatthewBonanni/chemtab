@@ -91,6 +91,7 @@ def test_figures_use_helvetica_text_and_computer_modern_math() -> None:
     assert rc["font.family"] == ["Helvetica"]
     assert rc["mathtext.fontset"] == "cm"
     assert rc["svg.fonttype"] == "path"
+    assert rc["legend.fontsize"] == rc["axes.labelsize"]
 
 
 @pytest.mark.parametrize("svg", FIGURES, ids=lambda p: p.name)

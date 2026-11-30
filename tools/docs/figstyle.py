@@ -92,7 +92,7 @@ def _rc(P):
         "xtick.labelsize": 12,
         "ytick.labelsize": 12,
         "legend.frameon": False,
-        "legend.fontsize": 12,
+        "legend.fontsize": 13,
         "figure.facecolor": "none",
         "savefig.facecolor": "none",
         "savefig.transparent": True,
