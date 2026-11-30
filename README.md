@@ -34,8 +34,8 @@ table as NumPy arrays with named axes.
 
 ## Acknowledgments
 
-chemtab is inspired by [FPVgen](https://github.com/IhmeGroup/FPVgen) (Ihme
-Group, Stanford University), which generates FPV tables from Cantera
+chemtab is inspired by [FPVgen](https://github.com/IhmeGroup/FPVgen) (written by Matthew Bonanni at FX Lab (Ihme
+Group), Stanford University), which generates FPV tables from Cantera
 counterflow flames.
 
 ## Bundled mechanisms
