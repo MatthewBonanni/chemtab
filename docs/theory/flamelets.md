@@ -128,8 +128,34 @@ three points around the largest \(\lambda\) and takes the vertex.
 The curve starts at a small \(\chi_{st}\) from the equilibrium composition at each node, converged by
 damped Newton iterations, with implicit Euler pseudo-time steps when Newton stalls.
 
+## The extinguished branch
+
+Below the unstable branch lies a third family of solutions, the extinguished branch, on which the
+streams mix with little or no reaction. Followed to low \(\chi_{st}\), the unstable branch and the
+extinguished branch meet at a second turning point, the ignition point: below its \(\chi_{st}\) the
+residence time is long enough for the mixture to ignite, and only the burning solution remains.
+Where the ignition point lies depends mostly on the stream temperatures, through the chemistry's
+rate at the mixing temperature.
+
+chemtab continues the unstable branch to `chi_start`. If it reaches an ignition point on the way,
+the continuation passes it and follows the extinguished branch to high \(\chi_{st}\). If it does not,
+the ignition point lies below `chi_start`, and the extinguished branch is computed directly: the
+mixing solution, \(Y_k\) linear in \(Z\), is converged at `chi_start` and continued in
+\(\chi_{st}\). Either way the extinguished branch reaches past extinction, so all three branches
+cover the same range of \(\chi_{st}\).
+
+Which of the two it is depends on the case. For the [validation](../validation.md) cases, with
+streams at 300 K, the unstable branch reaches 0.01 1/s without an ignition point (its peak
+temperature there is still about 900 K for hydrogen and 1150 K for methane), so the ignition point
+lies below 0.01 1/s. The extinguished branch is then frozen, not merely weakly reacting: the
+chemistry of hydrogen and methane at 300 K is too slow to change any temperature by more than
+10<sup>-6</sup> K over the residence times of 0.01 1/s and above. With preheated streams, an
+ignition point can move into the range, and the extinguished branch becomes weakly reacting,
+reached through that point.
+
 ## The S-curve and tabulated chemistry
 
-The stable branch alone cannot represent a flame that is extinguishing or reigniting, because one
+The burning branch alone cannot represent a flame that is extinguishing or reigniting, because one
 \(\chi_{st}\) has two or three solutions. The flamelet/progress-variable model ([Pierce and Moin, 2004](../references.md#pierce2004); [Ihme and Pitsch, 2008](../references.md#ihme2008)) labels the flamelets by a reactive scalar instead, which is single-valued along the whole
-S-curve, and so uses the unstable branch as well. That is why chemtab traces it.
+S-curve, and so uses the unstable and extinguished branches as well. That is why chemtab traces the
+whole curve.

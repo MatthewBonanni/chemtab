@@ -32,7 +32,7 @@ problem = ZSpaceProblem(gas, fuel, air, 101325.0, 101)
 
 curve = s_curve(problem)
 T_max = [float(T.max()) for T in curve.T]
-for p, T in zip(curve.points[::10], T_max[::10]):
+for p, T in zip(curve.points[::12], T_max[::12]):
     print(f"branch {p.branch}  chi_st {p.chi_st:10.4g} 1/s  T_max {T:7.1f} K")
 
 lam, T_ext = fold_from_points(curve.points, T_max)
@@ -43,17 +43,20 @@ Saved as `first.py` and run with `uv run python first.py`, it prints in a few se
 
 ```text
 branch 0  chi_st       0.01 1/s  T_max  2015.8 K
-branch 0  chi_st     0.4526 1/s  T_max  1973.6 K
-branch 0  chi_st      67.15 1/s  T_max  1766.3 K
-branch 0  chi_st       1720 1/s  T_max  1398.5 K
-branch 1  chi_st       1464 1/s  T_max  1105.6 K
-branch 1  chi_st      137.7 1/s  T_max  1017.4 K
+branch 0  chi_st       1.23 1/s  T_max  1951.8 K
+branch 0  chi_st      340.8 1/s  T_max  1617.9 K
+branch 1  chi_st       2602 1/s  T_max  1196.4 K
+branch 1  chi_st      221.3 1/s  T_max  1026.2 K
 branch 1  chi_st      4.416 1/s  T_max   990.0 K
-branch 1  chi_st     0.1257 1/s  T_max   968.0 K
+branch 1  chi_st    0.06167 1/s  T_max   949.6 K
+branch 2  chi_st      0.101 1/s  T_max   300.0 K
+branch 2  chi_st      40.74 1/s  T_max   300.0 K
 extinction: chi_st = 2758 1/s, T_max = 1244 K
 ```
 
-Branch 0 is the stable, burning branch; branch 1 starts at the extinction turning point. Each
+Branch 0 is the burning branch; branch 1, the unstable branch, starts at the extinction turning
+point; branch 2 is the extinguished branch, here the frozen mixing solution, from 0.01 1/s to past
+extinction. Each
 `curve.points[i]` holds the mass fractions of every species at the interior nodes of
 `problem.Z`, `curve.T[i]` the temperature on the whole grid. The
 [user guide](guide/flamelets.md) explains the inputs and options.

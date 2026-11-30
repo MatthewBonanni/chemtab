@@ -9,6 +9,7 @@ on:
       - "docs/**"
       - "src/**"
       - "mkdocs.yml"
+      - "overrides/**"
       - "pyproject.toml"
   workflow_dispatch:
 

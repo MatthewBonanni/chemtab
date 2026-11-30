@@ -21,6 +21,8 @@ import numpy as np
 
 from chemtab.mechanism import Stream, mechanism_path
 from chemtab.sources.zspace import (
+    EXTINGUISHED,
+    UNSTABLE,
     ContinuationSettings,
     ZSpaceProblem,
     fold_from_points,
@@ -224,6 +226,10 @@ def zspace_curve(name: str, n_Z: int, profile: Any = None) -> dict[str, Any]:
             )
         )
     lam, T_ext = fold_from_points(sc.points, [r["T_max"] for r in rows])
+    T_mix = problem.mixing_temperature()
+    lower = [
+        (p.chi_st, float(np.max(T - T_mix))) for p, T in zip(sc.points, sc.T, strict=True) if p.branch == 2
+    ]
     stable = [r for r in rows if r["branch"] == 0]
     T_at_1 = float(np.interp(0.0, np.log([r["chi_st"] for r in stable]), [r["T_max"] for r in stable]))
     return dict(
@@ -236,6 +242,11 @@ def zspace_curve(name: str, n_Z: int, profile: Any = None) -> dict[str, Any]:
         Z_st=problem.Z_st,
         extinction=dict(chi_st=float(np.exp(lam)), T_max=T_ext),
         T_max_at_chi_1=T_at_1,
+        lower=dict(
+            chi_min=min(c for c, _ in lower),
+            chi_max=max(c for c, _ in lower),
+            max_rise=max(r for _, r in lower),
+        ),
         points=rows,
         problem=problem,
         curve=sc,
@@ -290,16 +301,27 @@ def zspace(name: str) -> dict[str, Any]:
         grid_study=[
             {
                 k: r[k]
-                for k in ("n_Z", "runtime_s", "steps", "rejected", "reason", "extinction", "T_max_at_chi_1")
+                for k in (
+                    "n_Z",
+                    "runtime_s",
+                    "steps",
+                    "rejected",
+                    "reason",
+                    "extinction",
+                    "T_max_at_chi_1",
+                    "lower",
+                )
             }
             for r in study
         ],
         points=main["points"],
     )
     sc, problem = main["curve"], main["problem"]
+    flame = [i for i, p in enumerate(sc.points) if p.branch <= UNSTABLE]
+    lower = [i for i, p in enumerate(sc.points) if p.branch == EXTINGUISHED]
     picks = sorted(
-        {0, int(np.argmax([p.lam for p in sc.points])), len(sc.points) - 1}
-        | set(range(0, len(sc.points), max(1, len(sc.points) // 10)))
+        {0, max(flame, key=lambda i: sc.points[i].lam), flame[-1], lower[0], lower[-1]}
+        | set(flame[:: max(1, len(flame) // 10)])
     )
     out["Z"] = problem.Z
     out["profiles"] = [dict(chi_st=sc.points[i].chi_st, branch=sc.points[i].branch, T=sc.T[i]) for i in picks]
@@ -318,7 +340,7 @@ def zspace_shape(name: str) -> dict[str, Any]:
 
     r = zspace_curve(name, N_DEFAULT, profile)
     out["counterflow_chi_shape"] = dict(
-        extinction=r["extinction"], runtime_s=r["runtime_s"], points=r["points"]
+        extinction=r["extinction"], runtime_s=r["runtime_s"], lower=r["lower"], points=r["points"]
     )
     print(f"{name}: with the counterflow's chi(Z) at extinction: {r['extinction']}", flush=True)
     return out
