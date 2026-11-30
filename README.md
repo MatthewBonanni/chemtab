@@ -3,8 +3,8 @@
 Chemistry tables for CFD. chemtab solves the steady flamelet equations in
 mixture-fraction space with any [Cantera](https://cantera.org) mechanism and
 traces the whole S-curve, burning, unstable and extinguished branches, by
-arc-length continuation. It is written to produce tables for
-[Mallard](https://github.com/MatthewBonanni/mallard).
+arc-length continuation. From them it builds flamelet/progress-variable tables
+in [Mallard](https://github.com/MatthewBonanni/mallard)'s table format.
 
 Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 [`docs/`](docs/index.md).
@@ -14,6 +14,13 @@ Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 ```bash
 uv venv
 uv pip install "chemtab @ git+https://github.com/MatthewBonanni/chemtab"
+```
+
+## A first table
+
+```bash
+uv run chemtab init h2-air         # writes chemtab.toml, a diluted hydrogen flame in air
+uv run chemtab run chemtab.toml    # solves the S-curve, writes and checks h2_fpv.h5
 ```
 
 ## Development

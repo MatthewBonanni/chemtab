@@ -5,6 +5,8 @@ solves the steady flamelet equations directly in mixture-fraction space with any
 [Cantera](https://cantera.org) mechanism, and traces the whole S-curve, all three branches: burning, from
 near-equilibrium to the extinction turning point; unstable; and extinguished, over the same range of
 dissipation rates. Pseudo-arc-length continuation does it with the same settings for every fuel.
+From the flamelets it builds flamelet/progress-variable tables in
+[Mallard](https://github.com/MatthewBonanni/mallard)'s table format, with one command.
 
 ![Peak temperature and progress variable against the stoichiometric scalar dissipation rate for hydrogen and methane flames](images/s-curves-light.svg#gh-light-mode-only)
 ![Peak temperature and progress variable against the stoichiometric scalar dissipation rate for hydrogen and methane flames](images/s-curves-dark.svg#gh-dark-mode-only)
@@ -13,10 +15,12 @@ The S-curves of a diluted hydrogen flame and a methane flame with FFCM-2: chemta
 (lines: solid on the burning branch, dashed on the unstable branch, dotted on the extinguished
 branch) against Cantera's counterflow flames (circles). See [Validation](validation.md).
 
-- [Getting started](getting-started.md): install chemtab and trace a first S-curve.
-- [User guide](guide/mechanisms.md): mechanisms, streams, the flamelet solver and its options.
-- [Theory](theory/flamelets.md): the flamelet equations, the scalar dissipation rate profile and
-  the continuation.
+- [Getting started](getting-started.md): install chemtab, trace a first S-curve and build a first
+  table.
+- [User guide](guide/mechanisms.md): mechanisms, streams, the flamelet solver and its options, and
+  FPV tables: the input file, the fields and Mallard.
+- [Theory](theory/flamelets.md): the flamelet equations, the scalar dissipation rate profile, the
+  continuation, and the presumed PDF and remap that make a table.
 - [Validation](validation.md): extinction and both branches against Cantera's counterflow flames,
   and grid convergence.
 - [API reference](api.md): every public class and function.
