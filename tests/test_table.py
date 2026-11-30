@@ -15,11 +15,11 @@ from scipy.special import betainc
 
 from chemtab import fpv
 from chemtab.io import mallard
-from chemtab.library import from_s_curve
+from chemtab.library import MIXING, from_s_curve
 from chemtab.mechanism import Stream
 from chemtab.pdf import beta_weights
 from chemtab.remap import remap
-from chemtab.sources.zspace import ZSpaceProblem, s_curve
+from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE, ZSpaceProblem, s_curve
 from chemtab.table import Provenance
 
 FIXTURES = Path(__file__).parent / "data" / "mallard"
@@ -212,7 +212,9 @@ def h2_table() -> tuple[fpv.Table, fpv.Report]:
 def test_fpv_table_is_valid_and_consistent(tmp_path: Path, h2_table: tuple[fpv.Table, fpv.Report]) -> None:
     table, report = h2_table
     assert table.species == ["OH", "H2O"]
-    assert report.branch[0] == -1 and report.C_st[0] == 0.0
+    assert set(report.branch) == {MIXING, BURNING, UNSTABLE, EXTINGUISHED}
+    frozen = np.isin(report.branch, [MIXING, EXTINGUISHED])
+    assert np.all(np.abs(report.C_st[frozen]) < 1e-12) and np.all(report.C_st[~frozen] > 0.01)
     assert np.all(np.diff(report.C_st) >= 0)
     path = tmp_path / "h2.h5"
     mallard.write(table, path)

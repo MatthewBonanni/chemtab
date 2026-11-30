@@ -13,7 +13,7 @@ through the shape of \(\chi(Z)\), which chemtab prescribes ([Theory](theory/flam
 | H2/N2 | H2/N2 1:1 by mole, 300 K | air, 300 K | `h2o2.yaml`, 10 species | 0.3042 |
 | CH4 | CH4, 300 K | air, 300 K | FFCM-2, 96 species | 0.0552 |
 
-Both at 1 atm. The progress variable \(C\), whose source is plotted below, is \(Y_{H_2O}\) for
+Both at 1 atm. The progress variable \(C\), plotted below, is \(Y_{H_2O}\) for
 hydrogen and \(Y_{CO_2} + Y_{CO} + Y_{H_2O} + Y_{H_2}\) for methane. chemtab uses 201 nodes in
 \(Z\) and the default settings for both cases; the counterflow's \(\chi_{st}\) is evaluated at
 \(Z_{st}\) on its own grid.
@@ -23,15 +23,23 @@ hydrogen and \(Y_{CO_2} + Y_{CO} + Y_{H_2O} + Y_{H_2}\) for methane. chemtab use
 ![S-curves of both cases against Cantera's counterflow flames](images/s-curves-light.svg#gh-light-mode-only)
 ![S-curves of both cases against Cantera's counterflow flames](images/s-curves-dark.svg#gh-dark-mode-only)
 
-Peak temperature and source of \(C\) at \(Z_{st}\) against \(\chi_{st}\): chemtab with the erfc
-profile (blue), chemtab with the counterflow's \(\chi(Z)\) at extinction (orange), and the Cantera
-counterflow flames (circles). Solid lines are the stable branch, dashed lines the unstable branch.
+Peak temperature and progress variable \(C\) at \(Z_{st}\) against \(\chi_{st}\): chemtab with the
+erfc profile (blue), chemtab with the counterflow's \(\chi(Z)\) at extinction (orange), and the
+Cantera counterflow flames (circles). Solid lines are the burning branch, dashed lines the unstable
+branch and dotted lines the extinguished branch. The counterflow flames cover the burning and
+unstable branches only; the extinguished branch is chemtab's alone.
 
-Along the stable branch, at the counterflow's \(\chi_{st}\), chemtab's peak temperature is within
+Along the burning branch, at the counterflow's \(\chi_{st}\), chemtab's peak temperature is within
 20 K (1.6%, H2/N2) and 13 K (0.7%, CH4) of the counterflow's, and the source of \(C\) at \(Z_{st}\)
 within 2.4% and 4.6%. On the unstable branch the last counterflow methane flamelet, at 0.51 1/s,
 1326 K and \(C_{st} = 0.133\), lies on chemtab's curve, which passes 0.47 1/s at 1322 K with
 \(C_{st} = 0.134\). chemtab continues the unstable branch down to \(\chi_{st} = 0.01\) 1/s.
+
+The unstable branch reaches 0.01 1/s with no ignition turning point, so chemtab computes the
+extinguished branch from the mixing solution at 0.01 1/s and continues it to three times the
+extinction \(\chi_{st}\) ([Theory](theory/flamelets.md#the-extinguished-branch)). With streams at
+300 K it is frozen: at 201 nodes its temperature differs from the mixing solution's by at most
+3.5e-10 K (H2/N2) and 1.2e-10 K (CH4).
 
 ## Extinction
 
