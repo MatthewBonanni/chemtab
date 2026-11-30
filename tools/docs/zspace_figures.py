@@ -38,12 +38,12 @@ def branches(ax: Any, points: list[dict[str, Any]], key: str, color: str, label:
 
 
 def s_curves(P: dict[str, Any]) -> Figure:
-    fig, axes = plt.subplots(2, 2, figsize=(9.5, 7.2))
+    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
     for row, name in zip(axes, CASES, strict=True):
         z, cf = load("zspace", name), load("counterflow", name)
         for ax, key, ylabel in (
-            (row[0], "T_max", "peak temperature (K)"),
-            (row[1], "omega_C_st", r"$\dot\omega_C$ at $Z_{st}$ (kg m$^{-3}$ s$^{-1}$)"),
+            (row[0], "T_max", r"peak temperature $T_\mathrm{max}$ (K)"),
+            (row[1], "omega_C_st", r"$\dot\omega_C$ at $Z_\mathrm{st}$ (kg m$^{-3}$ s$^{-1}$)"),
         ):
             branches(ax, z["points"], key, P["blue"], r"Z space, erfc $\chi(Z)$", 1.8)
             branches(
@@ -65,17 +65,17 @@ def s_curves(P: dict[str, Any]) -> Figure:
                 label="Cantera counterflow",
             )
             ax.set_xscale("log")
-            ax.set_xlabel(r"$\chi_{st}$ (s$^{-1}$)")
+            ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
             ax.set_ylabel(ylabel)
-            ax.set_title(TITLES[name], fontsize=9.5)
+            ax.set_title(TITLES[name])
         row[1].set_yscale("log")
-    axes[0, 0].legend(loc="lower left")
-    fig.tight_layout()
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="lower center", ncol=3)
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
     return fig
 
 
 def profiles(P: dict[str, Any]) -> Figure:
-    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.8))
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     for ax, name in zip(axes, CASES, strict=True):
         z = load("zspace", name)
         Z = np.asarray(z["Z"])
@@ -87,14 +87,14 @@ def profiles(P: dict[str, Any]) -> Figure:
         ax.axvline(z["Z_st"], color=P["muted"], lw=0.7)
         ax.set_xlabel("$Z$")
         ax.set_ylabel("temperature (K)")
-        ax.set_title(TITLES[name], fontsize=9.5)
+        ax.set_title(TITLES[name])
         ax.legend(loc="upper right")
     fig.tight_layout()
     return fig
 
 
 def chi_profiles(P: dict[str, Any]) -> Figure:
-    fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.8))
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     for ax, name in zip(axes, CASES, strict=True):
         cf = load("counterflow", name)
         Z = np.asarray(cf["Z"])
@@ -114,11 +114,11 @@ def chi_profiles(P: dict[str, Any]) -> Figure:
         ax.plot(Z, f(Z) / f(np.array(cf["Z_st"])), color=P["blue"], lw=1.8, label="erfc profile")
         ax.axvline(cf["Z_st"], color=P["muted"], lw=0.7)
         ax.set_xlabel("$Z$")
-        ax.set_ylabel(r"$\chi(Z)/\chi_{st}$")
+        ax.set_ylabel(r"$\chi(Z)/\chi_\mathrm{st}$")
         ax.set_ylim(0, None)
-        ax.set_title(TITLES[name], fontsize=9.5)
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=4)
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
+        ax.set_title(TITLES[name])
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2)
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
     return fig
 
 
