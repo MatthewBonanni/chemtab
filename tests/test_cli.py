@@ -33,7 +33,7 @@ def test_presets_parse() -> None:
     "change, message",
     [
         (("[table]", "[table]\ntolerence = 1e-3"), "table.tolerence"),
-        (("[table]", "[model.extra]\nx = 1\n\n[table]"), "model.extra.x"),
+        (("[table]", "[model.extra]\nx = 1\n\n[table]"), "unknown keys: model.extra"),
         (('file = "h2o2.yaml"', ""), "mechanism.file is required"),
         (("pressure = 101325.0", 'pressure = "1 atm"'), "model.pressure must be a float"),
         (("pressure = 101325.0", "pressure = -1.0"), "model.pressure must be positive"),

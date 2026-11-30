@@ -2,6 +2,12 @@
 
 ::: chemtab
 
+::: chemtab.api
+
+::: chemtab.config
+
+::: chemtab.cli
+
 ::: chemtab.mechanism
 
 ::: chemtab.library
