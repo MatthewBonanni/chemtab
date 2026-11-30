@@ -13,7 +13,7 @@ format.
 ## Planned use
 
 ```bash
-pip install chemtab
+uv pip install chemtab
 chemtab init h2-air        # writes chemtab.toml for a sample case
 chemtab run chemtab.toml   # solves the flamelets and writes the table
 ```
