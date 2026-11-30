@@ -28,14 +28,6 @@ uv run mkdocs serve                # the documentation at http://127.0.0.1:8000
 
 Figures in the documentation are light/dark SVG pairs drawn by `tools/docs/*.py`.
 
-## Bundled mechanisms
-
-`ffcm2.yaml`: FFCM-2, the Foundational Fuel Chemistry Model Version 2.0
-(Y. Zhang, W. Dong, L. Vandewalle, R. Xu, G.P. Smith and H. Wang, 2023,
-<https://web.stanford.edu/group/haiwanglab/FFCM2>), unchanged except for a
-header naming its source. `chemtab.mechanism.mechanism_path("ffcm2.yaml")`
-resolves it; Cantera's own mechanisms resolve by name as usual.
-
 ## Acknowledgments
 
 chemtab is inspired by [FPVgen](https://github.com/IhmeGroup/FPVgen) (written by Matthew Bonanni at FX Lab (Ihme

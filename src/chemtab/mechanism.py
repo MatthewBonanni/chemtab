@@ -45,7 +45,34 @@ def stream_states(gas: ct.Solution, fuel: Stream, oxidizer: Stream, pressure: fl
     return StreamStates(Y_ox, Y_fuel, h_ox, h_fuel, Z_st)
 
 
+@dataclass(frozen=True)
+class BundledMechanism:
+    """A mechanism shipped with chemtab in chemtab/mechanisms/, and how to cite it."""
+
+    file: str
+    title: str
+    scope: str
+    citation: str
+    url: str
+
+
+BUNDLED: dict[str, BundledMechanism] = {
+    m.file: m
+    for m in (
+        BundledMechanism(
+            "ffcm2.yaml",
+            "FFCM-2, Foundational Fuel Chemistry Model Version 2.0",
+            "C0 to C4 fuels, including methane",
+            "Y. Zhang, W. Dong, L. Vandewalle, R. Xu, G. P. Smith and H. Wang, Foundational Fuel "
+            "Chemistry Model Version 2.0 (FFCM-2), 2023",
+            "https://web.stanford.edu/group/haiwanglab/FFCM2",
+        ),
+    )
+}
+
+
 def mechanism_path(name: str) -> str:
     """The path of a mechanism bundled with chemtab (e.g. "ffcm2.yaml"); any other name as given."""
-    bundled = files("chemtab") / "data" / name
-    return str(bundled) if bundled.is_file() else name
+    if name in BUNDLED:
+        return str(files("chemtab") / "mechanisms" / name)
+    return name
