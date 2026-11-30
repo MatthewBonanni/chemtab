@@ -1,3 +1,58 @@
+/* The palette, fonts and link styling of Mallard's website: plum, flame orange, mallard teal */
+:root {
+  --mallard-plum: #2b1a22;
+  --mallard-plum-2: #3d2632;
+  --mallard-flame: #f28b1d;
+  --mallard-teal: #12655f;
+}
+
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: var(--mallard-plum);
+  --md-primary-fg-color--light: var(--mallard-plum-2);
+  --md-primary-fg-color--dark: #1d1117;
+  --md-primary-bg-color: #f6eee9;
+  --md-primary-bg-color--light: #f6eee9b3;
+}
+
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: var(--mallard-flame);
+  --md-accent-fg-color--transparent: #f28b1d1a;
+}
+
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: var(--mallard-teal);
+}
+
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: #171114;
+  --md-default-bg-color--light: #1d151a;
+  --md-code-bg-color: #241b20;
+  --md-typeset-a-color: #5fcfc1;
+}
+
+.md-typeset h1,
+.md-typeset h2 {
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.md-typeset table:not([class]) td.num { font-variant-numeric: tabular-nums; }
+
+/* Links in running text are underlined, not told apart by color alone */
+.md-typeset p a:not(.md-button):not(.headerlink),
+.md-typeset li a:not(.md-button),
+.md-typeset td a,
+.md-typeset figcaption a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+.md-typeset .md-nav a, .md-typeset .headerlink { text-decoration: none; }
+
+.md-copyright { color: var(--md-footer-fg-color--light); }
+.md-copyright__highlight { color: var(--md-footer-fg-color--light); }
+
 /* Light/dark figure pairs, marked as GitHub marks them */
 [data-md-color-scheme="slate"] img[src$="#gh-light-mode-only"],
 [data-md-color-scheme="default"] img[src$="#gh-dark-mode-only"] {
