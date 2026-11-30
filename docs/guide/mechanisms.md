@@ -1,13 +1,14 @@
 # Mechanisms
 
 chemtab takes the chemistry, thermodynamics and transport of a flame from a Cantera mechanism
-(a YAML file). Any mechanism Cantera reads works; three are available without a download.
+(a YAML file). Any mechanism Cantera reads works: one bundled with chemtab, one shipped with
+Cantera, or a file of your own.
 
-| Name | Mechanism | Species | Reactions | Use |
-|---|---|---|---|---|
-| `ffcm2.yaml` | FFCM-2, bundled with chemtab | 96 | 1054 | methane and C0 to C4 fuels |
-| `gri30.yaml` | GRI-Mech 3.0, shipped with Cantera | 53 | 325 | natural gas; widely used reference |
-| `h2o2.yaml` | hydrogen-oxygen subset of GRI-Mech 3.0 with N2, shipped with Cantera | 10 | 29 | hydrogen |
+| Name | Mechanism | Species | Reactions | Source | Use |
+|---|---|---|---|---|---|
+| `ffcm2.yaml` | FFCM-2 | 96 | 1054 | bundled with chemtab | methane and C0 to C4 fuels |
+| `gri30.yaml` | GRI-Mech 3.0 | 53 | 325 | shipped with Cantera | natural gas; widely used reference |
+| `h2o2.yaml` | hydrogen-oxygen subset of GRI-Mech 3.0 with N2 | 10 | 29 | shipped with Cantera | hydrogen |
 
 FFCM-2 is chemtab's choice for methane: it is a recent model for fuels up to C4, optimized
 against experimental data. `h2o2.yaml` is the choice for hydrogen.
@@ -26,8 +27,30 @@ gas = ct.Solution(mechanism_path("gri30.yaml"))  # shipped with Cantera
 gas = ct.Solution(mechanism_path("my_mech.yaml"))  # a file of your own
 ```
 
-The bundled `ffcm2.yaml` is the authors' Cantera file unchanged below a header that names its
-source, download date and checksum; removing the header restores the original byte for byte.
+## Bundled mechanisms
+
+The bundled mechanisms are the files in `src/chemtab/mechanisms/`, and `chemtab.mechanism.BUNDLED`
+lists them with their citations:
+
+```python
+from chemtab.mechanism import BUNDLED
+
+for m in BUNDLED.values():
+    print(f"{m.file}: {m.title} ({m.scope}). {m.citation}, {m.url}")
+```
+
+Each file is the authors' Cantera YAML unchanged below a header that names its source, download
+date and checksum; removing the header restores the original byte for byte.
+
+To bundle another mechanism, with its authors' permission to redistribute it:
+
+1. Add the Cantera YAML file to `src/chemtab/mechanisms/`, with that header.
+2. Add its entry, a `BundledMechanism` with title, scope, citation and URL, to `BUNDLED` in
+   `src/chemtab/mechanism.py`.
+3. Add its row to the table above.
+
+The test suite fails if a file has no entry, an entry has no file, or Cantera cannot load a
+bundled mechanism.
 
 ## Citing a mechanism
 

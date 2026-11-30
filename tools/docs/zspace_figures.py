@@ -29,21 +29,27 @@ def column(points: list[dict[str, Any]], key: str) -> np.ndarray:
     return np.array([p[key] for p in points])
 
 
+STYLES = {0: "-", 1: "--", 2: ":"}
+
+
 def branches(ax: Any, points: list[dict[str, Any]], key: str, color: str, label: str, lw: float) -> None:
-    """The stable branch solid, the unstable branch dashed, joined at the turning point."""
+    """Burning branch solid, unstable dashed (joined at extinction), extinguished dotted."""
     chi, y, b = column(points, "chi_st"), column(points, key), column(points, "branch")
-    turn = int(np.argmax(b > 0)) if np.any(b > 0) else len(b)
-    ax.plot(chi[:turn], y[:turn], "-", color=color, lw=lw, label=label)
-    ax.plot(chi[max(turn - 1, 0) :], y[max(turn - 1, 0) :], "--", color=color, lw=lw)
+    for k, ls in STYLES.items():
+        idx = np.flatnonzero(b == k)
+        if k == 1 and idx.size:
+            idx = np.concatenate([[idx[0] - 1], idx])
+        if idx.size:
+            ax.plot(chi[idx], y[idx], ls, color=color, lw=lw, label=label if k == 0 else None)
 
 
 def s_curves(P: dict[str, Any]) -> Figure:
-    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+    fig, axes = plt.subplots(2, 2, figsize=(12, 10.5))
     for row, name in zip(axes, CASES, strict=True):
         z, cf = load("zspace", name), load("counterflow", name)
         for ax, key, ylabel in (
             (row[0], "T_max", r"peak temperature $T_\mathrm{max}$ (K)"),
-            (row[1], "omega_C_st", r"$\dot\omega_C$ at $Z_\mathrm{st}$ (kg m$^{-3}$ s$^{-1}$)"),
+            (row[1], "C_st", r"progress variable $C$ at $Z_\mathrm{st}$"),
         ):
             branches(ax, z["points"], key, P["blue"], r"Z space, erfc $\chi(Z)$", 1.8)
             branches(
@@ -68,9 +74,16 @@ def s_curves(P: dict[str, Any]) -> Figure:
             ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
             ax.set_ylabel(ylabel)
             ax.set_title(TITLES[name])
-        row[1].set_yscale("log")
-    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="lower center", ncol=3)
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    for ls, name in zip(
+        STYLES.values(), ("burning branch", "unstable branch", "extinguished branch"), strict=True
+    ):
+        (h,) = axes[0, 0].plot([], [], ls, color=P["muted"], lw=1.4)
+        handles.append(h)
+        labels.append(name)
+    order = [0, 3, 1, 4, 2, 5]
+    fig.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower center", ncol=3)
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     return fig
 
 
@@ -79,11 +92,13 @@ def profiles(P: dict[str, Any]) -> Figure:
     for ax, name in zip(axes, CASES, strict=True):
         z = load("zspace", name)
         Z = np.asarray(z["Z"])
+        colors = {0: P["flame"], 1: P["blue"], 2: P["muted"]}
         for p in z["profiles"]:
-            stable = p["branch"] == 0
-            ax.plot(Z, p["T"], "-" if stable else "--", color=P["flame"] if stable else P["blue"], lw=0.9)
-        ax.plot([], [], "-", color=P["flame"], label="stable branch")
+            b = p["branch"]
+            ax.plot(Z, p["T"], STYLES[b], color=colors[b], lw=0.9 if b < 2 else 1.4)
+        ax.plot([], [], "-", color=P["flame"], label="burning branch")
         ax.plot([], [], "--", color=P["blue"], label="unstable branch")
+        ax.plot([], [], ":", color=P["muted"], lw=1.4, label="extinguished branch")
         ax.axvline(z["Z_st"], color=P["muted"], lw=0.7)
         ax.set_xlabel("$Z$")
         ax.set_ylabel("temperature (K)")
@@ -107,7 +122,7 @@ def chi_profiles(P: dict[str, Any]) -> Figure:
             if p["index"] != ext:
                 ls = "-" if p["index"] < ext else ":"
                 ax.plot(Z, p["chi_shape"], ls, color=P["muted"], lw=0.7)
-        ax.plot([], [], "-", color=P["muted"], lw=0.7, label="counterflow, stable branch")
+        ax.plot([], [], "-", color=P["muted"], lw=0.7, label="counterflow, burning branch")
         ax.plot([], [], ":", color=P["muted"], lw=0.7, label="counterflow, unstable branch")
         at = next(p for p in cf["profiles"] if p["index"] == ext)
         ax.plot(Z, at["chi_shape"], color=P["flame"], lw=1.6, label="counterflow at extinction")

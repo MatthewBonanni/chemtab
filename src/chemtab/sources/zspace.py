@@ -27,6 +27,9 @@ from chemtab.mechanism import Stream, stream_states
 Array = NDArray[np.float64]
 
 
+BURNING, UNSTABLE, EXTINGUISHED = 0, 1, 2
+
+
 class ConvergenceError(RuntimeError):
     """A Newton iteration, a corrector or a temperature solve failed to converge."""
 
@@ -191,7 +194,10 @@ class CanteraSource:
 
 @dataclass
 class Point:
-    """A converged flamelet: lambda, interior mass fractions, branch (turning points passed before it)."""
+    """A converged flamelet: lambda, interior mass fractions and branch (BURNING, UNSTABLE, EXTINGUISHED).
+
+    Along one continuation the branch counts the turning points passed before the point.
+    """
 
     lam: float
     Y: Array
@@ -409,8 +415,11 @@ class ArclengthContinuation:
 
 
 def fold_from_points(points: list[Point], values: list[float]) -> tuple[float, float]:
-    """lambda and a value at the largest-lambda turning point, by parabolas through the 3 points around it."""
-    lams = np.array([p.lam for p in points])
+    """lambda and a value at the extinction turning point, by parabolas through the 3 points around it.
+
+    The extinction point is the largest lambda of the burning and unstable branches (branch 0 and 1).
+    """
+    lams = np.array([p.lam if p.branch <= UNSTABLE else -np.inf for p in points])
     i = int(np.clip(np.argmax(lams), 1, len(points) - 2))
     seg = np.cumsum(
         [0.0]
@@ -473,8 +482,12 @@ class ZSpaceProblem:
 
 @dataclass
 class SCurve:
-    """The flamelets of an S-curve in continuation order, their temperatures on the whole grid, why
-    the continuation stopped and the number of rejected steps."""
+    """The flamelets of an S-curve, their temperatures on the whole grid, why the continuation of the
+    burning and unstable branches stopped and the number of rejected steps.
+
+    The points run along the burning branch (BURNING) to extinction, down the unstable branch
+    (UNSTABLE), then along the extinguished branch (EXTINGUISHED) from low to high chi_st.
+    """
 
     problem: ZSpaceProblem = field(repr=False)
     points: list[Point]
@@ -482,29 +495,55 @@ class SCurve:
     reason: str
     steps_rejected: int
 
+    def branch(self, b: int) -> list[Point]:
+        """The points of one branch, in order."""
+        return [p for p in self.points if p.branch == b]
+
 
 def s_curve(
     problem: ZSpaceProblem,
     *,
     chi_start: float = 1e-2,
     chi_max: float = 1e6,
-    frozen_dT: float = 1.0,
+    past_extinction: float = 3.0,
     settings: ContinuationSettings | None = None,
 ) -> SCurve:
-    """The S-curve from near-equilibrium at chi_start through extinction and down the unstable branch.
+    """The whole S-curve: burning, unstable and extinguished branches over [chi_start, past extinction].
 
-    Stops when the flamelet is within frozen_dT of the mixing solution everywhere, when chi_st
-    falls back below chi_start, or leaves [chi_start, chi_max].
+    The burning branch starts from equilibrium at chi_start and is continued through extinction and
+    down the unstable branch. If the continuation passes an ignition turning point and carries on to
+    past extinction, the points after it are the extinguished branch. Otherwise the extinguished
+    branch is computed from the mixing solution at chi_start, and any turning points the unstable
+    branch makes on its way back below chi_start stay part of the unstable branch. Either way the
+    extinguished branch is continued up to past_extinction times the extinction chi_st.
     """
     lam0 = float(np.log(chi_start))
+    lam_max = float(np.log(chi_max))
     Y0, _ = solve_fixed(problem.op, problem.equilibrium(), lam0, settings)
-    T_mix = problem.mixing_temperature()[1:-1]
     source = problem.source
-
-    def frozen(p: Point) -> bool:
-        return p.branch > 0 and float(np.max(source.temperature(p.Y) - T_mix)) < frozen_dT
-
     cont = ArclengthContinuation(problem.op, settings, source.temperature)
-    result = cont.run(Y0, lam0, lam_min=lam0, lam_max=float(np.log(chi_max)), stop=frozen)
-    T = [problem.temperature(p.Y) for p in result.points]
-    return SCurve(problem, result.points, T, result.reason, result.steps_rejected)
+    lam_ext = [lam0]
+
+    def past(p: Point) -> bool:
+        if p.branch <= UNSTABLE:
+            lam_ext[0] = max(lam_ext[0], p.lam)
+            return False
+        return bool(p.lam > lam_ext[0] + np.log(past_extinction))
+
+    result = cont.run(Y0, lam0, lam_min=lam0, lam_max=lam_max, stop=past)
+    points, rejected = list(result.points), result.steps_rejected
+    if result.reason != "stop condition":
+        points = [Point(p.lam, p.Y, min(p.branch, UNSTABLE), p.newton_iterations) for p in points]
+        mixed = np.array([problem.mixed(z) for z in problem.Z[1:-1]])
+        Y_low, _ = solve_fixed(problem.op, mixed, lam0, settings)
+        T_mix = problem.mixing_temperature()[1:-1]
+        rise = float(np.max(source.temperature(Y_low) - T_mix))
+        unstable = [p for p in points if p.branch == UNSTABLE]
+        if unstable and rise >= float(np.max(source.temperature(unstable[-1].Y) - T_mix)):
+            raise ConvergenceError(f"no extinguished flamelet at chi_st = {chi_start:g} 1/s")
+        lam_end = min(lam_ext[0] + float(np.log(past_extinction)), lam_max)
+        lower = cont.run(Y_low, lam0, lam_min=lam0 - 1.0, lam_max=lam_end)
+        points += [Point(p.lam, p.Y, EXTINGUISHED + p.branch, p.newton_iterations) for p in lower.points]
+        rejected += lower.steps_rejected
+    T = [problem.temperature(p.Y) for p in points]
+    return SCurve(problem, points, T, result.reason, rejected)
