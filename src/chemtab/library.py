@@ -21,7 +21,7 @@ MIXING = -1
 class Flamelet:
     """One flamelet on the library's Z grid, boundaries included.
 
-    branch: 0 stable, 1 unstable (turning points passed along the S-curve), MIXING for the mixing solution.
+    branch: BURNING, UNSTABLE or EXTINGUISHED (chemtab.sources.zspace), or MIXING for the mixing solution.
     """
 
     chi_st: float
