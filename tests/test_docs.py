@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import pkgutil
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -70,3 +71,31 @@ def test_site_builds_strict(tmp_path: Path) -> None:
         text=True,
     )
     assert run.returncode == 0, run.stderr
+
+
+FIGURES = sorted((ROOT / "docs" / "images").glob("*.svg"))
+GLYPH_FONTS = {"Helvetica", "Cmr10", "Cmmi10", "Cmsy10", "Cmex10"}
+
+
+def figure_style() -> dict[str, object]:
+    sys.path.insert(0, str(ROOT / "tools" / "docs"))
+    try:
+        figstyle = importlib.import_module("figstyle")
+    finally:
+        sys.path.pop(0)
+    return figstyle._rc(figstyle.LIGHT)
+
+
+def test_figures_use_helvetica_text_and_computer_modern_math() -> None:
+    rc = figure_style()
+    assert rc["font.family"] == ["Helvetica"]
+    assert rc["mathtext.fontset"] == "cm"
+    assert rc["svg.fonttype"] == "path"
+
+
+@pytest.mark.parametrize("svg", FIGURES, ids=lambda p: p.name)
+def test_figure_glyphs_are_outlines_in_the_figure_fonts(svg: Path) -> None:
+    text = svg.read_text()
+    assert "<text" not in text
+    fonts = set(re.findall(r'<path id="([A-Za-z0-9]+)-[0-9a-f]+"', text))
+    assert fonts and fonts <= GLYPH_FONTS, fonts

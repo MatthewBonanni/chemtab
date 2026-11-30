@@ -48,8 +48,8 @@ def s_curves(P: dict[str, Any]) -> Figure:
     for row, name in zip(axes, CASES, strict=True):
         z, cf = load("zspace", name), load("counterflow", name)
         for ax, key, ylabel in (
-            (row[0], "T_max", "peak temperature (K)"),
-            (row[1], "C_st", r"progress variable $C$ at $Z_{st}$"),
+            (row[0], "T_max", r"peak temperature $T_\mathrm{max}$ (K)"),
+            (row[1], "C_st", r"progress variable $C$ at $Z_\mathrm{st}$"),
         ):
             branches(ax, z["points"], key, P["blue"], r"Z space, erfc $\chi(Z)$", 1.8)
             branches(
@@ -71,7 +71,7 @@ def s_curves(P: dict[str, Any]) -> Figure:
                 label="Cantera counterflow",
             )
             ax.set_xscale("log")
-            ax.set_xlabel(r"$\chi_{st}$ (s$^{-1}$)")
+            ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
             ax.set_ylabel(ylabel)
             ax.set_title(TITLES[name])
     handles, labels = axes[0, 0].get_legend_handles_labels()
@@ -81,7 +81,8 @@ def s_curves(P: dict[str, Any]) -> Figure:
         (h,) = axes[0, 0].plot([], [], ls, color=P["muted"], lw=1.4)
         handles.append(h)
         labels.append(name)
-    fig.legend(handles, labels, loc="lower center", ncol=3)
+    order = [0, 3, 1, 4, 2, 5]
+    fig.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower center", ncol=3)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     return fig
 
@@ -128,11 +129,11 @@ def chi_profiles(P: dict[str, Any]) -> Figure:
         ax.plot(Z, f(Z) / f(np.array(cf["Z_st"])), color=P["blue"], lw=1.8, label="erfc profile")
         ax.axvline(cf["Z_st"], color=P["muted"], lw=0.7)
         ax.set_xlabel("$Z$")
-        ax.set_ylabel(r"$\chi(Z)/\chi_{st}$")
+        ax.set_ylabel(r"$\chi(Z)/\chi_\mathrm{st}$")
         ax.set_ylim(0, None)
         ax.set_title(TITLES[name])
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=4)
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2)
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
     return fig
 
 
