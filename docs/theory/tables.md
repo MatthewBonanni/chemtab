@@ -18,7 +18,10 @@ branch through the unstable branch to the extinguished branch.
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-light.svg#gh-light-mode-only)
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-dark.svg#gh-dark-mode-only)
 
-Peak temperature and \(C_{st}\) of the flamelets of the `h2-air` preset's table against \(\chi_{st}\): burning (solid), unstable (dashed) and extinguished (dotted) branches. \(C_{st}\) orders them where \(\chi_{st}\) cannot.
+Peak temperature and \(C_{st}\) of the flamelets of the `h2-air` preset's table against
+\(\chi_{st}\). Each marker is one solved flamelet: burning (circles, solid), unstable (squares,
+dashed) and extinguished (triangles, dotted) branches. \(C_{st}\) orders them where \(\chi_{st}\)
+cannot.
 
 ## The fields of each state
 

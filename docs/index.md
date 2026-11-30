@@ -11,9 +11,9 @@ From the flamelets it builds flamelet/progress-variable tables in
 ![Peak temperature and progress variable against the stoichiometric scalar dissipation rate for hydrogen and methane flames](images/s-curves-light.svg#gh-light-mode-only)
 ![Peak temperature and progress variable against the stoichiometric scalar dissipation rate for hydrogen and methane flames](images/s-curves-dark.svg#gh-dark-mode-only)
 
-The S-curves of a diluted hydrogen flame and a methane flame with FFCM-2: chemtab's flamelets
-(lines: solid on the burning branch, dashed on the unstable branch, dotted on the extinguished
-branch) against Cantera's counterflow flames (circles). See [Validation](validation.md).
+The S-curves of a diluted hydrogen flame and a methane flame with FFCM-2. Each small filled marker
+is a flamelet chemtab solved, on the burning, unstable and extinguished branches; the open circles
+are Cantera's counterflow flames, for validation. See [Validation](validation.md).
 
 - [Getting started](getting-started.md): install chemtab, trace a first S-curve and build a first
   table.

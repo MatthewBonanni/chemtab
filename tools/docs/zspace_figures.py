@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from figstyle import save
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 from scipy.special import erfcinv
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -30,60 +31,103 @@ def column(points: list[dict[str, Any]], key: str) -> np.ndarray:
 
 
 STYLES = {0: "-", 1: "--", 2: ":"}
+BRANCH_NAMES = {0: "burning", 1: "unstable", 2: "extinguished"}
+MARKERS = {0: "o", 1: "s", 2: "v"}
 
 
-def branches(ax: Any, points: list[dict[str, Any]], key: str, color: str, label: str, lw: float) -> None:
-    """Burning branch solid, unstable dashed (joined at extinction), extinguished dotted."""
+def branch_colors(P: dict[str, Any]) -> dict[int, str]:
+    return {0: P["flame"], 1: P["blue"], 2: P["muted"]}
+
+
+def solutions(ax: Any, points: list[dict[str, Any]], key: str, P: dict[str, Any]) -> None:
+    """Every solved flamelet as a marker, joined by a thin line per branch (unstable joined at extinction)."""
     chi, y, b = column(points, "chi_st"), column(points, key), column(points, "branch")
-    for k, ls in STYLES.items():
+    for k, color in branch_colors(P).items():
         idx = np.flatnonzero(b == k)
-        if k == 1 and idx.size:
-            idx = np.concatenate([[idx[0] - 1], idx])
-        if idx.size:
-            ax.plot(chi[idx], y[idx], ls, color=color, lw=lw, label=label if k == 0 else None)
+        if not idx.size:
+            continue
+        line = np.concatenate([[idx[0] - 1], idx]) if k == 1 else idx
+        ax.plot(chi[line], y[line], STYLES[k], color=color, lw=0.8)
+        ax.plot(chi[idx], y[idx], MARKERS[k], color=color, ms=3.0, mew=0, ls="none")
+
+
+def cantera(ax: Any, points: list[dict[str, Any]], key: str, P: dict[str, Any]) -> None:
+    ax.plot(
+        column(points, "chi_st"),
+        column(points, key),
+        "o",
+        ms=6.5,
+        mfc="none",
+        mec=P["fg"],
+        mew=1.0,
+        ls="none",
+        zorder=5,
+    )
+
+
+def s_curve_legend(fig: Figure, P: dict[str, Any], bottom: float) -> None:
+    handles = [
+        Line2D([], [], color=c, ls=STYLES[k], lw=0.8, marker=MARKERS[k], ms=4.5, mew=0)
+        for k, c in branch_colors(P).items()
+    ]
+    labels = [f"chemtab flamelets, {BRANCH_NAMES[k]} branch" for k in BRANCH_NAMES]
+    handles.append(Line2D([], [], ls="none", marker="o", ms=6.5, mfc="none", mec=P["fg"], mew=1.0))
+    labels.append("Cantera (validation)")
+    order = [0, 2, 1, 3]
+    fig.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower center", ncol=2)
+    fig.tight_layout(rect=(0, bottom, 1, 1))
 
 
 def s_curves(P: dict[str, Any]) -> Figure:
-    fig, axes = plt.subplots(2, 2, figsize=(12, 10.5))
+    fig, axes = plt.subplots(2, 2, figsize=(10, 9.5))
     for row, name in zip(axes, CASES, strict=True):
         z, cf = load("zspace", name), load("counterflow", name)
         for ax, key, ylabel in (
             (row[0], "T_max", r"peak temperature $T_\mathrm{max}$ (K)"),
             (row[1], "C_st", r"progress variable $C$ at $Z_\mathrm{st}$"),
         ):
-            branches(ax, z["points"], key, P["blue"], r"Z space, erfc $\chi(Z)$", 1.8)
-            branches(
-                ax,
-                z["counterflow_chi_shape"]["points"],
-                key,
-                P["flame"],
-                r"Z space, counterflow's $\chi(Z)$",
-                1.0,
-            )
-            ax.plot(
-                column(cf["points"], "chi_st"),
-                column(cf["points"], key),
-                "o",
-                ms=3.2,
-                mfc="none",
-                mew=0.8,
-                color=P["fg"],
-                label="Cantera counterflow",
-            )
+            solutions(ax, z["points"], key, P)
+            cantera(ax, cf["points"], key, P)
             ax.set_xscale("log")
             ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
             ax.set_ylabel(ylabel)
             ax.set_title(TITLES[name])
-    handles, labels = axes[0, 0].get_legend_handles_labels()
-    for ls, name in zip(
-        STYLES.values(), ("burning branch", "unstable branch", "extinguished branch"), strict=True
-    ):
-        (h,) = axes[0, 0].plot([], [], ls, color=P["muted"], lw=1.4)
-        handles.append(h)
-        labels.append(name)
-    order = [0, 3, 1, 4, 2, 5]
-    fig.legend([handles[i] for i in order], [labels[i] for i in order], loc="lower center", ncol=3)
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    s_curve_legend(fig, P, 0.09)
+    return fig
+
+
+def extinction(P: dict[str, Any]) -> Figure:
+    """The turning point on a linear axis: chemtab with the erfc chi(Z) and with the counterflow's."""
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6))
+    for ax, name in zip(axes, CASES, strict=True):
+        z, cf = load("zspace", name), load("counterflow", name)
+        chi_ext = cf["extinction"]["chi_st"]
+        lo = 0.6 * chi_ext
+        for pts, color, ls in (
+            (z["points"], P["blue"], "-"),
+            (z["counterflow_chi_shape"]["points"], P["flame"], "--"),
+        ):
+            chi, T, b = column(pts, "chi_st"), column(pts, "T_max"), column(pts, "branch")
+            m = (chi > lo) & (b <= 1)
+            ax.plot(chi[m], T[m], ls, color=color, lw=1.0, marker="o", ms=3.0, mew=0)
+        chi, T = column(cf["points"], "chi_st"), column(cf["points"], "T_max")
+        m = chi > lo
+        ax.plot(chi[m], T[m], "o", ms=6.5, mfc="none", mec=P["fg"], mew=1.0, ls="none", zorder=5)
+        ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
+        ax.set_ylabel(r"$T_\mathrm{max}$ (K)")
+        ax.set_title(TITLES[name])
+    handles = [
+        Line2D([], [], color=P["blue"], ls="-", lw=1.0, marker="o", ms=4.5, mew=0),
+        Line2D([], [], color=P["flame"], ls="--", lw=1.0, marker="o", ms=4.5, mew=0),
+        Line2D([], [], ls="none", marker="o", ms=6.5, mfc="none", mec=P["fg"], mew=1.0),
+    ]
+    labels = [
+        r"chemtab flamelets, erfc $\chi(Z)$",
+        r"chemtab flamelets, the counterflow's $\chi(Z)$ at extinction",
+        "Cantera (validation)",
+    ]
+    fig.legend(handles, labels, loc="lower center", ncol=2)
+    fig.tight_layout(rect=(0, 0.15, 1, 1))
     return fig
 
 
@@ -139,5 +183,6 @@ def chi_profiles(P: dict[str, Any]) -> Figure:
 
 if __name__ == "__main__":
     save("s-curves", s_curves)
+    save("extinction-zoom", extinction)
     save("flamelet-profiles", profiles)
     save("chi-profiles", chi_profiles)
