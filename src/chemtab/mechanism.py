@@ -1,0 +1,49 @@
+"""Streams and Bilger's mixture fraction on a Cantera mechanism."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from importlib.resources import files
+
+import cantera as ct
+import numpy as np
+from numpy.typing import NDArray
+
+
+@dataclass(frozen=True)
+class Stream:
+    """An inlet stream: mole fractions and temperature."""
+
+    X: Mapping[str, float]
+    T: float
+
+    def composition(self) -> str:
+        return ",".join(f"{k}:{v}" for k, v in self.X.items())
+
+
+@dataclass(frozen=True)
+class StreamStates:
+    """Mass fractions and specific enthalpy (J/kg) of both streams at one pressure, and Z_st."""
+
+    Y_oxidizer: NDArray[np.float64]
+    Y_fuel: NDArray[np.float64]
+    h_oxidizer: float
+    h_fuel: float
+    Z_st: float
+
+
+def stream_states(gas: ct.Solution, fuel: Stream, oxidizer: Stream, pressure: float) -> StreamStates:
+    gas.TPX = fuel.T, pressure, fuel.composition()
+    Y_fuel, h_fuel = gas.Y.copy(), float(gas.enthalpy_mass)
+    gas.TPX = oxidizer.T, pressure, oxidizer.composition()
+    Y_ox, h_ox = gas.Y.copy(), float(gas.enthalpy_mass)
+    gas.set_equivalence_ratio(1.0, fuel.composition(), oxidizer.composition())
+    Z_st = float(gas.mixture_fraction(Y_fuel, Y_ox, "mass", "Bilger"))
+    return StreamStates(Y_ox, Y_fuel, h_ox, h_fuel, Z_st)
+
+
+def mechanism_path(name: str) -> str:
+    """The path of a mechanism bundled with chemtab (e.g. "ffcm2.yaml"); any other name as given."""
+    bundled = files("chemtab") / "data" / name
+    return str(bundled) if bundled.is_file() else name

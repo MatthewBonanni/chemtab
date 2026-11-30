@@ -7,8 +7,19 @@ presumed PDFs, places the table's nodes to meet an interpolation tolerance, and
 writes the table in [Mallard](https://github.com/MatthewBonanni/mallard)'s
 format.
 
-**Status: design.** Nothing is implemented yet. The agreed design is in
-[docs/design.md](docs/design.md).
+**Status: early development.** The agreed design is in
+[docs/design.md](docs/design.md). Implemented so far: the steady flamelet
+solver in mixture-fraction space with arclength continuation
+(`chemtab.sources.zspace`), validated in [docs/spike-zspace.md](docs/spike-zspace.md).
+
+## Development
+
+```bash
+uv venv
+uv pip install -e ".[dev]"
+uv run pytest
+uv run ruff check . && uv run mypy
+```
 
 ## Planned use
 
@@ -26,6 +37,14 @@ table as NumPy arrays with named axes.
 chemtab is inspired by [FPVgen](https://github.com/IhmeGroup/FPVgen) (Ihme
 Group, Stanford University), which generates FPV tables from Cantera
 counterflow flames.
+
+## Bundled mechanisms
+
+`ffcm2.yaml`: FFCM-2, the Foundational Fuel Chemistry Model Version 2.0
+(Y. Zhang, W. Dong, L. Vandewalle, R. Xu, G.P. Smith and H. Wang, 2023,
+<https://web.stanford.edu/group/haiwanglab/FFCM2>), unchanged except for a
+header naming its source. `chemtab.mechanism.mechanism_path("ffcm2.yaml")`
+resolves it; Cantera's own mechanisms resolve by name as usual.
 
 ## License
 

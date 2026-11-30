@@ -1,0 +1,119 @@
+import cantera as ct
+import numpy as np
+import pytest
+from scipy.interpolate import CubicSpline
+from scipy.optimize import brentq
+
+from chemtab.mechanism import Stream
+from chemtab.sources.zspace import (
+    ArclengthContinuation,
+    FlameletOperator,
+    ZSpaceProblem,
+    fold_from_points,
+    s_curve,
+    solve_fixed,
+)
+
+AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
+H2_N2 = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
+
+
+@pytest.fixture(scope="module")
+def h2_curve():
+    return s_curve(ZSpaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 101))
+
+
+def test_jacobian_matches_finite_differences():
+    """dF/dY (Cantera's ddCi, ddT and the chain rule through T(h, Y) and rho) and dF/dlambda."""
+    problem = ZSpaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 9)
+    rng = np.random.default_rng(0)
+    Y = np.abs(problem.equilibrium() + 1e-3 * rng.random((problem.op.n, problem.gas.n_species)))
+    lam = np.log(100.0)
+    _, Fl, J = problem.op.linearize(Y, lam)
+    J = J.toarray()
+    x = Y.ravel()
+    J_fd = np.empty_like(J)
+    for i in range(len(x)):
+        d = 1e-6 * max(abs(x[i]), 1e-4)
+        xp, xm = x.copy(), x.copy()
+        xp[i] += d
+        xm[i] -= d
+        J_fd[:, i] = (
+            problem.op.residual(xp.reshape(Y.shape), lam) - problem.op.residual(xm.reshape(Y.shape), lam)
+        ).ravel() / (2 * d)
+    row_scale = np.abs(J_fd).max(axis=1, keepdims=True)
+    assert np.max(np.abs(J - J_fd) / row_scale) < 1e-5
+    Fl_fd = (problem.op.residual(Y, lam + 1e-6) - problem.op.residual(Y, lam - 1e-6)) / 2e-6
+    assert np.max(np.abs(Fl - Fl_fd)) < 1e-6 * np.max(np.abs(Fl_fd))
+
+
+class Bratu:
+    """omega/rho = A exp(Y): the Frank-Kamenetskii limit of one-step chemistry."""
+
+    n_species = 1
+
+    def __init__(self, A: float):
+        self.A = A
+
+    def __call__(self, Y, jacobian):
+        S = self.A * np.exp(Y)
+        return S, S[:, :, None] if jacobian else None
+
+
+def test_one_step_turning_point_in_closed_form():
+    """chi/2 Y'' + A e^Y = 0, Y(0) = Y(1) = 0 folds at chi = 2 A / delta_c, (theta/4) tanh(theta/4) = 1."""
+    A = 1.0
+    q = brentq(lambda q: q * np.tanh(q) - 1.0, 0.5, 2.0)
+    delta_c = (4 * q) ** 2 / (2 * np.cosh(q) ** 2)
+    Z = np.linspace(0.0, 1.0, 201)
+    op = FlameletOperator(Z, np.ones_like(Z), Bratu(A), np.zeros(1), np.zeros(1))
+    lam0 = np.log(100.0)
+    Y0, _ = solve_fixed(op, np.zeros((op.n, 1)), lam0)
+    result = ArclengthContinuation(op).run(Y0, lam0, lam_min=-5.0, lam_max=lam0 + 0.1, direction=-1.0)
+    assert [b for b in {p.branch for p in result.points}] == [0, 1]
+    lams = [p.lam for p in result.points]
+    lam_fold, _ = fold_from_points(
+        [type(p)(-p.lam, p.Y, p.branch) for p in result.points], [float(p.Y.max()) for p in result.points]
+    )
+    assert min(lams) == pytest.approx(-lam_fold)
+    assert np.exp(-lam_fold) == pytest.approx(2 * A / delta_c, rel=1e-4)
+
+
+def test_stored_solutions_hold_on_a_refined_grid(h2_curve):
+    """Every stored flamelet solves the discrete equations, and re-converged on a grid with each cell
+    halved (with the arclength constraint along the curve, so points at the fold stay solvable) its
+    temperature moves by under 1.5 K. Fails on an unconverged point being stored, or a wrong second
+    difference on the nonuniform grid.
+    """
+    problem = h2_curve.problem
+    Z = problem.Z
+    Zf = np.sort(np.concatenate([Z, 0.5 * (Z[1:] + Z[:-1])]))
+    fine = ZSpaceProblem(problem.gas, H2_N2, AIR, 101325.0, Zf)
+    cont = ArclengthContinuation(fine.op)
+    pts = h2_curve.points
+    worst = 0.0
+    for i, p in enumerate(pts):
+        S = problem.source(p.Y, False)[0]
+        assert np.max(np.abs(problem.op.residual(p.Y, p.lam))) < 1e-6 * np.max(np.abs(S))
+        a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+        Yi = CubicSpline(Z, problem.op.full(p.Y), axis=0)(Zf)[1:-1]
+        tY = CubicSpline(Z, problem.op.full(b.Y) - problem.op.full(a.Y), axis=0)(Zf)[1:-1]
+        Y, _, _ = cont.corrector(Yi, p.lam, tY, b.lam - a.lam, 0.0)
+        worst = max(worst, float(np.max(np.abs(fine.temperature(Y) - fine.temperature(Yi)))))
+    assert worst < 1.5
+
+
+def test_h2_s_curve_against_cantera_counterflow(h2_curve):
+    """Documented sample: stable branch, extinction, unstable branch; extinction near the counterflow's.
+
+    The counterflow's chi(Z) is not the erfc profile, so the band is the profile's effect, not an identity
+    (docs/spike-zspace.md).
+    """
+    branches = [p.branch for p in h2_curve.points]
+    assert branches[0] == 0 and max(branches) >= 1
+    assert branches == sorted(branches)
+    lam, T_ext = fold_from_points(h2_curve.points, [float(T.max()) for T in h2_curve.T])
+    assert np.exp(lam) == pytest.approx(2777.0, rel=0.05)
+    assert T_ext == pytest.approx(1246.0, abs=20.0)
+    unstable_T = [float(T.max()) for p, T in zip(h2_curve.points, h2_curve.T, strict=True) if p.branch == 1]
+    assert min(unstable_T) < 1000.0

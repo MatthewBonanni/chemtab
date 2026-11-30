@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chemtab"
+version = "0.0.1"
+description = "Chemistry tables for CFD: flamelet sources, presumed PDFs and Mallard's table format"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = [
+    "cantera>=3.1",
+    "numpy",
+    "scipy",
+    "h5py",
+]
+
+[project.optional-dependencies]
+plot = ["matplotlib"]
+dev = ["pytest", "ruff", "mypy", "matplotlib"]
+
+[project.urls]
+Repository = "https://github.com/MatthewBonanni/chemtab"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chemtab"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+ignore_missing_imports = true
+files = ["src/chemtab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: solves a full S-curve with a real mechanism (minutes)"]
