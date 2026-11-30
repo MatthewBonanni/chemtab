@@ -1,0 +1,483 @@
+"""Steady flamelets in mixture-fraction space, traced over chi_st by pseudo-arclength continuation.
+
+The flamelet equations with unity Lewis number,
+
+    chi(Z)/2 d2Y_k/dZ2 + omega_k / rho = 0,    Y(0) = Y_oxidizer,  Y(1) = Y_fuel,
+
+with the specific enthalpy linear in Z and chi(Z) = chi_st f(Z) / f(Z_st), f the counterflow
+(erfc) profile. The unknowns are the mass fractions at the interior nodes, ordered node-major,
+so the Jacobian is block tridiagonal. The parameter is lambda = ln(chi_st).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Protocol
+
+import cantera as ct
+import numpy as np
+import scipy.sparse as sp
+from numpy.typing import NDArray
+from scipy.sparse.linalg import splu
+from scipy.special import erfcinv
+
+from chemtab.mechanism import Stream, stream_states
+
+Array = NDArray[np.float64]
+
+
+class ConvergenceError(RuntimeError):
+    pass
+
+
+class SourceTerms(Protocol):
+    """omega_k/rho (1/s) at the interior nodes and its derivative in the mass fractions."""
+
+    n_species: int
+
+    def __call__(self, Y: Array, jacobian: bool) -> tuple[Array, Array | None]: ...
+
+
+def erfc_profile(Z: Array, Z_st: float) -> Array:
+    """chi(Z) / chi_st for the counterflow profile exp(-2 [erfc^-1(2Z)]^2)."""
+
+    def f(z: Array) -> Array:
+        return np.asarray(np.exp(-2.0 * erfcinv(2.0 * np.asarray(z, dtype=float)) ** 2))
+
+    return f(Z) / f(np.array(Z_st))
+
+
+def z_grid(n: int, Z_st: float, *, clustering: float = 8.0) -> Array:
+    """n nodes on [0, 1], denser near Z_st by `clustering` and stretched over the rich side."""
+    s = np.linspace(0.0, 1.0, 20001)
+    width = np.where(s < Z_st, Z_st, 2.0 * Z_st * (1.0 - Z_st) + Z_st) * 0.6
+    density = 1.0 + clustering * np.exp(-0.5 * ((s - Z_st) / width) ** 2)
+    cumulative = np.concatenate([[0.0], np.cumsum(0.5 * (density[1:] + density[:-1]) * np.diff(s))])
+    Z = np.interp(np.linspace(0.0, cumulative[-1], n), cumulative, s)
+    Z[0], Z[-1] = 0.0, 1.0
+    return Z
+
+
+class FlameletOperator:
+    """Residual F(Y, lambda) and its Jacobian on a fixed Z grid."""
+
+    def __init__(self, Z: Array, chi_shape: Array, source: SourceTerms, Y_left: Array, Y_right: Array):
+        self.Z = np.asarray(Z, dtype=float)
+        self.n = len(self.Z) - 2
+        self.K = source.n_species
+        self.source = source
+        self.Y_left = np.asarray(Y_left, dtype=float)
+        self.Y_right = np.asarray(Y_right, dtype=float)
+        hm = self.Z[1:-1] - self.Z[:-2]
+        hp = self.Z[2:] - self.Z[1:-1]
+        self.a = 2.0 / (hm * (hm + hp))
+        self.c = 2.0 / (hp * (hm + hp))
+        self.b = -(self.a + self.c)
+        self.half_chi = 0.5 * np.asarray(chi_shape, dtype=float)[1:-1]
+        n, K = self.n, self.K
+        node = np.arange(n)[:, None, None] * K
+        rows = node + np.arange(K)[None, :, None] + np.zeros((1, 1, K), dtype=int)
+        cols = node + np.arange(K)[None, None, :] + np.zeros((1, K, 1), dtype=int)
+        self._block_rows, self._block_cols = rows.ravel(), cols.ravel()
+        eye = np.arange(K)
+        self._lo_rows = (np.arange(1, n)[:, None] * K + eye).ravel()
+        self._lo_cols = self._lo_rows - K
+        self._up_rows = (np.arange(n - 1)[:, None] * K + eye).ravel()
+        self._up_cols = self._up_rows + K
+
+    def full(self, Y: Array) -> Array:
+        """Interior mass fractions (n, K) with the boundary nodes added: (n + 2, K)."""
+        return np.vstack([self.Y_left, Y, self.Y_right])
+
+    def diffusion(self, Y: Array) -> Array:
+        """chi_shape/2 d2Y/dZ2 at the interior nodes; the residual's dF/dlambda divided by chi_st."""
+        Yf = self.full(Y)
+        lap = self.a[:, None] * Yf[:-2] + self.b[:, None] * Yf[1:-1] + self.c[:, None] * Yf[2:]
+        return np.asarray(self.half_chi[:, None] * lap)
+
+    def residual(self, Y: Array, lam: float) -> Array:
+        S, _ = self.source(Y, False)
+        return np.asarray(np.exp(lam) * self.diffusion(Y) + S)
+
+    def linearize(self, Y: Array, lam: float) -> tuple[Array, Array, sp.csc_matrix]:
+        """F, dF/dlambda and dF/dY (sparse, block tridiagonal)."""
+        S, dS = self.source(Y, True)
+        assert dS is not None
+        D = np.exp(lam) * self.diffusion(Y)
+        chi_half = np.exp(lam) * self.half_chi
+        blocks = dS + (chi_half * self.b)[:, None, None] * np.eye(self.K)[None]
+        lo = np.repeat(chi_half[1:] * self.a[1:], self.K)
+        up = np.repeat(chi_half[:-1] * self.c[:-1], self.K)
+        N = self.n * self.K
+        J = sp.csc_matrix(
+            (
+                np.concatenate([blocks.ravel(), lo, up]),
+                (
+                    np.concatenate([self._block_rows, self._lo_rows, self._up_rows]),
+                    np.concatenate([self._block_cols, self._lo_cols, self._up_cols]),
+                ),
+            ),
+            shape=(N, N),
+        )
+        return D + S, D, J
+
+
+class CanteraSource:
+    """omega_k/rho from a Cantera mechanism at fixed pressure and specific enthalpy per node.
+
+    The temperature follows from h and Y, so at fixed h, dT/dY_m = -h_m/cp; Cantera supplies the
+    rates, their derivatives in the concentrations at fixed T (ddCi) and in T at fixed
+    concentrations (ddT).
+    """
+
+    def __init__(self, gas: ct.Solution, h: Array, pressure: float):
+        self.gas = gas
+        self.h = np.asarray(h, dtype=float)
+        self.P = pressure
+        self.n_species = gas.n_species
+        self.W = gas.molecular_weights.copy()
+        gas.derivative_settings = {"skip-third-bodies": False, "skip-falloff": False}
+
+    def set_state(self, j: int, y: Array) -> None:
+        try:
+            self.gas.set_unnormalized_mass_fractions(y)
+            self.gas.HP = self.h[j], self.P
+        except ct.CanteraError as e:
+            raise ConvergenceError(f"no temperature at node {j}") from e
+
+    def temperature(self, Y: Array) -> Array:
+        T = np.empty(len(Y))
+        for j, y in enumerate(Y):
+            self.set_state(j, y)
+            T[j] = self.gas.T
+        return T
+
+    def net_production(self, Y: Array) -> Array:
+        """omega_k (kg m-3 s-1) at the nodes."""
+        out = np.empty_like(Y)
+        for j, y in enumerate(Y):
+            self.set_state(j, y)
+            out[j] = self.W * self.gas.net_production_rates
+        return out
+
+    def __call__(self, Y: Array, jacobian: bool) -> tuple[Array, Array | None]:
+        gas, W = self.gas, self.W
+        n, K = Y.shape
+        S = np.empty((n, K))
+        dS = np.empty((n, K, K)) if jacobian else None
+        diag = np.arange(K)
+        for j in range(n):
+            y = Y[j]
+            self.set_state(j, y)
+            rho, T = gas.density, gas.T
+            S[j] = W * gas.net_production_rates / rho
+            if dS is None:
+                continue
+            dT = -gas.partial_molar_enthalpies / W / gas.cp_mass
+            drho = -rho * gas.mean_molecular_weight / W - rho / T * dT
+            dC = np.outer(y / W, drho)
+            dC[diag, diag] += rho / W
+            dwdC = gas.net_production_rates_ddCi
+            dwdY = (dwdC @ dC if sp.issparse(dwdC) else np.asarray(dwdC) @ dC) + np.outer(
+                gas.net_production_rates_ddT, dT
+            )
+            dS[j] = (W[:, None] * dwdY - np.outer(S[j], drho)) / rho
+        return S, dS
+
+
+@dataclass
+class Point:
+    """A converged flamelet: lambda, interior mass fractions, branch (turning points passed before it)."""
+
+    lam: float
+    Y: Array
+    branch: int
+    newton_iterations: int = 0
+
+    @property
+    def chi_st(self) -> float:
+        return float(np.exp(self.lam))
+
+
+@dataclass
+class ContinuationSettings:
+    ds_initial: float = 0.1
+    ds_min: float = 1e-6
+    ds_max: float = 0.5
+    weight_Y: float = 10.0
+    max_dT: float = 50.0
+    max_newton: int = 8
+    fast_newton: int = 3
+    rtol: float = 1e-7
+    atol: float = 1e-10
+    max_steps: int = 2000
+
+
+@dataclass
+class ContinuationResult:
+    points: list[Point]
+    reason: str
+    steps_rejected: int = 0
+    turning_points: list[tuple[float, int]] = field(default_factory=list)
+
+
+def _converged(dY: Array, Y: Array, s: ContinuationSettings) -> bool:
+    return bool(np.all(np.abs(dY) <= s.atol + s.rtol * np.abs(Y)))
+
+
+def solve_fixed(
+    op: FlameletOperator, Y0: Array, lam: float, settings: ContinuationSettings | None = None
+) -> tuple[Array, int]:
+    """Damped Newton at fixed chi_st, with pseudo-transient continuation when Newton stalls."""
+    s = settings or ContinuationSettings()
+    Y = Y0.copy()
+    shape = Y.shape
+    dt = 1e-7
+    for outer in range(200):
+        try:
+            return _damped_newton(op, Y, lam, s), outer
+        except ConvergenceError:
+            pass
+        for _ in range(10):
+            Y, ok = _implicit_euler(op, Y, lam, dt, s)
+            dt = dt * 2.0 if ok else dt / 4.0
+        Y = Y.reshape(shape)
+    raise ConvergenceError("no steady solution from the initial state")
+
+
+def _damped_newton(op: FlameletOperator, Y0: Array, lam: float, s: ContinuationSettings) -> Array:
+    Y = Y0.copy()
+    for _ in range(50):
+        F, _, J = op.linearize(Y, lam)
+        lu = splu(J)
+        dY = lu.solve(-F.ravel()).reshape(Y.shape)
+        if _converged(dY, Y, s):
+            return np.asarray(Y + dY)
+        alpha = 1.0
+        norm = np.linalg.norm(dY)
+        while alpha > 1e-4:
+            trial = Y + alpha * dY
+            step = lu.solve(-op.residual(trial, lam).ravel())
+            if np.linalg.norm(step) < (1.0 - 0.5 * alpha) * norm:
+                break
+            alpha *= 0.5
+        else:
+            raise ConvergenceError("damped Newton stalled")
+        Y = trial
+    raise ConvergenceError("damped Newton did not converge")
+
+
+def _implicit_euler(
+    op: FlameletOperator, Y0: Array, lam: float, dt: float, s: ContinuationSettings
+) -> tuple[Array, bool]:
+    Y = Y0.copy()
+    shift = sp.identity(op.n * op.K, format="csc") / dt
+    for _ in range(6):
+        F, _, J = op.linearize(Y, lam)
+        G = F - (Y - Y0) / dt
+        dY = splu((J - shift).tocsc()).solve(-G.ravel()).reshape(Y.shape)
+        Y = Y + dY
+        if _converged(dY, Y, s):
+            return Y, True
+    return Y0, False
+
+
+class ArclengthContinuation:
+    """Pseudo-arclength continuation of F(Y, lambda) = 0 in lambda = ln(chi_st).
+
+    The arclength uses the inner product <u, v> = w^2 (u_Y . v_Y)/n + u_lam v_lam, w = weight_Y,
+    so the state counts as its RMS over the nodes. Steps grow after fast corrector convergence and
+    are halved on failure or when the temperature (if `temperature` is given) moves by more than
+    max_dT anywhere.
+    """
+
+    def __init__(
+        self,
+        op: FlameletOperator,
+        settings: ContinuationSettings | None = None,
+        temperature: Callable[[Array], Array] | None = None,
+    ):
+        self.op = op
+        self.s = settings or ContinuationSettings()
+        self.temperature = temperature
+        self.w2 = self.s.weight_Y**2 / op.n
+
+    def _bordered(self, J: sp.csc_matrix, Fl: Array, tY: Array, tl: float) -> sp.csc_matrix:
+        N = J.shape[0]
+        col = sp.csc_matrix(Fl.reshape(N, 1))
+        row = sp.csr_matrix(np.concatenate([self.w2 * tY.ravel(), [tl]]).reshape(1, N + 1))
+        return sp.vstack([sp.hstack([J, col]), row], format="csc")
+
+    def tangent(self, Y: Array, lam: float, tY: Array, tl: float) -> tuple[Array, float]:
+        _, Fl, J = self.op.linearize(Y, lam)
+        rhs = np.zeros(J.shape[0] + 1)
+        rhs[-1] = 1.0
+        x = splu(self._bordered(J, Fl, tY, tl)).solve(rhs)
+        uY, ul = x[:-1].reshape(Y.shape), float(x[-1])
+        norm = np.sqrt(self.w2 * np.sum(uY**2) + ul**2)
+        return uY / norm, ul / norm
+
+    def corrector(self, Y0: Array, lam0: float, tY: Array, tl: float, ds: float) -> tuple[Array, float, int]:
+        Y, lam = Y0 + ds * tY, lam0 + ds * tl
+        for it in range(1, self.s.max_newton + 1):
+            F, Fl, J = self.op.linearize(Y, lam)
+            g = self.w2 * np.sum(tY * (Y - Y0)) + tl * (lam - lam0) - ds
+            rhs = -np.concatenate([F.ravel(), [g]])
+            x = splu(self._bordered(J, Fl, tY, tl)).solve(rhs)
+            if not np.all(np.isfinite(x)):
+                break
+            dY, dl = x[:-1].reshape(Y.shape), float(x[-1])
+            Y, lam = Y + dY, lam + dl
+            if _converged(dY, Y, self.s) and abs(dl) <= self.s.atol + self.s.rtol:
+                return Y, lam, it
+        raise ConvergenceError("corrector did not converge")
+
+    def run(
+        self,
+        Y0: Array,
+        lam0: float,
+        *,
+        lam_min: float,
+        lam_max: float,
+        stop: Callable[[Point], bool] | None = None,
+        direction: float = 1.0,
+    ) -> ContinuationResult:
+        """Trace the curve from a converged (Y0, lam0), starting towards increasing chi_st (direction > 0)."""
+        s = self.s
+        _, Fl, J = self.op.linearize(Y0, lam0)
+        dYdl = splu(J).solve(-Fl.ravel()).reshape(Y0.shape)
+        sign = float(np.sign(direction))
+        tY, tl = self.tangent(Y0, lam0, sign * dYdl, sign)
+        points = [Point(lam0, Y0.copy(), 0)]
+        T_prev = self.temperature(Y0) if self.temperature else None
+        result = ContinuationResult(points, "max_steps")
+        ds, branch = s.ds_initial, 0
+        for _ in range(s.max_steps):
+            p = points[-1]
+            try:
+                Y, lam, its = self.corrector(p.Y, p.lam, tY, tl, ds)
+                T = self.temperature(Y) if self.temperature else None
+                if T is not None and T_prev is not None and np.max(np.abs(T - T_prev)) > s.max_dT:
+                    raise ConvergenceError("temperature step too large")
+            except ConvergenceError:
+                result.steps_rejected += 1
+                ds *= 0.5
+                if ds < s.ds_min:
+                    result.reason = "step size below ds_min"
+                    return result
+                continue
+            tY_new, tl_new = self.tangent(Y, lam, tY, tl)
+            if np.sign(tl_new) != np.sign(tl):
+                branch += 1
+                result.turning_points.append((lam, len(points)))
+            tY, tl, T_prev = tY_new, tl_new, T
+            point = Point(lam, Y, branch, its)
+            points.append(point)
+            if its <= s.fast_newton:
+                ds = min(1.5 * ds, s.ds_max)
+            elif its >= s.max_newton - 2:
+                ds *= 0.7
+            if lam > lam_max or lam < lam_min:
+                result.reason = "chi_st out of range"
+                return result
+            if stop is not None and stop(point):
+                result.reason = "stop condition"
+                return result
+        return result
+
+
+def fold_from_points(points: list[Point], values: list[float]) -> tuple[float, float]:
+    """lambda and a value at the largest-lambda turning point, by parabolas through the 3 points around it."""
+    lams = np.array([p.lam for p in points])
+    i = int(np.clip(np.argmax(lams), 1, len(points) - 2))
+    seg = np.cumsum(
+        [0.0]
+        + [float(np.hypot(lams[k + 1] - lams[k], values[k + 1] - values[k])) for k in range(i - 1, i + 1)]
+    )
+    a = np.polyfit(seg, lams[i - 1 : i + 2], 2)
+    s_star = -a[1] / (2 * a[0]) if a[0] < 0 else seg[1]
+    lam_star = float(np.polyval(a, s_star))
+    v = np.polyfit(seg, np.asarray(values[i - 1 : i + 2]), 2)
+    return lam_star, float(np.polyval(v, s_star))
+
+
+class ZSpaceProblem:
+    """Streams, grid, chi(Z) shape and the flamelet operator for one mechanism and pressure."""
+
+    def __init__(
+        self,
+        gas: ct.Solution,
+        fuel: Stream,
+        oxidizer: Stream,
+        pressure: float,
+        Z: Array | int = 101,
+        profile: Callable[[Array, float], Array] = erfc_profile,
+    ):
+        self.gas, self.P = gas, pressure
+        self.fuel, self.oxidizer = fuel, oxidizer
+        self.streams = stream_states(gas, fuel, oxidizer, pressure)
+        self.Z_st = self.streams.Z_st
+        self.Z = z_grid(Z, self.Z_st) if isinstance(Z, int) else np.asarray(Z, dtype=float)
+        st = self.streams
+        self.h = (1 - self.Z) * st.h_oxidizer + self.Z * st.h_fuel
+        self.source = CanteraSource(gas, self.h[1:-1], pressure)
+        self.op = FlameletOperator(self.Z, profile(self.Z, self.Z_st), self.source, st.Y_oxidizer, st.Y_fuel)
+
+    def mixed(self, z: float) -> Array:
+        return np.asarray((1 - z) * self.streams.Y_oxidizer + z * self.streams.Y_fuel)
+
+    def equilibrium(self) -> Array:
+        Y = np.empty((self.op.n, self.gas.n_species))
+        for j, z in enumerate(self.Z[1:-1]):
+            self.gas.HPY = self.h[j + 1], self.P, self.mixed(z)
+            self.gas.equilibrate("HP")
+            Y[j] = self.gas.Y
+        return Y
+
+    def mixing_temperature(self) -> Array:
+        T = np.empty(len(self.Z))
+        for j, z in enumerate(self.Z):
+            self.gas.HPY = self.h[j], self.P, self.mixed(z)
+            T[j] = self.gas.T
+        return T
+
+    def temperature(self, Y: Array) -> Array:
+        """Temperature on the whole grid, boundaries included."""
+        return np.concatenate([[self.oxidizer.T], self.source.temperature(Y), [self.fuel.T]])
+
+
+@dataclass
+class SCurve:
+    problem: ZSpaceProblem = field(repr=False)
+    points: list[Point]
+    T: list[Array]
+    reason: str
+    steps_rejected: int
+
+
+def s_curve(
+    problem: ZSpaceProblem,
+    *,
+    chi_start: float = 1e-2,
+    chi_max: float = 1e6,
+    frozen_dT: float = 1.0,
+    settings: ContinuationSettings | None = None,
+) -> SCurve:
+    """The S-curve from near-equilibrium at chi_start through extinction and down the unstable branch.
+
+    Stops when the flamelet is within frozen_dT of the mixing solution everywhere, when chi_st
+    falls back below chi_start, or leaves [chi_start, chi_max].
+    """
+    lam0 = float(np.log(chi_start))
+    Y0, _ = solve_fixed(problem.op, problem.equilibrium(), lam0, settings)
+    T_mix = problem.mixing_temperature()[1:-1]
+    source = problem.source
+
+    def frozen(p: Point) -> bool:
+        return p.branch > 0 and float(np.max(source.temperature(p.Y) - T_mix)) < frozen_dT
+
+    cont = ArclengthContinuation(problem.op, settings, source.temperature)
+    result = cont.run(Y0, lam0, lam_min=lam0, lam_max=float(np.log(chi_max)), stop=frozen)
+    T = [problem.temperature(p.Y) for p in result.points]
+    return SCurve(problem, result.points, T, result.reason, result.steps_rejected)
