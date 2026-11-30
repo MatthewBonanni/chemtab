@@ -97,6 +97,8 @@ class Config:
     n_Z: int = 201
     chi_start: float = 0.01
     past_extinction: float = 3.0
+    max_angle: float = 0.1
+    max_dT: float = 50.0
     text: str = ""
 
 
@@ -151,6 +153,8 @@ def parse(text: str) -> Config:
         n_Z=_count(flamelets, "nodes", 201, 11),
         chi_start=flamelets.number("chi_start", 0.01),
         past_extinction=flamelets.number("past_extinction", 3.0),
+        max_angle=flamelets.number("max_angle", 0.1),
+        max_dT=flamelets.number("max_dT", 50.0),
         text=text,
     )
     if config.past_extinction <= 1.0:

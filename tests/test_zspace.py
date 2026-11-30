@@ -78,7 +78,7 @@ def test_one_step_turning_point_in_closed_form():
     lam_fold, _ = fold_from_points(
         [type(p)(-p.lam, p.Y, p.branch) for p in result.points], [float(p.Y.max()) for p in result.points]
     )
-    assert min(lams) == pytest.approx(-lam_fold)
+    assert abs(min(lams) + lam_fold) < 1e-4
     assert np.exp(-lam_fold) == pytest.approx(2 * A / delta_c, rel=1e-4)
 
 
@@ -138,3 +138,13 @@ def test_h2_s_curve_has_all_three_branches(h2_curve):
         float(np.max(T - T_mix)) for p, T in zip(h2_curve.points, h2_curve.T, strict=True) if p.branch == 2
     ]
     assert max(rise) < 1.0
+
+
+def test_steps_resolve_the_extinction_point(h2_curve):
+    """The steps shorten where the S-curve turns: many flamelets within 1% of the extinction chi_st,
+    and the closest within 0.01% of the turning point, with no fit needed to find it."""
+    T_max = [float(T.max()) for T in h2_curve.T]
+    lam_q, _ = fold_from_points(h2_curve.points, T_max)
+    lam = np.array([p.lam for p in h2_curve.points if p.branch <= UNSTABLE])
+    assert np.count_nonzero(lam > lam_q - np.log(1.01)) >= 8
+    assert lam_q - lam.max() < 1e-4

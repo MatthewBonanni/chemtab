@@ -216,9 +216,11 @@ class ContinuationSettings:
 
     ds_initial, ds_min, ds_max: arclength steps; weight_Y: weight of the state's RMS against
     lambda in the arclength; max_dT: largest temperature change (K) at any node in one step;
-    max_newton: corrector iterations before a step is rejected; fast_newton: iterations at or
-    below which the step grows; rtol, atol: convergence of the mass fractions; max_steps: steps
-    before the continuation gives up.
+    max_angle: largest angle (rad) between the tangents at the two ends of a step, which shortens
+    the steps where the curve turns, at the extinction point above all; max_newton: corrector
+    iterations before a step is rejected; fast_newton: iterations at or below which the step grows
+    (if it turned by less than half of max_angle); rtol, atol: convergence of the mass fractions;
+    max_steps: steps before the continuation gives up.
     """
 
     ds_initial: float = 0.1
@@ -226,6 +228,7 @@ class ContinuationSettings:
     ds_max: float = 0.5
     weight_Y: float = 10.0
     max_dT: float = 50.0
+    max_angle: float = 0.1
     max_newton: int = 8
     fast_newton: int = 3
     rtol: float = 1e-7
@@ -395,13 +398,19 @@ class ArclengthContinuation:
                     return result
                 continue
             tY_new, tl_new = self.tangent(Y, lam, tY, tl)
+            cos = self.w2 * float(np.sum(tY * tY_new)) + tl * tl_new
+            angle = float(np.arccos(np.clip(cos, -1.0, 1.0)))
+            if angle > s.max_angle and ds > s.ds_min:
+                result.steps_rejected += 1
+                ds *= 0.5
+                continue
             if np.sign(tl_new) != np.sign(tl):
                 branch += 1
                 result.turning_points.append((lam, len(points)))
             tY, tl, T_prev = tY_new, tl_new, T
             point = Point(lam, Y, branch, its)
             points.append(point)
-            if its <= s.fast_newton:
+            if its <= s.fast_newton and angle < 0.5 * s.max_angle:
                 ds = min(1.5 * ds, s.ds_max)
             elif its >= s.max_newton - 2:
                 ds *= 0.7

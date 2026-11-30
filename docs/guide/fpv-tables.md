@@ -20,11 +20,11 @@ three branches of the S-curve, the extinction point, the remap and the checks:
 
 ```text
 solving the S-curve of h2o2.yaml on 201 nodes in Z
-  burning      branch:   35 flamelets, chi_st 0.01 to 2711 1/s
-  unstable     branch:   42 flamelets, chi_st 0.009632 to 2730 1/s
+  burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
+  unstable     branch:   62 flamelets, chi_st 0.007896 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
-  extinction at chi_st = 2757.5 1/s, T_max = 1243.7 K
-  the remap keeps 1 to 92 of 109 flamelets per (Z, SZ) column, median 83
+  extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
+  the remap keeps 1 to 128 of 144 flamelets per (Z, SZ) column, median 121
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
@@ -77,6 +77,8 @@ nodes = { SZ = 11, LAMBDA = 51 }
 | `flamelets.nodes` | nodes in \(Z\) of the flamelets, which are the table's \(Z\) axis | 201 |
 | `flamelets.chi_start` | the smallest \(\chi_{st}\) of the S-curve (1/s) | 0.01 |
 | `flamelets.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
+| `flamelets.max_angle` | largest turn of the S-curve's tangent in one continuation step (rad); smaller puts more flamelets where the curve bends, at extinction above all | 0.1 |
+| `flamelets.max_dT` | largest temperature change in one continuation step, at any node (K) | 50 |
 
 The flamelets are at unity Lewis number, which the table records as its `transport`, and which is
 what Mallard's flamelet gas assumes.
