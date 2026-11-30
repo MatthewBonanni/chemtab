@@ -55,12 +55,12 @@ through the three points around the largest \(\chi_{st}\).
 
 | | Counterflow | chemtab, erfc \(\chi(Z)\) | Difference | chemtab, counterflow's \(\chi(Z)\) | Difference |
 |---|---|---|---|---|---|
-| H2/N2: \(\chi_{st}\) (1/s) | 2774 | 2758 | −0.60% | 2777 | +0.09% |
-| H2/N2: \(T_{max}\) (K) | 1246 | 1244 | −2.6 K | 1244 | −1.9 K |
-| CH4: \(\chi_{st}\) (1/s) | 29.28 | 29.38 | +0.35% | 29.21 | −0.26% |
-| CH4: \(T_{max}\) (K) | 1789 | 1790 | +1.0 K | 1789 | −0.2 K |
+| H2/N2: \(\chi_{st}\) (1/s) | 2775 | 2755 | −0.72% | 2776 | +0.03% |
+| H2/N2: \(T_{max}\) (K) | 1245 | 1243 | −2.1 K | 1244 | −1.2 K |
+| CH4: \(\chi_{st}\) (1/s) | 29.29 | 29.38 | +0.29% | 29.20 | −0.30% |
+| CH4: \(T_{max}\) (K) | 1790 | 1791 | +0.3 K | 1790 | −0.7 K |
 
-With the counterflow's own \(\chi(Z)\) the differences in extinction \(\chi_{st}\) fall to 0.1% and
+With the counterflow's own \(\chi(Z)\) the differences in extinction \(\chi_{st}\) fall to 0.03% and
 0.3%:
 
 ![The turning point of both cases with the erfc and the counterflow's chi(Z)](images/extinction-zoom-light.svg#gh-light-mode-only)
@@ -90,13 +90,13 @@ The same cases on grids of 51 to 401 nodes, with the default settings:
 
 | Nodes | H2/N2 extinction \(\chi_{st}\) (1/s) | \(T_{max}\) (K) | \(T_{max}\) at \(\chi_{st} = 1\) 1/s (K) | CH4 extinction \(\chi_{st}\) (1/s) | \(T_{max}\) (K) | \(T_{max}\) at \(\chi_{st} = 1\) 1/s (K) |
 |---|---|---|---|---|---|---|
-| 51 | 2760.1 | 1243.51 | 1957.13 | 29.463 | 1788.27 | 2043.89 |
-| 101 | 2758.1 | 1243.69 | 1956.66 | 29.400 | 1789.63 | 2044.04 |
-| 201 | 2757.5 | 1243.71 | 1956.82 | 29.385 | 1789.90 | 2044.20 |
-| 401 | 2757.4 | 1243.71 | 1956.86 | 29.381 | 1789.95 | 2044.21 |
+| 51 | 2757.5 | 1242.77 | 1957.13 | 29.447 | 1789.72 | 2043.89 |
+| 101 | 2755.3 | 1243.04 | 1956.66 | 29.393 | 1790.49 | 2044.04 |
+| 201 | 2754.7 | 1243.06 | 1956.82 | 29.379 | 1790.70 | 2044.20 |
+| 401 | 2754.5 | 1243.07 | 1956.86 | 29.376 | 1790.82 | 2044.21 |
 
-From 201 to 401 nodes the extinction \(\chi_{st}\) changes by 0.004% (H2/N2) and 0.012% (CH4), and
-\(T_{max}\) by less than 0.1 K. The test suite also re-converges the hydrogen flamelets on a grid
+From 201 to 401 nodes the extinction \(\chi_{st}\) changes by 0.007% (H2/N2) and 0.010% (CH4), and
+\(T_{max}\) by at most 0.12 K. The test suite also re-converges the hydrogen flamelets on a grid
 with every cell halved, and requires the temperature to change by less than 1.5 K.
 
 ## Limits of this validation

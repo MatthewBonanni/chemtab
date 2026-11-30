@@ -20,11 +20,11 @@ three branches of the S-curve, the extinction point, the remap and the checks:
 
 ```text
 solving the S-curve of h2o2.yaml on 201 nodes in Z
-  burning      branch:   35 flamelets, chi_st 0.01 to 2711 1/s
-  unstable     branch:   42 flamelets, chi_st 0.009632 to 2730 1/s
+  burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
+  unstable     branch:   62 flamelets, chi_st 0.007896 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
-  extinction at chi_st = 2757.5 1/s, T_max = 1243.7 K
-  the remap keeps 1 to 92 of 109 flamelets per (Z, SZ) column, median 83
+  extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
+  the remap keeps 1 to 128 of 144 flamelets per (Z, SZ) column, median 121
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
