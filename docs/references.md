@@ -25,6 +25,10 @@ H. Pitsch and N. Peters. A consistent flamelet formulation for non-premixed comb
 considering differential diffusion effects. *Combustion and Flame* 114 (1998) 26-40.
 {: #pitsch1998 }
 
+S. Saghafian, V. E. Terrapon and H. Pitsch. An efficient flamelet-based combustion model for
+compressible flows. *Combustion and Flame* 162 (2015) 652-667.
+{: #saghafian2015 }
+
 ## Mechanisms and software
 
 Y. Zhang, W. Dong, L. Vandewalle, R. Xu, G. P. Smith and H. Wang. Foundational Fuel Chemistry

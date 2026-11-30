@@ -1,0 +1,94 @@
+"""Figures of the FPV table pages, from the h2-air preset's table (about a minute).
+
+uv run python tools/docs/fpv_figures.py
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import matplotlib.pyplot as plt
+import numpy as np
+from figstyle import save
+from matplotlib.figure import Figure
+
+from chemtab import api
+from chemtab.config import PRESETS, parse
+from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE
+
+RESULT = api.build(parse(PRESETS["h2-air"]))
+TABLE = RESULT.table
+Z = TABLE.axes["Z"].nodes
+SZ = TABLE.axes["SZ"].nodes
+LAMBDA = TABLE.axes["LAMBDA"].nodes
+BRANCHES = ((BURNING, "-", "burning"), (UNSTABLE, "--", "unstable"), (EXTINGUISHED, ":", "extinguished"))
+
+
+def s_curve(P: dict[str, Any]) -> Figure:
+    """The table's flamelets: peak temperature and C_st against chi_st, all three branches."""
+    curve, r = RESULT.curve, RESULT.report
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    colors = {BURNING: P["flame"], UNSTABLE: P["blue"], EXTINGUISHED: P["muted"]}
+    T_max = np.array([float(T.max()) for T in curve.T])
+    chi = np.array([p.chi_st for p in curve.points])
+    branch = np.array([p.branch for p in curve.points])
+    for b, ls, name in BRANCHES:
+        m = branch == b
+        axes[0].plot(chi[m], T_max[m], ls, marker="o", ms=3, color=colors[b], label=f"{name} branch")
+        m2 = r.branch == b
+        axes[1].plot(r.chi_st[m2], r.C_st[m2], ls, marker="o", ms=3, color=colors[b], label=f"{name} branch")
+    for ax in axes:
+        ax.set_xscale("log")
+        ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
+    axes[0].set_ylabel(r"peak temperature $T_\mathrm{max}$ (K)")
+    axes[1].set_ylabel(r"$C_\mathrm{st}$, the flamelets' label")
+    axes[0].legend(loc="center left")
+    fig.tight_layout()
+    return fig
+
+
+def slices(P: dict[str, Any]) -> Figure:
+    """T0 against Z: at SZ = 0 for several LAMBDA, and at LAMBDA = 1 for several SZ."""
+    T0 = TABLE.fields["T0"].values
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    cmap = plt.get_cmap(P["cmap"])
+    for k, lam in enumerate((0.0, 0.25, 0.5, 0.75, 1.0)):
+        j = int(np.argmin(np.abs(LAMBDA - lam)))
+        axes[0].plot(Z, T0[:, 0, j], color=cmap(k / 4), label=rf"$\Lambda$ = {LAMBDA[j]:.2f}")
+    picks = [0, 2, 4, 6, 8, len(SZ) - 1]
+    for k, i in enumerate(picks):
+        axes[1].plot(Z, T0[:, i, -1], color=cmap(k / (len(picks) - 1)), label=f"$S_Z$ = {SZ[i]:.3g}")
+    axes[0].set_title(r"$S_Z = 0$")
+    axes[1].set_title(r"$\Lambda = 1$")
+    for ax in axes:
+        ax.set_xlabel(r"$\tilde Z$")
+        ax.set_ylabel(r"$T_0$ (K)")
+        ax.legend(loc="upper right")
+    fig.tight_layout()
+    return fig
+
+
+def source(P: dict[str, Any]) -> Figure:
+    """OMEGA_C and T0 against LAMBDA at the Z node nearest Z_st, for several SZ."""
+    i = int(np.argmin(np.abs(Z - TABLE.stoichiometric_mixture_fraction)))
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    cmap = plt.get_cmap(P["cmap"])
+    picks = [0, 2, 4, 6, 8]
+    for k, s in enumerate(picks):
+        color = cmap(k / (len(picks) - 1))
+        axes[0].plot(LAMBDA, TABLE.fields["OMEGA_C"].values[i, s], color=color, label=f"$S_Z$ = {SZ[s]:.3g}")
+        axes[1].plot(LAMBDA, TABLE.fields["T0"].values[i, s], color=color)
+    axes[0].set_ylabel(r"$\dot\omega_C$ (kg m$^{-3}$ s$^{-1}$)")
+    axes[1].set_ylabel(r"$T_0$ (K)")
+    for ax in axes:
+        ax.set_xlabel(r"$\Lambda$")
+        ax.set_title(rf"$\tilde Z$ = {Z[i]:.3f}")
+    axes[0].legend(loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
+if __name__ == "__main__":
+    save("fpv-s-curve", s_curve)
+    save("fpv-slices", slices)
+    save("fpv-source", source)
