@@ -21,13 +21,13 @@ C. D. Pierce and P. Moin. Progress-variable approach for large-eddy simulation o
 turbulent combustion. *Journal of Fluid Mechanics* 504 (2004) 73-97.
 {: #pierce2004 }
 
-S. Saghafian, V. E. Terrapon and H. Pitsch. An efficient flamelet-based combustion model for
-compressible flows. *Combustion and Flame* 162 (2015) 652-667.
-{: #saghafian2015 }
-
 H. Pitsch and N. Peters. A consistent flamelet formulation for non-premixed combustion
 considering differential diffusion effects. *Combustion and Flame* 114 (1998) 26-40.
 {: #pitsch1998 }
+
+S. Saghafian, V. E. Terrapon and H. Pitsch. An efficient flamelet-based combustion model for
+compressible flows. *Combustion and Flame* 162 (2015) 652-667.
+{: #saghafian2015 }
 
 ## Mechanisms and software
 
