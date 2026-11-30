@@ -71,10 +71,13 @@ def default_progress_variable(gas: ct.Solution) -> dict[str, float]:
 
 
 def from_s_curve(curve: SCurve, mechanism: str) -> Library:
-    """Every flamelet of the S-curve, then the mixing solution (h and Y linear in Z, frozen)."""
+    """Every flamelet of the S-curve, then the mixing solution (h and Y linear in Z, frozen).
+
+    Mass fractions are clipped at zero: Newton's round-off leaves traces near -1e-40.
+    """
     problem = curve.problem
     flamelets = [
-        Flamelet(p.chi_st, p.branch, T, problem.op.full(p.Y))
+        Flamelet(p.chi_st, p.branch, T, np.maximum(problem.op.full(p.Y), 0.0))
         for p, T in zip(curve.points, curve.T, strict=True)
     ]
     mixing_Y = np.array([problem.mixed(z) for z in problem.Z])
