@@ -1,0 +1,241 @@
+"""Beta-PDF integration, the LAMBDA remap, Mallard's table writer and the independent check."""
+
+from __future__ import annotations
+
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+
+import cantera as ct
+import h5py
+import numpy as np
+import pytest
+from scipy.integrate import quad
+from scipy.special import betainc
+
+from chemtab import fpv
+from chemtab.io import mallard
+from chemtab.library import MIXING, from_s_curve
+from chemtab.mechanism import Stream
+from chemtab.pdf import beta_weights
+from chemtab.remap import remap
+from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE, ZSpaceProblem, s_curve
+from chemtab.table import Provenance
+
+FIXTURES = Path(__file__).parent / "data" / "mallard"
+FIXTURE = FIXTURES / "fixture_fpv.h5"
+FIXTURE_F32 = FIXTURES / "fixture_fpv_f32.h5"
+
+Z = np.concatenate([[0.0], np.sort(np.random.default_rng(3).uniform(0.0, 1.0, 23)), [1.0]])
+PHI = np.random.default_rng(4).normal(size=Z.size)
+
+
+def by_parts(z: np.ndarray, phi: np.ndarray, mean: float, sz: float) -> float:
+    """int phi P dz = phi(1) - int phi'(z) F(z) dz, phi' constant per segment: independent of the weights."""
+    a, b = mean * (1 / sz - 1), (1 - mean) * (1 / sz - 1)
+    total = phi[-1]
+    for i in range(len(z) - 1):
+        slope = (phi[i + 1] - phi[i]) / (z[i + 1] - z[i])
+        area, _ = quad(lambda x: betainc(a, b, x), z[i], z[i + 1], epsabs=1e-14, epsrel=1e-13)
+        total -= slope * area
+    return float(total)
+
+
+@pytest.mark.parametrize("mean", [0.003, 0.05, 0.3, 0.5, 0.91, 0.999])
+@pytest.mark.parametrize("sz", [1e-4, 0.01, 0.2, 0.6, 0.95])
+def test_beta_weights_exact_for_piecewise_linear(mean: float, sz: float) -> None:
+    w = beta_weights(Z, mean, sz)
+    assert w @ PHI == pytest.approx(by_parts(Z, PHI, mean, sz), abs=1e-9)
+    assert w.sum() == pytest.approx(1.0, abs=1e-12)
+    assert w @ Z == pytest.approx(mean, abs=1e-12)
+
+
+def test_beta_weights_are_never_negative() -> None:
+    """A mean of nonnegative mass fractions must be nonnegative, which Mallard's table checks."""
+    z = np.linspace(0.0, 1.0, 201)
+    w = np.array([beta_weights(z, m, sz) for m in z[1:-1] for sz in (1e-3, 0.01, 0.1, 0.5, 0.9)])
+    assert w.min() >= 0.0
+
+
+def test_beta_weights_limits() -> None:
+    m = 0.37
+    assert beta_weights(Z, m, 0.0) @ PHI == pytest.approx(np.interp(m, Z, PHI), abs=1e-14)
+    assert beta_weights(Z, m, 1e-9) @ PHI == pytest.approx(np.interp(m, Z, PHI), abs=1e-6)
+    two_deltas = (1 - m) * PHI[0] + m * PHI[-1]
+    assert beta_weights(Z, m, 1.0) @ PHI == pytest.approx(two_deltas, abs=1e-14)
+    assert beta_weights(Z, m, 1 - 1e-9) @ PHI == pytest.approx(two_deltas, abs=1e-6)
+    assert beta_weights(Z, 0.0, 0.3) @ PHI == pytest.approx(PHI[0], abs=1e-14)
+    assert beta_weights(Z, 1.0, 0.3) @ PHI == pytest.approx(PHI[-1], abs=1e-14)
+
+
+def test_remap_consistent_and_repairs_non_monotone_columns() -> None:
+    lam = np.linspace(0.0, 1.0, 7)
+    C = np.array([[0.0, 0.0], [0.1, 0.3], [0.05, 0.5], [0.4, 0.45], [0.7, 0.9]])
+    f = 3.0 * C + 2.0
+    r = remap(C, {"F": f, "Y": C}, lam)
+    assert r.dropped.tolist() == [1, 1]
+    assert r.C_MIN.tolist() == [0.0, 0.0] and r.C_MAX.tolist() == [0.7, 0.9]
+    C_nodes = r.C_MIN[:, None] + lam * (r.C_MAX - r.C_MIN)[:, None]
+    np.testing.assert_allclose(r.fields["Y"], C_nodes, rtol=0, atol=1e-15)
+    np.testing.assert_allclose(r.fields["F"], 3.0 * C_nodes + 2.0, rtol=0, atol=1e-14)
+    kept = [0.0, 0.1, 0.4, 0.7]
+    np.testing.assert_allclose(r.fields["F"][0], 3.0 * np.interp(C_nodes[0], kept, kept) + 2.0, atol=1e-14)
+
+
+def test_remap_single_flamelet_column() -> None:
+    r = remap(np.zeros((3, 1)), {"F": np.array([[5.0], [6.0], [7.0]])}, np.linspace(0, 1, 4))
+    assert r.C_MIN[0] == r.C_MAX[0] == 0.0
+    assert r.fields["F"][0].tolist() == [5.0] * 4 and r.dropped[0] == 2
+
+
+@pytest.mark.parametrize("fixture", [FIXTURE, FIXTURE_F32])
+def test_check_accepts_mallard_fixtures(fixture: Path) -> None:
+    assert mallard.check(fixture) == []
+
+
+@pytest.mark.parametrize("precision", ["float64", "float32"])
+def test_write_read_round_trip(tmp_path: Path, precision: str) -> None:
+    table = mallard.read(FIXTURE)
+    out = tmp_path / "t.h5"
+    mallard.write(table, out, precision)
+    assert mallard.check(out) == []
+    again = mallard.read(out)
+    dtype = np.float32 if precision == "float32" else np.float64
+    for name, field in table.fields.items():
+        assert again.fields[name].values.dtype == dtype
+        assert np.array_equal(again.fields[name].values, field.values.astype(dtype))
+        assert again.fields[name].axes == field.axes and again.fields[name].units == field.units
+    for name, axis in table.axes.items():
+        assert np.array_equal(again.axes[name].nodes, axis.nodes)
+        assert (again.axes[name].quantity, again.axes[name].transform, again.axes[name].of) == (
+            axis.quantity,
+            axis.transform,
+            axis.of,
+        )
+    assert again.species == table.species and again.streams == table.streams
+    assert again.progress_variable == table.progress_variable and again.pdf == table.pdf
+    assert again.provenance == table.provenance
+    with h5py.File(out) as f:
+        assert f["fields/T0"].dims[2]["LAMBDA"] == f["axes/LAMBDA"]
+        assert f["fields/T0"].id.get_create_plist().get_nfilters() == 0
+
+
+def _attr(path: str, name: str, value: object) -> Callable[[h5py.File], None]:
+    def edit(f: h5py.File) -> None:
+        f[path].attrs[name] = value
+
+    return edit
+
+
+def _data(path: str, change: Callable[[np.ndarray], np.ndarray]) -> Callable[[h5py.File], None]:
+    def edit(f: h5py.File) -> None:
+        values = change(f[path][()].copy())
+        attrs = dict(f[path].attrs)
+        del f[path]
+        d = f.create_dataset(path, data=values)
+        for k, v in attrs.items():
+            if k not in ("DIMENSION_LIST", "REFERENCE_LIST", "CLASS", "NAME"):
+                d.attrs[k] = v
+
+    return edit
+
+
+def _set(a: np.ndarray, index: tuple[int, ...], value: float) -> np.ndarray:
+    a[index] = value
+    return a
+
+
+def _compress(f: h5py.File) -> None:
+    values, attrs = f["fields/RHO0"][()], dict(f["fields/RHO0"].attrs)
+    del f["fields/RHO0"]
+    d = f.create_dataset("fields/RHO0", data=values, compression="gzip")
+    d.attrs["axes"], d.attrs["units"] = attrs["axes"], attrs["units"]
+
+
+def _delete(path: str) -> Callable[[h5py.File], None]:
+    def edit(f: h5py.File) -> None:
+        del f[path]
+
+    return edit
+
+
+MUTATIONS: dict[str, tuple[Callable[[h5py.File], None], str]] = {
+    "format": (_attr("/", "format", "other"), "format"),
+    "version": (_attr("/", "version", 2), "version"),
+    "reserved model": (_attr("/", "model", "fgm"), "reserved"),
+    "thermodynamics": (_attr("/", "thermodynamics", "low-mach"), "thermodynamics"),
+    "pressure": (_attr("/", "pressure", -1.0), "pressure"),
+    "axis order": (_attr("/", "axes", np.array(["SZ", "Z", "LAMBDA"], dtype=h5py.string_dtype())), "Z, SZ"),
+    "decreasing axis": (_data("axes/Z", lambda a: a[::-1].copy()), "/axes/Z"),
+    "SZ above 1": (_data("axes/SZ", lambda a: _set(a, (-1,), 1.5)), "/axes/SZ"),
+    "LAMBDA from 0.1": (_data("axes/LAMBDA", lambda a: _set(a, (0,), 0.1)), "/axes/LAMBDA"),
+    "SZ transform": (_attr("axes/SZ", "transform", "identity"), "/axes/SZ"),
+    "missing field": (_delete("fields/T0"), "/fields/T0 is missing"),
+    "units": (_attr("fields/MU", "units", "kg m-1 s-1"), "/fields/MU: units"),
+    "gamma": (_data("fields/GAMMA0", lambda a: _set(a, (0, 0, 0), 1.0)), "/fields/GAMMA0"),
+    "density": (_data("fields/RHO0", lambda a: _set(a, (1, 1, 1), 0.0)), "/fields/RHO0"),
+    "non-finite": (_data("fields/OMEGA_C", lambda a: _set(a, (2, 1, 3), np.nan)), "non-finite"),
+    "mass fraction": (_data("fields/Y_N2", lambda a: _set(a, (0, 0, 0), 1.2)), "/fields/Y_N2"),
+    "bounds order": (_data("fields/C_MIN", lambda a: _set(a, (4, 0), 1.0)), "C_MAX < C_MIN"),
+    "compressed": (_compress, "filters"),
+    "field axes": (
+        _attr("fields/T0", "axes", np.array(["Z", "LAMBDA", "SZ"], dtype=h5py.string_dtype())),
+        "T0",
+    ),
+    "unknown species": (
+        _attr("/", "species", np.array(["H2", "O2", "N2"], dtype=h5py.string_dtype())),
+        "H2O",
+    ),
+    "C inconsistent": (_data("fields/Y_H2O", lambda a: a * (1 + 1e-6)), "differs"),
+    "stream sum": (_attr("model_data/streams/fuel/Y", "N2", 0.8), "does not sum to 1"),
+    "transport": (_attr("model_data", "transport", "le-1"), "transport"),
+    "Z_st": (_attr("model_data", "stoichiometric_mixture_fraction", 1.5), "stoichiometric"),
+    "sha256": (_attr("provenance/mechanism", "sha256", "ABC"), "sha256"),
+    "no provenance input": (_delete("provenance/input"), "input"),
+}
+
+
+@pytest.mark.parametrize("mutation", MUTATIONS)
+def test_check_refuses(tmp_path: Path, mutation: str) -> None:
+    edit, expected = MUTATIONS[mutation]
+    path = tmp_path / "t.h5"
+    shutil.copy(FIXTURE, path)
+    with h5py.File(path, "r+") as f:
+        edit(f)
+    problems = mallard.check(path)
+    assert any(expected in p for p in problems), problems
+
+
+@pytest.fixture(scope="module")
+def h2_table() -> tuple[fpv.Table, fpv.Report]:
+    gas = ct.Solution("h2o2.yaml")
+    fuel, air = Stream({"H2": 0.5, "N2": 0.5}, 300.0), Stream({"O2": 0.21, "N2": 0.79}, 300.0)
+    problem = ZSpaceProblem(gas, fuel, air, 101325.0, 41)
+    library = from_s_curve(s_curve(problem), "h2o2.yaml")
+    prov = Provenance("chemtab", "test", "2026-01-01T00:00:00Z", "h2o2.yaml", "0" * 64, {}, "")
+    return fpv.build(gas, library, {"H2O": 1.0}, ["OH"], prov, n_SZ=5, n_LAMBDA=11)
+
+
+def test_fpv_table_is_valid_and_consistent(tmp_path: Path, h2_table: tuple[fpv.Table, fpv.Report]) -> None:
+    table, report = h2_table
+    assert table.species == ["OH", "H2O"]
+    assert set(report.branch) == {MIXING, BURNING, UNSTABLE, EXTINGUISHED}
+    frozen = np.isin(report.branch, [MIXING, EXTINGUISHED])
+    assert np.all(np.abs(report.C_st[frozen]) < 1e-12) and np.all(report.C_st[~frozen] > 0.01)
+    assert np.all(np.diff(report.C_st) >= 0)
+    path = tmp_path / "h2.h5"
+    mallard.write(table, path)
+    assert mallard.check(path) == []
+    np.testing.assert_allclose(table.C(), table.fields["Y_H2O"].values, rtol=0, atol=1e-12)
+
+
+def test_fpv_laminar_and_fully_segregated_columns(h2_table: tuple[fpv.Table, fpv.Report]) -> None:
+    table, _ = h2_table
+    T0 = table.fields["T0"].values
+    lam_T = T0[:, 0, -1]
+    assert lam_T.max() > 1900.0
+    np.testing.assert_allclose(T0[[0, -1], :, :], 300.0, atol=1e-6)
+    C_MIN, C_MAX = table.fields["C_MIN"].values, table.fields["C_MAX"].values
+    np.testing.assert_allclose(C_MAX[:, -1], C_MIN[:, -1], atol=1e-15)
+    np.testing.assert_allclose(T0[:, -1, :], 300.0, atol=1e-6)
+    assert np.all(np.diff(T0[:, :, -1].max(axis=0)) < 0)
