@@ -28,7 +28,7 @@ Array = NDArray[np.float64]
 
 
 class ConvergenceError(RuntimeError):
-    pass
+    """A Newton iteration, a corrector or a temperature solve failed to converge."""
 
 
 class SourceTerms(Protocol):
@@ -97,6 +97,7 @@ class FlameletOperator:
         return np.asarray(self.half_chi[:, None] * lap)
 
     def residual(self, Y: Array, lam: float) -> Array:
+        """F(Y, lambda) at the interior nodes."""
         S, _ = self.source(Y, False)
         return np.asarray(np.exp(lam) * self.diffusion(Y) + S)
 
@@ -140,6 +141,7 @@ class CanteraSource:
         gas.derivative_settings = {"skip-third-bodies": False, "skip-falloff": False}
 
     def set_state(self, j: int, y: Array) -> None:
+        """Set the gas to node j's enthalpy and pressure with mass fractions y."""
         try:
             self.gas.set_unnormalized_mass_fractions(y)
             self.gas.HP = self.h[j], self.P
@@ -147,6 +149,7 @@ class CanteraSource:
             raise ConvergenceError(f"no temperature at node {j}") from e
 
     def temperature(self, Y: Array) -> Array:
+        """Temperature (K) at the interior nodes."""
         T = np.empty(len(Y))
         for j, y in enumerate(Y):
             self.set_state(j, y)
@@ -197,11 +200,21 @@ class Point:
 
     @property
     def chi_st(self) -> float:
+        """Scalar dissipation rate at Z_st (1/s)."""
         return float(np.exp(self.lam))
 
 
 @dataclass
 class ContinuationSettings:
+    """Step sizes in arclength, Newton limits and tolerances of the continuation.
+
+    ds_initial, ds_min, ds_max: arclength steps; weight_Y: weight of the state's RMS against
+    lambda in the arclength; max_dT: largest temperature change (K) at any node in one step;
+    max_newton: corrector iterations before a step is rejected; fast_newton: iterations at or
+    below which the step grows; rtol, atol: convergence of the mass fractions; max_steps: steps
+    before the continuation gives up.
+    """
+
     ds_initial: float = 0.1
     ds_min: float = 1e-6
     ds_max: float = 0.5
@@ -216,6 +229,9 @@ class ContinuationSettings:
 
 @dataclass
 class ContinuationResult:
+    """The converged points in order, why the continuation stopped, the rejected steps and the
+    turning points as (lambda, index of the first point after it)."""
+
     points: list[Point]
     reason: str
     steps_rejected: int = 0
@@ -310,6 +326,7 @@ class ArclengthContinuation:
         return sp.vstack([sp.hstack([J, col]), row], format="csc")
 
     def tangent(self, Y: Array, lam: float, tY: Array, tl: float) -> tuple[Array, float]:
+        """The unit tangent at (Y, lam), oriented along the previous tangent (tY, tl)."""
         _, Fl, J = self.op.linearize(Y, lam)
         rhs = np.zeros(J.shape[0] + 1)
         rhs[-1] = 1.0
@@ -319,6 +336,10 @@ class ArclengthContinuation:
         return uY / norm, ul / norm
 
     def corrector(self, Y0: Array, lam0: float, tY: Array, tl: float, ds: float) -> tuple[Array, float, int]:
+        """Newton on F = 0 and the arclength condition from the predictor (Y0, lam0) + ds (tY, tl).
+
+        Returns the converged Y, lambda and the number of iterations; raises ConvergenceError.
+        """
         Y, lam = Y0 + ds * tY, lam0 + ds * tl
         for it in range(1, self.s.max_newton + 1):
             F, Fl, J = self.op.linearize(Y, lam)
@@ -425,9 +446,11 @@ class ZSpaceProblem:
         self.op = FlameletOperator(self.Z, profile(self.Z, self.Z_st), self.source, st.Y_oxidizer, st.Y_fuel)
 
     def mixed(self, z: float) -> Array:
+        """Mass fractions of the unreacted mixture at mixture fraction z."""
         return np.asarray((1 - z) * self.streams.Y_oxidizer + z * self.streams.Y_fuel)
 
     def equilibrium(self) -> Array:
+        """Equilibrium mass fractions at constant h and P at the interior nodes."""
         Y = np.empty((self.op.n, self.gas.n_species))
         for j, z in enumerate(self.Z[1:-1]):
             self.gas.HPY = self.h[j + 1], self.P, self.mixed(z)
@@ -436,6 +459,7 @@ class ZSpaceProblem:
         return Y
 
     def mixing_temperature(self) -> Array:
+        """Temperature of the unreacted mixture on the whole grid."""
         T = np.empty(len(self.Z))
         for j, z in enumerate(self.Z):
             self.gas.HPY = self.h[j], self.P, self.mixed(z)
@@ -449,6 +473,9 @@ class ZSpaceProblem:
 
 @dataclass
 class SCurve:
+    """The flamelets of an S-curve in continuation order, their temperatures on the whole grid, why
+    the continuation stopped and the number of rejected steps."""
+
     problem: ZSpaceProblem = field(repr=False)
     points: list[Point]
     T: list[Array]

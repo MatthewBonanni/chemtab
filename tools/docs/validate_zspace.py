@@ -1,11 +1,11 @@
-"""The decision-9 spike (chemtab#1): Z-space flamelets with arclength continuation against Cantera.
+"""Data of the validation page: Z-space S-curves against Cantera's counterflow flames.
 
-    uv run python tools/spike_zspace.py counterflow h2 ch4   # Cantera two-point control references
-    uv run python tools/spike_zspace.py zspace h2 ch4        # Z-space S-curves and grid study
-    uv run python tools/spike_zspace.py shape h2 ch4         # Z-space S-curve with the counterflow's chi(Z)
-    uv run python tools/spike_zspace.py figures              # docs/spike-zspace/*.svg from the JSON data
+    uv run python tools/docs/validate_zspace.py counterflow h2 ch4   # Cantera counterflow references
+    uv run python tools/docs/validate_zspace.py zspace h2 ch4        # Z-space S-curves, grid convergence
+    uv run python tools/docs/validate_zspace.py shape h2 ch4  # with the counterflow's chi(Z)
 
-Each compute step writes docs/spike-zspace/<step>_<case>.json; figures need only those files.
+Each step writes tools/docs/data/<step>_<case>.json; tools/docs/zspace_figures.py draws the figures from
+those files alone.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from chemtab.sources.zspace import (
     solve_fixed,
 )
 
-OUT = Path(__file__).resolve().parents[1] / "docs" / "spike-zspace"
+OUT = Path(__file__).resolve().parent / "data"
 P = 101325.0
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
 CASES: dict[str, dict[str, Any]] = {
@@ -333,7 +333,7 @@ def dump(obj: Any, path: Path) -> None:
         return short(x)
 
     path.write_text(json.dumps(clean(obj), separators=(",", ":")) + "\n")
-    print(f"wrote {path.relative_to(OUT.parents[1])}")
+    print(f"wrote {path.relative_to(OUT.parents[2])}")
 
 
 def main(argv: list[str]) -> None:
@@ -348,10 +348,6 @@ def main(argv: list[str]) -> None:
     elif step == "shape":
         for name in names:
             dump(zspace_shape(name), OUT / f"zspace_{name}.json")
-    elif step == "figures":
-        from spike_zspace_figures import figures
-
-        figures(OUT)
     else:
         raise SystemExit(__doc__)
 

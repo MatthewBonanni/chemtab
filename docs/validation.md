@@ -1,0 +1,98 @@
+# Validation
+
+With unity Lewis numbers, a counterflow diffusion flame is an exact flamelet in mixture-fraction
+space, with its own \(\chi(Z) = 2 D |\nabla Z|^2\), \(D = \lambda/(\rho c_p)\). Cantera's
+`CounterflowDiffusionFlame` with unity-Lewis-number transport, traced along its S-curve by
+two-point control, is therefore an independent reference for chemtab's solver: the two differ only
+through the shape of \(\chi(Z)\), which chemtab prescribes ([Theory](theory/flamelets.md#the-scalar-dissipation-rate)).
+
+## Cases
+
+| Case | Fuel | Oxidizer | Mechanism | \(Z_{st}\) |
+|---|---|---|---|---|
+| H2/N2 | H2/N2 1:1 by mole, 300 K | air, 300 K | `h2o2.yaml`, 10 species | 0.3042 |
+| CH4 | CH4, 300 K | air, 300 K | FFCM-2, 96 species | 0.0552 |
+
+Both at 1 atm. The progress variable \(C\), whose source is plotted below, is \(Y_{H_2O}\) for
+hydrogen and \(Y_{CO_2} + Y_{CO} + Y_{H_2O} + Y_{H_2}\) for methane. chemtab uses 201 nodes in
+\(Z\) and the default settings for both cases; the counterflow's \(\chi_{st}\) is evaluated at
+\(Z_{st}\) on its own grid.
+
+## S-curves
+
+![S-curves of both cases against Cantera's counterflow flames](images/s-curves-light.svg#gh-light-mode-only)
+![S-curves of both cases against Cantera's counterflow flames](images/s-curves-dark.svg#gh-dark-mode-only)
+
+Peak temperature and source of \(C\) at \(Z_{st}\) against \(\chi_{st}\): chemtab with the erfc
+profile (blue), chemtab with the counterflow's \(\chi(Z)\) at extinction (orange), and the Cantera
+counterflow flames (circles). Solid lines are the stable branch, dashed lines the unstable branch.
+
+Along the stable branch, at the counterflow's \(\chi_{st}\), chemtab's peak temperature is within
+20 K (1.6%, H2/N2) and 13 K (0.7%, CH4) of the counterflow's, and the source of \(C\) at \(Z_{st}\)
+within 2.4% and 4.6%. On the unstable branch the last counterflow methane flamelet, at 0.51 1/s,
+1326 K and \(C_{st} = 0.133\), lies on chemtab's curve, which passes 0.47 1/s at 1322 K with
+\(C_{st} = 0.134\). chemtab continues the unstable branch down to \(\chi_{st} = 0.01\) 1/s.
+
+## Extinction
+
+The extinction point is the turning point of \(\chi_{st}\), located for both solvers by a parabola
+through the three points around the largest \(\chi_{st}\).
+
+| | Counterflow | chemtab, erfc \(\chi(Z)\) | Difference | chemtab, counterflow's \(\chi(Z)\) | Difference |
+|---|---|---|---|---|---|
+| H2/N2: \(\chi_{st}\) (1/s) | 2774 | 2758 | −0.60% | 2777 | +0.09% |
+| H2/N2: \(T_{max}\) (K) | 1246 | 1244 | −2.6 K | 1244 | −1.9 K |
+| CH4: \(\chi_{st}\) (1/s) | 29.28 | 29.38 | +0.35% | 29.21 | −0.26% |
+| CH4: \(T_{max}\) (K) | 1789 | 1790 | +1.0 K | 1789 | −0.2 K |
+
+With the counterflow's own \(\chi(Z)\) the differences in extinction \(\chi_{st}\) fall to 0.1% and
+0.3%, and the curves overlap the counterflow's. What remains is that the counterflow's profile
+changes along the S-curve, while a prescribed one cannot:
+
+![Scalar dissipation rate profiles of the counterflow flames and the erfc profile](images/chi-profiles-light.svg#gh-light-mode-only)
+![Scalar dissipation rate profiles of the counterflow flames and the erfc profile](images/chi-profiles-dark.svg#gh-dark-mode-only)
+
+\(\chi(Z)/\chi_{st}\) of the counterflow flames along the S-curve and the erfc profile. The
+counterflow's profile follows the erfc form near \(Z_{st}\) and departs from it with the density
+elsewhere. For methane, with \(Z_{st}\) in the tail of the profile, its peak is 15 times
+\(\chi_{st}\) against 12.8 for the erfc form.
+
+A second check: each counterflow flamelet, interpolated onto chemtab's grid and converged with the
+\(Z\)-space equations at its own \(\chi_{st}\) and its own \(\chi(Z)\), changes temperature by at
+most 3.7 K (H2/N2, 17 flamelets on both branches) and 3.1 K (CH4, 13 flamelets), mostly the
+interpolation from the counterflow's grid. Near the turning point the temperature is infinitely
+sensitive to \(\chi_{st}\), and the methane flamelet 0.3% below extinction moves by 9.5 K.
+
+## Grid convergence
+
+The same cases on grids of 51 to 401 nodes, with the default settings:
+
+| Nodes | H2/N2 extinction \(\chi_{st}\) (1/s) | \(T_{max}\) (K) | \(T_{max}\) at \(\chi_{st} = 1\) 1/s (K) | CH4 extinction \(\chi_{st}\) (1/s) | \(T_{max}\) (K) | \(T_{max}\) at \(\chi_{st} = 1\) 1/s (K) |
+|---|---|---|---|---|---|---|
+| 51 | 2760.1 | 1243.51 | 1957.13 | 29.463 | 1788.27 | 2043.89 |
+| 101 | 2758.1 | 1243.69 | 1956.66 | 29.400 | 1789.63 | 2044.04 |
+| 201 | 2757.5 | 1243.71 | 1956.82 | 29.385 | 1789.90 | 2044.20 |
+| 401 | 2757.4 | 1243.71 | 1956.86 | 29.381 | 1789.95 | 2044.21 |
+
+From 201 to 401 nodes the extinction \(\chi_{st}\) changes by 0.004% (H2/N2) and 0.012% (CH4), and
+\(T_{max}\) by less than 0.1 K. The test suite also re-converges the hydrogen flamelets on a grid
+with every cell halved, and requires the temperature to change by less than 1.5 K.
+
+## Limits of this validation
+
+- One pressure, 1 atm, and stream temperatures of 300 K.
+- No fuel with low-temperature chemistry, so no S-curve with more than one turning point.
+- The reference is a solution of the same unity-Lewis model, which tests the solver and the
+  prescribed \(\chi(Z)\), not the model against experiment.
+
+## Reproducing
+
+```bash
+uv pip install -e ".[dev]"
+uv run python tools/docs/validate_zspace.py counterflow h2 ch4   # Cantera counterflow references
+uv run python tools/docs/validate_zspace.py zspace h2 ch4        # chemtab S-curves, grid convergence
+uv run python tools/docs/validate_zspace.py shape h2 ch4         # chemtab with the counterflow's chi(Z)
+uv run python tools/docs/zspace_figures.py                       # the figures on this page
+```
+
+The methane counterflow reference takes about an hour; the data are in `tools/docs/data/`.

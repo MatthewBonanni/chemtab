@@ -1,0 +1,8 @@
+/* Light/dark figure pairs, marked as GitHub marks them */
+[data-md-color-scheme="slate"] img[src$="#gh-light-mode-only"],
+[data-md-color-scheme="default"] img[src$="#gh-dark-mode-only"] {
+  display: none;
+}
+.md-typeset img {
+  max-width: 100%;
+}

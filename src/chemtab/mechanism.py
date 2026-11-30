@@ -19,6 +19,7 @@ class Stream:
     T: float
 
     def composition(self) -> str:
+        """The mole fractions as a Cantera composition string."""
         return ",".join(f"{k}:{v}" for k, v in self.X.items())
 
 
@@ -34,6 +35,7 @@ class StreamStates:
 
 
 def stream_states(gas: ct.Solution, fuel: Stream, oxidizer: Stream, pressure: float) -> StreamStates:
+    """Both streams' mass fractions and enthalpies, and Bilger's stoichiometric mixture fraction."""
     gas.TPX = fuel.T, pressure, fuel.composition()
     Y_fuel, h_fuel = gas.Y.copy(), float(gas.enthalpy_mass)
     gas.TPX = oxidizer.T, pressure, oxidizer.composition()

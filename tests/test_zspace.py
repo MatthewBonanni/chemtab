@@ -107,7 +107,7 @@ def test_h2_s_curve_against_cantera_counterflow(h2_curve):
     """Documented sample: stable branch, extinction, unstable branch; extinction near the counterflow's.
 
     The counterflow's chi(Z) is not the erfc profile, so the band is the profile's effect, not an identity
-    (docs/spike-zspace.md).
+    (docs/validation.md).
     """
     branches = [p.branch for p in h2_curve.points]
     assert branches[0] == 0 and max(branches) >= 1
