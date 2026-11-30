@@ -41,7 +41,7 @@ def test_presets_parse() -> None:
         (("nodes = { SZ = 11", "nodes = { SZ = 1"), "table.nodes.SZ must be at least 2"),
         (('type = "fpv"', 'type = "fgm"'), "model.type"),
         (("X = { H2 = 0.5, N2 = 0.5 }", "X = { H2 = -0.5 }"), "streams.fuel.X.H2"),
-        (("[table]", "[table]\nprecision = \"float16\""), "table.precision"),
+        (("[table]", '[table]\nprecision = "float16"'), "table.precision"),
     ],
 )
 def test_config_refuses(change: tuple[str, str], message: str) -> None:

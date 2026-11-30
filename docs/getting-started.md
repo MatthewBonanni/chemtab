@@ -56,7 +56,45 @@ extinction: chi_st = 2758 1/s, T_max = 1244 K
 
 Branch 0 is the burning branch; branch 1, the unstable branch, starts at the extinction turning
 point; branch 2 is the extinguished branch, here the frozen mixing solution, from 0.01 1/s to past
-extinction. Each
-`curve.points[i]` holds the mass fractions of every species at the interior nodes of
-`problem.Z`, `curve.T[i]` the temperature on the whole grid. The
+extinction. Each `curve.points[i]` holds the mass fractions of every species at the interior nodes
+of `problem.Z`, `curve.T[i]` the temperature on the whole grid. The
 [user guide](guide/flamelets.md) explains the inputs and options.
+
+## A first table
+
+The `chemtab` command builds an FPV table for Mallard from a TOML input file. `init` writes a
+preset, the same hydrogen flame on 201 nodes:
+
+```bash
+uv run chemtab init h2-air     # writes chemtab.toml
+uv run chemtab run chemtab.toml
+```
+
+In about ten seconds it solves the S-curve, builds the table and checks it:
+
+```text
+solving the S-curve of h2o2.yaml on 201 nodes in Z
+  burning      branch:   35 flamelets, chi_st 0.01 to 2711 1/s
+  unstable     branch:   42 flamelets, chi_st 0.009632 to 2730 1/s
+  extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
+  extinction at chi_st = 2757.5 1/s, T_max = 1243.7 K
+  the remap keeps 1 to 92 of 109 flamelets per (Z, SZ) column, median 83
+wrote h2_fpv.h5; it passes every check of Mallard's table format
+```
+
+[FPV tables](guide/fpv-tables.md) explains every key of the input file and every field of the
+table; `chemtab init ch4-air` gives a methane flame with FFCM-2.
+
+## In Mallard
+
+Point Mallard's flamelet gas at the table:
+
+```toml
+[physics]
+type = "navier_stokes"
+gas = "flamelet"
+table = "h2_fpv.h5"
+```
+
+Mallard's [tabulated chemistry guide](https://github.com/MatthewBonanni/mallard/blob/main/docs/guide/flamelet.md)
+covers the transported \(Z\) and \(C\) and their initial and inlet values.

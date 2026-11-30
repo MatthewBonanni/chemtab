@@ -38,11 +38,15 @@ def _run(args: argparse.Namespace) -> int:
     for name, b in (("burning", BURNING), ("unstable", UNSTABLE), ("extinguished", EXTINGUISHED)):
         chi = [p.chi_st for p in curve.branch(b)]
         if chi:
-            print(f"  {name:12s} branch: {len(chi):4d} flamelets, chi_st {min(chi):.4g} to {max(chi):.4g} 1/s")
+            span = f"chi_st {min(chi):.4g} to {max(chi):.4g} 1/s"
+            print(f"  {name:12s} branch: {len(chi):4d} flamelets, {span}")
     chi_ext, T_ext = api.extinction(curve)
     print(f"  extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
-    dropped = int(np.count_nonzero(report.dropped))
-    print(f"  {dropped} of {report.dropped.size} (Z, SZ) columns dropped flamelets whose mean C does not increase")
+    kept = len(report.C_st) - report.dropped
+    print(
+        f"  the remap keeps {int(np.min(kept))} to {int(np.max(kept))} of {len(report.C_st)} flamelets "
+        f"per (Z, SZ) column, median {int(np.median(kept))}"
+    )
     path = args.output or config.output
     if problems:
         print(f"{path} fails the table format's checks:", file=sys.stderr)
@@ -70,8 +74,10 @@ def _check(args: argparse.Namespace) -> int:
 def _info(args: argparse.Namespace) -> int:
     with h5py.File(args.table, "r") as f:
         a = f.attrs
-        print(f"{args.table}: {a.get('format')} version {a.get('version')}, model {a.get('model')}, "
-              f"thermodynamics {a.get('thermodynamics')}, pressure {a.get('pressure')} Pa")
+        print(
+            f"{args.table}: {a.get('format')} version {a.get('version')}, model {a.get('model')}, "
+            f"thermodynamics {a.get('thermodynamics')}, pressure {a.get('pressure')} Pa"
+        )
         for name in f.get("axes", {}):
             d = f["axes"][name]
             print(f"  axis {name}: {d.shape[0]} nodes, {d[0]:.4g} to {d[-1]:.4g}, {d.attrs.get('transform')}")
@@ -80,15 +86,18 @@ def _info(args: argparse.Namespace) -> int:
             print(f"  field {name} ({d.attrs.get('units')}) on ({axes}), {d.dtype}")
         md = f.get("model_data")
         if md is not None:
-            print(f"  transport {md.attrs.get('transport')}, "
-                  f"Z_st {md.attrs.get('stoichiometric_mixture_fraction')}")
+            print(
+                f"  transport {md.attrs.get('transport')}, "
+                f"Z_st {md.attrs.get('stoichiometric_mixture_fraction')}"
+            )
             if "progress_variable" in md:
                 print(f"  progress variable: {dict(md['progress_variable'].attrs)}")
         pr = f.get("provenance")
         if pr is not None:
             gen, mech = pr.get("generator"), pr.get("mechanism")
             if gen is not None:
-                print(f"  made by {gen.attrs.get('name')} {gen.attrs.get('version')} on {pr.attrs.get('created')}")
+                made = f"{gen.attrs.get('name')} {gen.attrs.get('version')}"
+                print(f"  made by {made} on {pr.attrs.get('created')}")
             if mech is not None:
                 print(f"  mechanism {mech.attrs.get('name')}, sha256 {mech.attrs.get('sha256')}")
     return 0

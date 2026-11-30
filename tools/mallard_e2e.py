@@ -112,13 +112,18 @@ def lookup(t: mallard.Table, name: str, Z: np.ndarray, C: np.ndarray) -> tuple[n
     v = (lam - lam_nodes[j]) / (lam_nodes[j + 1] - lam_nodes[j])
     f = t.fields[name].values[:, 0, :].astype(float)
     value = (
-        (1 - w) * (1 - v) * f[i, j] + w * (1 - v) * f[i + 1, j] + (1 - w) * v * f[i, j + 1] + w * v * f[i + 1, j + 1]
+        (1 - w) * (1 - v) * f[i, j]
+        + w * (1 - v) * f[i + 1, j]
+        + (1 - w) * v * f[i, j + 1]
+        + w * v * f[i + 1, j + 1]
     )
     return value, lam
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("table", type=Path)
     parser.add_argument("--mallard", type=Path, required=True)
     parser.add_argument("--workdir", type=Path, default=Path("mallard_e2e"))
@@ -129,7 +134,6 @@ def main() -> int:
         print("\n".join(problems), file=sys.stderr)
         return 1
     t = mallard.read(args.table)
-    Z = t.axes["Z"].nodes
     status = 0
     for C in ("burnt", "0"):
         got = run_case(args.mallard, args.table, args.workdir / f"C_{C}", C, t.pressure)
@@ -143,7 +147,8 @@ def main() -> int:
             err = float(np.max(np.abs(got[name] - want))) / scale
             ok = err <= args.rtol
             status |= not ok
-            print(f"  {name}: largest difference {err:.2e} of the table's largest {scale:.6g} {'ok' if ok else 'FAIL'}")
+            verdict = "ok" if ok else "FAIL"
+            print(f"  {name}: largest difference {err:.2e} of the table's largest {scale:.6g} {verdict}")
         err = float(np.max(np.abs(got["C_NORM"] - lam)))
         status |= err > args.rtol
         print(f"  C_NORM: largest difference {err:.2e}, LAMBDA from {lam.min():.6f} to {lam.max():.6f}")

@@ -19,8 +19,18 @@ chemtab check h2_fpv.h5        # every check of Mallard's table format
 three branches of the S-curve, the extinction point, the remap and the checks:
 
 ```text
-FIRST_TABLE_OUTPUT
+solving the S-curve of h2o2.yaml on 201 nodes in Z
+  burning      branch:   35 flamelets, chi_st 0.01 to 2711 1/s
+  unstable     branch:   42 flamelets, chi_st 0.009632 to 2730 1/s
+  extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
+  extinction at chi_st = 2757.5 1/s, T_max = 1243.7 K
+  the remap keeps 1 to 92 of 109 flamelets per (Z, SZ) column, median 83
+wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
+
+The remap keeps, in each \((Z, S_Z)\) column, the flamelets whose mean \(C\) exceeds every one
+before it. The extinguished branch and the mixing solution all sit at \(C = 0\) for these 300 K
+streams, so they collapse to one; at \(S_Z = 1\) every flamelet has the same mean and one is kept.
 
 ## The input file
 
@@ -28,7 +38,27 @@ TOML with SI units. Every key below is read; any other key is an error, so a mis
 passes silently.
 
 ```toml
-INPUT_FILE
+# chemtab: an FPV table of a diluted hydrogen flame in air
+[mechanism]
+file = "h2o2.yaml"                  # any Cantera mechanism; bundled names resolve
+
+[streams.fuel]
+X = { H2 = 0.5, N2 = 0.5 }          # mole fractions
+T = 300.0                           # K
+
+[streams.oxidizer]
+X = { O2 = 0.21, N2 = 0.79 }
+T = 300.0
+
+[model]
+type = "fpv"
+pressure = 101325.0                 # Pa
+progress_variable = { H2O = 1.0 }   # mass-fraction weights; default from the fuel's elements
+
+[table]
+output = "h2_fpv.h5"
+species = ["OH", "H2O"]             # mass fractions stored for output, or "all"
+nodes = { SZ = 11, LAMBDA = 51 }
 ```
 
 | Key | Meaning | Default |
@@ -91,9 +121,9 @@ from chemtab.config import load
 from chemtab.io import mallard
 
 config = load("chemtab.toml")
-result = api.build(config)                 # nothing written yet
-table = result.table                       # axes, fields and tags as NumPy arrays
-T0 = table.fields["T0"].values             # (n_Z, n_SZ, n_LAMBDA)
+result = api.build(config)  # nothing written yet
+table = result.table  # axes, fields and tags as NumPy arrays
+T0 = table.fields["T0"].values  # (n_Z, n_SZ, n_LAMBDA)
 mallard.write(table, "h2_fpv.h5")
 assert mallard.check("h2_fpv.h5") == []
 ```

@@ -130,12 +130,12 @@ def parse(text: str) -> Config:
         raise ConfigError(f"model.type {model_type!r} is not supported; supported: 'fpv'")
     species = table.get("species", (list, str), [])
     if isinstance(species, str) and species != "all":
-        raise ConfigError("table.species must be a list of species names or \"all\"")
+        raise ConfigError('table.species must be a list of species names or "all"')
     if isinstance(species, list) and not all(isinstance(s, str) for s in species):
-        raise ConfigError("table.species must be a list of species names or \"all\"")
+        raise ConfigError('table.species must be a list of species names or "all"')
     precision = table.get("precision", str, "float64")
     if precision not in ("float64", "float32"):
-        raise ConfigError(f"table.precision must be \"float64\" or \"float32\", not {precision!r}")
+        raise ConfigError(f'table.precision must be "float64" or "float32", not {precision!r}')
     nodes = table.section("nodes", required=False)
     config = Config(
         mechanism=mech.get("file", str),
@@ -167,7 +167,7 @@ def load(path: str | Path) -> Config:
 
 
 PRESETS = {
-    "h2-air": '''# chemtab: an FPV table of a diluted hydrogen flame in air
+    "h2-air": """# chemtab: an FPV table of a diluted hydrogen flame in air
 [mechanism]
 file = "h2o2.yaml"                  # any Cantera mechanism; bundled names resolve
 
@@ -188,8 +188,8 @@ progress_variable = { H2O = 1.0 }   # mass-fraction weights; default from the fu
 output = "h2_fpv.h5"
 species = ["OH", "H2O"]             # mass fractions stored for output, or "all"
 nodes = { SZ = 11, LAMBDA = 51 }
-''',
-    "ch4-air": '''# chemtab: an FPV table of a methane flame in air, with FFCM-2
+""",
+    "ch4-air": """# chemtab: an FPV table of a methane flame in air, with FFCM-2
 [mechanism]
 file = "ffcm2.yaml"                 # bundled with chemtab
 
@@ -210,5 +210,5 @@ progress_variable = { CO2 = 1.0, CO = 1.0, H2O = 1.0, H2 = 1.0 }
 output = "ch4_fpv.h5"
 species = ["OH", "CO", "CO2", "H2O"]
 nodes = { SZ = 11, LAMBDA = 51 }
-''',
+""",
 }

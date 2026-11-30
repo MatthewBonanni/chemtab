@@ -1,6 +1,6 @@
 """Figures of the FPV table pages, from the h2-air preset's table (about a minute).
 
-    uv run python tools/docs/fpv_figures.py
+uv run python tools/docs/fpv_figures.py
 """
 
 from __future__ import annotations
@@ -39,9 +39,9 @@ def s_curve(P: dict[str, Any]) -> Figure:
         axes[1].plot(r.chi_st[m2], r.C_st[m2], ls, marker="o", ms=3, color=colors[b], label=f"{name} branch")
     for ax in axes:
         ax.set_xscale("log")
-        ax.set_xlabel(r"$\chi_{st}$ (s$^{-1}$)")
-    axes[0].set_ylabel("peak temperature (K)")
-    axes[1].set_ylabel(r"$C_{st}$, the flamelets' label")
+        ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
+    axes[0].set_ylabel(r"peak temperature $T_\mathrm{max}$ (K)")
+    axes[1].set_ylabel(r"$C_\mathrm{st}$, the flamelets' label")
     axes[0].legend(loc="center left")
     fig.tight_layout()
     return fig
@@ -51,7 +51,7 @@ def slices(P: dict[str, Any]) -> Figure:
     """T0 against Z: at SZ = 0 for several LAMBDA, and at LAMBDA = 1 for several SZ."""
     T0 = TABLE.fields["T0"].values
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    cmap = plt.get_cmap("viridis")
+    cmap = plt.get_cmap(P["cmap"])
     for k, lam in enumerate((0.0, 0.25, 0.5, 0.75, 1.0)):
         j = int(np.argmin(np.abs(LAMBDA - lam)))
         axes[0].plot(Z, T0[:, 0, j], color=cmap(k / 4), label=rf"$\Lambda$ = {LAMBDA[j]:.2f}")
@@ -72,7 +72,7 @@ def source(P: dict[str, Any]) -> Figure:
     """OMEGA_C and T0 against LAMBDA at the Z node nearest Z_st, for several SZ."""
     i = int(np.argmin(np.abs(Z - TABLE.stoichiometric_mixture_fraction)))
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    cmap = plt.get_cmap("viridis")
+    cmap = plt.get_cmap(P["cmap"])
     picks = [0, 2, 4, 6, 8]
     for k, s in enumerate(picks):
         color = cmap(k / (len(picks) - 1))

@@ -94,8 +94,10 @@ nav:
   - User guide:
       - Mechanisms: guide/mechanisms.md
       - Flamelets and S-curves: guide/flamelets.md
+      - FPV tables: guide/fpv-tables.md
   - Theory:
       - Steady flamelets in mixture-fraction space: theory/flamelets.md
+      - From flamelets to a table: theory/tables.md
   - Validation: validation.md
   - References: references.md
   - API reference: api.md

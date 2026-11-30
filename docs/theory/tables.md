@@ -15,6 +15,11 @@ fractions, \(C = \sum_k w_k Y_k\), by default \(Y_{H_2O}\) without carbon and
 \(Z_{st}\), which, unlike \(\chi_{st}\), is single-valued along the S-curve: it falls from the burning
 branch through the unstable branch to the extinguished branch.
 
+![The flamelets of the h2-air preset's table](../images/fpv-s-curve-light.svg#gh-light-mode-only)
+![The flamelets of the h2-air preset's table](../images/fpv-s-curve-dark.svg#gh-dark-mode-only)
+
+Peak temperature and \(C_{st}\) of the flamelets of the `h2-air` preset's table against \(\chi_{st}\): burning (solid), unstable (dashed) and extinguished (dotted) branches. \(C_{st}\) orders them where \(\chi_{st}\) cannot.
+
 ## The fields of each state
 
 At each node of each flamelet, chemtab evaluates the fields of the `fpv` model with Saghafian's
@@ -58,7 +63,7 @@ its partial first moment, \(a = \tilde Z (1/S_Z - 1)\), \(b = (1 - \tilde Z)(1/S
 singularities of the PDF at 0 and 1 need no quadrature. \(S_Z = 0\) is the laminar flamelet, and
 \(S_Z = 1\) the two unmixed streams in proportion \(1 - \tilde Z\) and \(\tilde Z\).
 
-## Remap to \(\Lambda\)
+## Remap to Λ
 
 At each \((\tilde Z, S_Z)\) the mean progress variable \(\tilde C\) of each flamelet, ordered by
 \(C_{st}\), becomes the coordinate. Flamelets whose \(\tilde C\) does not exceed every one before them
@@ -74,3 +79,13 @@ Every field is interpolated linearly in \(\tilde C\) to the \(\Lambda\) nodes, s
 fractions satisfy \(\sum_k w_k \tilde Y_k = C_{\min} + \Lambda (C_{\max} - C_{\min})\) at every node, to
 rounding, which Mallard checks. \(\Lambda = 0\) is the extinguished state, frozen mixing for the
 validation cases; \(\Lambda = 1\) the most burning flamelet.
+
+![Slices of T0 through the h2-air table](../images/fpv-slices-light.svg#gh-light-mode-only)
+![Slices of T0 through the h2-air table](../images/fpv-slices-dark.svg#gh-dark-mode-only)
+
+\(T_0\) of the `h2-air` table against \(\tilde Z\): at \(S_Z = 0\) for several \(\Lambda\) (left), and at \(\Lambda = 1\) for several \(S_Z\) (right). At \(S_Z = 1\) the PDF is two deltas at the streams, and the mean is the mixing line.
+
+![The source of C and T0 against LAMBDA at Z_st](../images/fpv-source-light.svg#gh-light-mode-only)
+![The source of C and T0 against LAMBDA at Z_st](../images/fpv-source-dark.svg#gh-dark-mode-only)
+
+The source of \(C\) and \(T_0\) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\), for several \(S_Z\). The source vanishes at both ends: at \(\Lambda = 0\) the frozen mixture, at \(\Lambda = 1\) the slowest-strained burning flamelet, near equilibrium.
