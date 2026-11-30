@@ -1,0 +1,76 @@
+# From flamelets to a table
+
+An FPV table ([Pierce and Moin, 2004](../references.md#pierce2004);
+[Ihme and Pitsch, 2008](../references.md#ihme2008)) stores the flamelets' state as a function of the
+mean mixture fraction \(\tilde Z\), its normalized variance \(S_Z\) and the normalized progress
+variable \(\Lambda\). chemtab builds it in four steps: the flamelets of the whole S-curve, their fields,
+their means over a presumed PDF, and the remap from the flamelets' label to \(\Lambda\).
+
+## The flamelets and their label
+
+The flamelets are the S-curve's, all three branches ([Theory](flamelets.md)), and the mixing
+solution, which closes the table at \(C = 0\). The progress variable is a weighted sum of mass
+fractions, \(C = \sum_k w_k Y_k\), by default \(Y_{H_2O}\) without carbon and
+\(Y_{CO_2} + Y_{CO} + Y_{H_2O} + Y_{H_2}\) with it. Each flamelet is labeled by \(C_{st}\), its \(C\) at
+\(Z_{st}\), which, unlike \(\chi_{st}\), is single-valued along the S-curve: it falls from the burning
+branch through the unstable branch to the extinguished branch.
+
+## The fields of each state
+
+At each node of each flamelet, chemtab evaluates the fields of the `fpv` model with Saghafian's
+compressible thermodynamics ([Saghafian et al., 2015](../references.md#saghafian2015)), in which
+the solver recovers temperature and pressure from the tabulated state and its own internal
+energy through
+
+\[
+\gamma(T) = \gamma_0 + a_\gamma (T - T_0), \qquad
+e = e_0 + \int_{T_0}^{T} \frac{R}{\gamma(T') - 1}\, \mathrm{d}T'
+  = e_0 + \frac{R}{a_\gamma} \ln\left(1 + \frac{a_\gamma (T - T_0)}{\gamma_0 - 1}\right).
+\]
+
+\(T_0\), \(e_0\), \(R = c_p - c_v\) and \(\gamma_0 = c_p / c_v\) come from Cantera at the state;
+\(a_\gamma\), the slope of \(\gamma\) in \(T\) at fixed composition, is exact from the NASA polynomials:
+
+\[
+a_\gamma = \frac{\partial}{\partial T}\frac{c_p}{c_v} = -\frac{R}{c_v^2}\frac{\mathrm{d} c_v}{\mathrm{d} T},
+\qquad \frac{\mathrm{d} c_v}{\mathrm{d} T} = \frac{\mathrm{d} c_p}{\mathrm{d} T} = \sum_k Y_k \frac{\mathrm{d} c_{p,k}}{\mathrm{d} T}.
+\]
+
+The optional exponents complete the model: \(\mu \propto T^{a_\mu}\) and
+\(\kappa / c_p \propto T^{a_{\kappa/c_p}}\), by central differences in \(\ln T\), and the source's
+activation temperature \(T_A = T^2\, \partial \ln \dot\omega_C / \partial T\) at fixed density and
+composition, zero where \(\dot\omega_C\) vanishes or changes sign within the difference.
+
+## Presumed PDF
+
+Turbulent mixing is represented by a beta PDF of \(Z\) with mean \(\tilde Z\) and variance
+\(\widetilde{Z''^2} = S_Z \tilde Z (1 - \tilde Z)\), and a delta in the label. For fields stored at
+the nodes and linear between them, the mean is exact:
+
+\[
+\int_0^1 \phi(Z) P(Z)\, \mathrm{d}Z = \sum_i \frac{z_{i+1} \Delta F_i - \Delta G_i}{h_i} \phi_i
++ \frac{\Delta G_i - z_i \Delta F_i}{h_i} \phi_{i+1},
+\]
+
+with \(F(z) = I_z(a, b)\) the regularized incomplete beta function, \(G(z) = \tilde Z I_z(a + 1, b)\)
+its partial first moment, \(a = \tilde Z (1/S_Z - 1)\), \(b = (1 - \tilde Z)(1/S_Z - 1)\),
+\(h_i = z_{i+1} - z_i\) and \(\Delta\) the change over \([z_i, z_{i+1}]\). The integrable
+singularities of the PDF at 0 and 1 need no quadrature. \(S_Z = 0\) is the laminar flamelet, and
+\(S_Z = 1\) the two unmixed streams in proportion \(1 - \tilde Z\) and \(\tilde Z\).
+
+## Remap to \(\Lambda\)
+
+At each \((\tilde Z, S_Z)\) the mean progress variable \(\tilde C\) of each flamelet, ordered by
+\(C_{st}\), becomes the coordinate. Flamelets whose \(\tilde C\) does not exceed every one before them
+are dropped from that column (the integration can fold the order slightly, and frozen flamelets of
+the extinguished branch all share one \(\tilde C\)). The column's least and largest \(\tilde C\) are
+\(C_{\min}\) and \(C_{\max}\), and
+
+\[
+\Lambda = \frac{\tilde C - C_{\min}}{C_{\max} - C_{\min}}.
+\]
+
+Every field is interpolated linearly in \(\tilde C\) to the \(\Lambda\) nodes, so that the mass
+fractions satisfy \(\sum_k w_k \tilde Y_k = C_{\min} + \Lambda (C_{\max} - C_{\min})\) at every node, to
+rounding, which Mallard checks. \(\Lambda = 0\) is the extinguished state, frozen mixing for the
+validation cases; \(\Lambda = 1\) the most burning flamelet.

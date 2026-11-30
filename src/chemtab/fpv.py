@@ -25,9 +25,11 @@ Array = NDArray[np.float64]
 
 @dataclass(frozen=True)
 class Report:
-    """What the build did: the flamelets in label order and the flamelets dropped per (Z, SZ) column."""
+    """What the build did: the flamelets in label order (C_st, chi_st, branch) and the flamelets
+    dropped per (Z, SZ) column."""
 
     C_st: Array
+    chi_st: Array
     branch: NDArray[np.int64]
     dropped: NDArray[np.int64]
 
@@ -113,4 +115,5 @@ def build(
         pdf={"Z": "beta", "SZ": "none", "LAMBDA": "delta"},
     )
     branch = np.array([library.flamelets[i].branch for i in order], dtype=np.int64)
-    return table, Report(np.asarray(C_lab[order]), branch, r.dropped)
+    chi = np.array([library.flamelets[i].chi_st for i in order])
+    return table, Report(np.asarray(C_lab[order]), chi, branch, r.dropped)

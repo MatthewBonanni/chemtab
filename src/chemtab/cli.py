@@ -1,0 +1,122 @@
+"""The chemtab command: init, run, check and info."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+import h5py
+import numpy as np
+
+from chemtab import api
+from chemtab.config import PRESETS, ConfigError, load
+from chemtab.io import mallard
+from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE
+
+
+def _init(args: argparse.Namespace) -> int:
+    out = Path(args.output)
+    if out.exists() and not args.force:
+        print(f"{out} exists; pass --force to overwrite it", file=sys.stderr)
+        return 1
+    out.write_text(PRESETS[args.preset])
+    print(f"wrote {out}; run it with: chemtab run {out}")
+    return 0
+
+
+def _run(args: argparse.Namespace) -> int:
+    try:
+        config = load(args.config)
+        print(f"solving the S-curve of {config.mechanism} on {config.n_Z} nodes in Z", flush=True)
+        result, problems = api.run(config, args.output)
+    except ConfigError as e:
+        print(f"{args.config}: {e}", file=sys.stderr)
+        return 1
+    curve, report = result.curve, result.report
+    for name, b in (("burning", BURNING), ("unstable", UNSTABLE), ("extinguished", EXTINGUISHED)):
+        chi = [p.chi_st for p in curve.branch(b)]
+        if chi:
+            print(f"  {name:12s} branch: {len(chi):4d} flamelets, chi_st {min(chi):.4g} to {max(chi):.4g} 1/s")
+    chi_ext, T_ext = api.extinction(curve)
+    print(f"  extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
+    dropped = int(np.count_nonzero(report.dropped))
+    print(f"  {dropped} of {report.dropped.size} (Z, SZ) columns dropped flamelets whose mean C does not increase")
+    path = args.output or config.output
+    if problems:
+        print(f"{path} fails the table format's checks:", file=sys.stderr)
+        for p in problems:
+            print(f"  {p}", file=sys.stderr)
+        return 1
+    print(f"wrote {path}; it passes every check of Mallard's table format")
+    return 0
+
+
+def _check(args: argparse.Namespace) -> int:
+    status = 0
+    for path in args.tables:
+        problems = mallard.check(path)
+        if problems:
+            status = 1
+            print(f"{path}: {len(problems)} problems", file=sys.stderr)
+            for p in problems:
+                print(f"  {p}", file=sys.stderr)
+        else:
+            print(f"{path}: valid")
+    return status
+
+
+def _info(args: argparse.Namespace) -> int:
+    with h5py.File(args.table, "r") as f:
+        a = f.attrs
+        print(f"{args.table}: {a.get('format')} version {a.get('version')}, model {a.get('model')}, "
+              f"thermodynamics {a.get('thermodynamics')}, pressure {a.get('pressure')} Pa")
+        for name in f.get("axes", {}):
+            d = f["axes"][name]
+            print(f"  axis {name}: {d.shape[0]} nodes, {d[0]:.4g} to {d[-1]:.4g}, {d.attrs.get('transform')}")
+        for name, d in f.get("fields", {}).items():
+            axes = ", ".join(s.decode() if isinstance(s, bytes) else str(s) for s in d.attrs.get("axes", []))
+            print(f"  field {name} ({d.attrs.get('units')}) on ({axes}), {d.dtype}")
+        md = f.get("model_data")
+        if md is not None:
+            print(f"  transport {md.attrs.get('transport')}, "
+                  f"Z_st {md.attrs.get('stoichiometric_mixture_fraction')}")
+            if "progress_variable" in md:
+                print(f"  progress variable: {dict(md['progress_variable'].attrs)}")
+        pr = f.get("provenance")
+        if pr is not None:
+            gen, mech = pr.get("generator"), pr.get("mechanism")
+            if gen is not None:
+                print(f"  made by {gen.attrs.get('name')} {gen.attrs.get('version')} on {pr.attrs.get('created')}")
+            if mech is not None:
+                print(f"  mechanism {mech.attrs.get('name')}, sha256 {mech.attrs.get('sha256')}")
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Entry point of the chemtab command; returns the exit status."""
+    parser = argparse.ArgumentParser(prog="chemtab", description="Chemistry tables for CFD.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("init", help="write a sample input file")
+    p.add_argument("preset", choices=sorted(PRESETS))
+    p.add_argument("-o", "--output", default="chemtab.toml")
+    p.add_argument("--force", action="store_true", help="overwrite an existing file")
+    p.set_defaults(func=_init)
+    p = sub.add_parser("run", help="solve the flamelets, build the table, write and check it")
+    p.add_argument("config")
+    p.add_argument("-o", "--output", help="the table's path, instead of table.output")
+    p.set_defaults(func=_run)
+    p = sub.add_parser("check", help="check tables against Mallard's table format")
+    p.add_argument("tables", nargs="+")
+    p.set_defaults(func=_check)
+    p = sub.add_parser("info", help="print a table's tags, axes, fields and provenance")
+    p.add_argument("table")
+    p.set_defaults(func=_info)
+    args = parser.parse_args(argv)
+    status: int = args.func(args)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())
