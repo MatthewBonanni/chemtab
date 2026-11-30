@@ -6,6 +6,9 @@ from scipy.optimize import brentq
 
 from chemtab.mechanism import Stream
 from chemtab.sources.zspace import (
+    BURNING,
+    EXTINGUISHED,
+    UNSTABLE,
     ArclengthContinuation,
     FlameletOperator,
     ZSpaceProblem,
@@ -83,14 +86,14 @@ def test_stored_solutions_hold_on_a_refined_grid(h2_curve):
     """Every stored flamelet solves the discrete equations, and re-converged on a grid with each cell
     halved (with the arclength constraint along the curve, so points at the fold stay solvable) its
     temperature moves by under 1.5 K. Fails on an unconverged point being stored, or a wrong second
-    difference on the nonuniform grid.
+    difference on the nonuniform grid. The burning and unstable branches, which carry the flame.
     """
     problem = h2_curve.problem
     Z = problem.Z
     Zf = np.sort(np.concatenate([Z, 0.5 * (Z[1:] + Z[:-1])]))
     fine = ZSpaceProblem(problem.gas, H2_N2, AIR, 101325.0, Zf)
     cont = ArclengthContinuation(fine.op)
-    pts = h2_curve.points
+    pts = [p for p in h2_curve.points if p.branch <= UNSTABLE]
     worst = 0.0
     for i, p in enumerate(pts):
         S = problem.source(p.Y, False)[0]
@@ -117,3 +120,21 @@ def test_h2_s_curve_against_cantera_counterflow(h2_curve):
     assert T_ext == pytest.approx(1246.0, abs=20.0)
     unstable_T = [float(T.max()) for p, T in zip(h2_curve.points, h2_curve.T, strict=True) if p.branch == 1]
     assert min(unstable_T) < 1000.0
+
+
+def test_h2_s_curve_has_all_three_branches(h2_curve):
+    """Burning, unstable and extinguished branches, in that order; the extinguished branch spans the
+    burning branch's chi_st range and continues past extinction, and stays at the mixing temperature."""
+    branches = [p.branch for p in h2_curve.points]
+    assert branches == sorted(branches) and set(branches) == {BURNING, UNSTABLE, EXTINGUISHED}
+    burning = [p.chi_st for p in h2_curve.branch(BURNING)]
+    lower = [p.chi_st for p in h2_curve.branch(EXTINGUISHED)]
+    lam_ext, _ = fold_from_points(h2_curve.points, [float(T.max()) for T in h2_curve.T])
+    assert min(lower) <= min(burning) * (1 + 1e-12)
+    assert max(lower) >= 3.0 * np.exp(lam_ext)
+    assert np.all(np.diff(lower) > 0)
+    T_mix = h2_curve.problem.mixing_temperature()
+    rise = [
+        float(np.max(T - T_mix)) for p, T in zip(h2_curve.points, h2_curve.T, strict=True) if p.branch == 2
+    ]
+    assert max(rise) < 1.0

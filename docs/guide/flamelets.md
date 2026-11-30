@@ -4,15 +4,17 @@ A steady flamelet is the structure of a laminar diffusion flame as a function of
 fraction \(Z\), from the oxidizer (\(Z = 0\)) to the fuel (\(Z = 1\)), at a given scalar dissipation
 rate \(\chi_{st}\) at the stoichiometric mixture fraction \(Z_{st}\). Low \(\chi_{st}\) is a slow,
 nearly equilibrium flame; raising it shortens the residence time until the flame extinguishes.
-The S-curve is the whole family: the stable burning branch up to the extinction turning point,
-then the unstable branch back towards the mixing solution. [Theory](../theory/flamelets.md) has
-the equations.
+The S-curve is the whole family, and chemtab computes all three of its branches: the burning
+branch up to the extinction turning point, the unstable branch back to low \(\chi_{st}\), and the
+extinguished branch, which covers the burning branch's range of \(\chi_{st}\) and continues past
+extinction. [Theory](../theory/flamelets.md) has the equations.
 
 ![Temperature against mixture fraction along the S-curves](../images/flamelet-profiles-light.svg#gh-light-mode-only)
 ![Temperature against mixture fraction along the S-curves](../images/flamelet-profiles-dark.svg#gh-dark-mode-only)
 
-Temperature profiles along the S-curves of the [validation](../validation.md) cases, the vertical
-line at \(Z_{st}\).
+Temperature profiles along the S-curves of the [validation](../validation.md) cases: burning
+(solid), unstable (dashed) and extinguished (dotted, on the mixing line at these 300 K streams), the
+vertical line at \(Z_{st}\).
 
 ## The problem
 
@@ -55,14 +57,17 @@ curve = s_curve(problem)
 
 `s_curve` starts from the equilibrium profile at `chi_start`, converges it with damped Newton
 iterations, then follows the solutions by pseudo-arc-length continuation in \(\ln \chi_{st}\)
-through every turning point. It stops when the flamelet comes within `frozen_dT` of the mixing
-solution everywhere, when \(\chi_{st}\) falls back below `chi_start`, or when it passes `chi_max`.
+through the extinction turning point and down the unstable branch. If the unstable branch turns
+at an ignition point above `chi_start`, the continuation follows it onto the extinguished branch.
+Otherwise the unstable branch ends at `chi_start`, and the extinguished branch starts there from
+the mixing solution, converged at that \(\chi_{st}\). Either way the extinguished branch is
+continued up to `past_extinction` times the extinction \(\chi_{st}\).
 
 | Option | Meaning | Default |
 |---|---|---|
-| `chi_start` | first \(\chi_{st}\) (1/s), and the lower limit | 0.01 |
+| `chi_start` | first \(\chi_{st}\) (1/s), and the lower limit of every branch | 0.01 |
 | `chi_max` | upper limit of \(\chi_{st}\) (1/s) | 10<sup>6</sup> |
-| `frozen_dT` | the continuation stops when the flamelet is this close to the mixing temperature (K) everywhere | 1 |
+| `past_extinction` | the extinguished branch ends beyond this multiple of the extinction \(\chi_{st}\) | 3 |
 | `settings` | `ContinuationSettings`: step sizes and tolerances, below | |
 
 The same defaults trace both validation cases, a 10-species hydrogen mechanism and the 96-species
@@ -84,15 +89,18 @@ extinction \(\chi_{st}\) moves by 0.1%.
 
 `s_curve` returns an `SCurve`:
 
-- `curve.points`: the converged flamelets in continuation order. Each `Point` has `chi_st`, the
-  interior mass fractions `Y` (nodes by species) and `branch`, the number of turning points passed
-  before it: 0 on the stable branch, 1 on the unstable branch.
+- `curve.points`: the converged flamelets, along the burning branch to extinction, down the
+  unstable branch, then along the extinguished branch from low to high \(\chi_{st}\). Each `Point`
+  has `chi_st`, the interior mass fractions `Y` (nodes by species) and `branch`: `BURNING` (0),
+  `UNSTABLE` (1) or `EXTINGUISHED` (2), constants of `chemtab.sources.zspace`.
+- `curve.branch(b)`: the points of one branch.
 - `curve.T`: the temperature of each flamelet on the whole grid, boundaries included.
-- `curve.reason`: why the continuation stopped.
+- `curve.reason`: why the continuation of the burning and unstable branches stopped.
 - `problem.op.full(point.Y)` adds the boundary nodes to the mass fractions.
 
 `fold_from_points(curve.points, values)` locates the extinction turning point between the computed
-points, by a parabola through the three points around the largest \(\chi_{st}\), and returns
+points, by a parabola through the three points around the largest \(\chi_{st}\) of the burning
+and unstable branches, and returns
 \(\ln \chi_{st}\) and the given quantity (for example the peak temperature) there.
 
 ## Another dissipation-rate profile

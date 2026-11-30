@@ -2,8 +2,8 @@
 
 Chemistry tables for CFD. chemtab solves the steady flamelet equations in
 mixture-fraction space with any [Cantera](https://cantera.org) mechanism and
-traces the whole S-curve, stable branch, extinction and unstable branch, in one
-pass of arc-length continuation. It is written to produce tables for
+traces the whole S-curve, burning, unstable and extinguished branches, by
+arc-length continuation. It is written to produce tables for
 [Mallard](https://github.com/MatthewBonanni/mallard).
 
 Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
