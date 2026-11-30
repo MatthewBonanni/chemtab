@@ -78,12 +78,17 @@ FFCM-2, without tuning. `ContinuationSettings` holds the rest:
 | `ds_initial`, `ds_min`, `ds_max` | arc-length step: first, smallest before giving up, largest | 0.1, 10<sup>-6</sup>, 0.5 |
 | `weight_Y` | weight of the mass fractions' RMS against \(\ln\chi_{st}\) in the arc length | 10 |
 | `max_dT` | a step that changes the temperature by more than this anywhere (K) is halved | 50 |
+| `max_angle` | a step whose tangent turns by more than this (rad) is halved, and a step grows only if it turned by less than half of it | 0.1 |
 | `max_newton`, `fast_newton` | corrector iterations before a step is rejected; at or below which the step grows by 1.5 | 8, 3 |
 | `rtol`, `atol` | convergence of every mass fraction | 10<sup>-7</sup>, 10<sup>-10</sup> |
 | `max_steps` | continuation steps | 2000 |
 
-A smaller `ds_max` resolves the turning point more finely: from 0.5 to 0.1, the hydrogen case's
-extinction \(\chi_{st}\) moves by 0.1%.
+`max_angle` keeps the steps short where the S-curve turns and lets them grow where it is straight.
+At the default 0.1 rad, the hydrogen case has 17 flamelets within 1% of the extinction
+\(\chi_{st}\), and the methane case 14. The flamelet closest to the turning point is within
+0.002% of it. Without the limit, both cases have one flamelet within 1%. Halving `max_angle`
+roughly doubles the flamelets near the turning point, and the runtime grows with the flamelet
+count.
 
 ## Results
 

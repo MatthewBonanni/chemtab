@@ -16,7 +16,7 @@ from chemtab.config import Config, ConfigError
 from chemtab.io import mallard
 from chemtab.library import default_progress_variable, from_s_curve
 from chemtab.mechanism import mechanism_path
-from chemtab.sources.zspace import SCurve, ZSpaceProblem, fold_from_points, s_curve
+from chemtab.sources.zspace import ContinuationSettings, SCurve, ZSpaceProblem, fold_from_points, s_curve
 from chemtab.table import Provenance, Table
 
 
@@ -81,7 +81,10 @@ def build(config: Config) -> Result:
         if unknown:
             raise ConfigError(f"table.species {unknown} are not in {config.mechanism}")
     problem = ZSpaceProblem(gas, config.fuel, config.oxidizer, config.pressure, config.n_Z)
-    curve = s_curve(problem, chi_start=config.chi_start, past_extinction=config.past_extinction)
+    settings = ContinuationSettings(max_angle=config.max_angle, max_dT=config.max_dT)
+    curve = s_curve(
+        problem, chi_start=config.chi_start, past_extinction=config.past_extinction, settings=settings
+    )
     library = from_s_curve(curve, config.mechanism)
     table, report = fpv.build(
         gas, library, weights, species, provenance(config), n_SZ=config.n_SZ, n_LAMBDA=config.n_LAMBDA

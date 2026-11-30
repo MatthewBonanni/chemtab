@@ -122,8 +122,8 @@ def extinction(P: dict[str, Any]) -> Figure:
         Line2D([], [], ls="none", marker="o", ms=6.5, mfc="none", mec=P["fg"], mew=1.0),
     ]
     labels = [
-        r"chemtab flamelets, erfc $\chi(Z)$",
-        r"chemtab flamelets, the counterflow's $\chi(Z)$ at extinction",
+        r"chemtab flamelets (erfc $\chi(Z)$, the default)",
+        r"diagnostic: chemtab solved with Cantera's own $\chi(Z)$",
         "Cantera (validation)",
     ]
     fig.legend(handles, labels, loc="lower center", ncol=2)
