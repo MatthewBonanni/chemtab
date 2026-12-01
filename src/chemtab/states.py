@@ -42,7 +42,8 @@ class StateSet:
 
     coordinate: the name of the coordinate ("Z" for flamelets), nodes: its nodes. pressure (Pa): of
     every state, unless a label P gives each state's own. settings: the source's settings, which
-    determine the states.
+    determine the states. transport: the transport model the states were solved with, as the table
+    records it ("unity-lewis", "mixture-averaged" or "multicomponent").
     """
 
     mechanism: str
@@ -54,6 +55,7 @@ class StateSet:
     labels: dict[str, NDArray[Any]]
     streams: Streams | None = None
     settings: dict[str, Any] = field(default_factory=dict)
+    transport: str = "unity-lewis"
 
     def __post_init__(self) -> None:
         n, m = self.T.shape

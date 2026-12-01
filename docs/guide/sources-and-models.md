@@ -35,8 +35,8 @@ non-premixed, and the settings that determine it, which are its store's key.
 
 ### The counterflow source
 
-`type = "counterflow_cantera"` solves Cantera's `CounterflowDiffusionFlame` in physical space with
-unity-Lewis-number transport. It traces the S-curve in three steps:
+`type = "counterflow_cantera"` solves Cantera's `CounterflowDiffusionFlame` in physical space,
+with unity-Lewis-number transport unless `transport` says otherwise. It traces the S-curve in three steps:
 
 1. The burning branch, by strain scaling: the inlet mass fluxes and the velocity profiles are scaled
    by `strain_factor` per step, until a step lowers the peak temperature by 100 K.
@@ -54,6 +54,7 @@ states just as it takes those of `counterflow_zspace`.
 |---|---|---|
 | `source.pressure` | pressure (Pa), or a list of pressures for a [pressure axis](fpv-tables.md#several-pressures) | required |
 | `source.nodes` | nodes in \(Z\) the flames are mapped onto | 201 |
+| `source.transport` | `"unity-lewis"`, `"mixture-averaged"` or `"multicomponent"` | `"unity-lewis"` |
 | `source.width` | the domain (m) | 0.1 |
 | `source.mdot` | the fuel inlet's mass flux of the first flame (kg/(m² s)); the oxidizer's is set for equal momentum | 0.01 |
 | `source.strain_factor` | the inlet fluxes' factor per step of the burning branch | 1.4 |
@@ -64,17 +65,27 @@ The counterflow source keeps no store, and its `width` and `mdot` must suit the 
 flame must burn and fit in the domain. The `h2-air` preset's streams work with the defaults. For
 methane in air, the [validation](../validation.md) cases use `width = 0.02` and `mdot = 0.2`.
 
+### Differential diffusion
+
+With `transport = "mixture-averaged"` or `"multicomponent"`, each species diffuses at its own rate,
+which the Z-space equations at unity Lewis number cannot represent. Enthalpy is then no longer
+linear in \(Z\), and the table records the transport model in its `transport` tag. For the
+diluted hydrogen flame, whose fuel's Lewis number is well below 1, the flames burn hotter and
+extinguish at a larger \(\chi_{st}\) (`tests/test_counterflow_cantera.py`). Mallard reads such a table but
+warns, because its flamelet gas transports \(Z\), \(C\) and enthalpy at unity Lewis number
+(`W-TABLE-TRANSPORT`).
+
 ### Coverage and cost
 
 For the `h2-air` preset on 201 nodes in \(Z\), on 2 threads:
 
 | | `counterflow_zspace` | `counterflow_cantera` |
 |---|---|---|
-| burning branch, \(\chi_{st}\) (1/s) | 0.01 to 2754 | 0.317 to 2774 |
+| burning branch, \(\chi_{st}\) (1/s) | 0.01 to 2754 | 0.428 to 2774 |
 | unstable branch, \(\chi_{st}\) (1/s) | down to 0.0079, where \(C\) reaches 0 | down to 0.45, where two-point control stops |
 | extinguished branch, \(\chi_{st}\) (1/s) | 0.01 to 9970 | 0.10 to 14870 |
 | flamelets | 143 | 74 |
-| `chemtab run` | 11 s | 46 s |
+| `chemtab run` | 11 s | 38 s |
 
 The two disagree in two ways. First, the counterflow's \(\chi(Z)\) is its own rather than the
 erfc profile. Second, its burning branch starts at the smallest strain its domain holds, so its
@@ -139,7 +150,7 @@ A source is a frozen dataclass of its settings in `chemtab/sources/`, registered
 
 A source for a model that needs streams passes them in its `StateSet`. A source on another of
 Cantera's solvers (a free or burner-stabilized premixed flame, a reactor) subclasses
-`chemtab.sources.cantera.CanteraSource`. That class supplies the unity-Lewis copy of the mechanism,
+`chemtab.sources.cantera.CanteraSource`. That class supplies the copy of the mechanism with its transport,
 the streams, and the mapping of a flame onto \(Z\), so the subclass only traces its flames.
 
 ## Adding a model
