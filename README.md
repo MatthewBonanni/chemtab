@@ -1,21 +1,32 @@
 # chemtab
 
-chemtab builds chemistry tables for CFD in [Mallard](https://github.com/MatthewBonanni/mallard)'s table format.
-Each table comes from a model and a source: the model defines the table, its variables and fields,
-and the source computes the thermochemical states it is built from. A source can be one of chemtab's own solvers or a
-third-party solver such as [Cantera](https://cantera.org).
+chemtab builds chemistry tables for CFD in [Mallard](https://github.com/MatthewBonanni/mallard)'s table format,
+from two components:
+
+- **Models** define a table: its variables, its fields, and how they follow from thermochemical states.
+- **Sources** supply those states: chemtab's own solvers, or third-party solvers such as
+  [Cantera](https://cantera.org).
 
 The models and sources below are a first set; more of both are coming.
 
-| Model (`[table] model`) | Compatible sources (`[source] type`) |
-|---|---|
-| `fpv`: flamelet/progress-variable, with presumed PDFs | `zspace`, `cantera_counterflow` |
+**Models** (`[table] model`):
+
+- `fpv`: flamelet/progress-variable, with presumed PDFs.
+
+**Sources** (`[source] type`):
 
 - `zspace`: chemtab's steady flamelet solver in mixture-fraction space. It traces the whole S-curve
   (burning, unstable, and extinguished branches) by arc-length continuation.
 - `cantera_counterflow`: Cantera's counterflow diffusion flame solver, traced along the same three
   branches.
-- Mechanisms: any Cantera mechanism.
+
+Every source runs with any Cantera mechanism.
+
+**Compatibility:**
+
+| Model | `zspace` | `cantera_counterflow` |
+|---|---|---|
+| `fpv` | yes | yes |
 
 Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 [`docs/`](docs/index.md).
