@@ -55,9 +55,11 @@ class Reader:
             raise ConfigError(f"{self._key(key)} must be positive, not {value}")
         return value
 
-    def composition(self, key: str, default: Any = ...) -> dict[str, float]:
+    def composition(self, key: str, default: Any = ...) -> dict[str, float] | None:
         """A table of species names to non-negative numbers."""
         table = self.get(key, dict, default)
+        if table is None:
+            return None
         out = {}
         for name, value in table.items():
             if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
