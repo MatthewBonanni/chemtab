@@ -13,6 +13,16 @@ Cantera, or a file of your own.
 FFCM-2 is chemtab's choice for methane: it is a recent model for fuels up to C4, optimized
 against experimental data. `h2o2.yaml` is the choice for hydrogen.
 
+![The S-curve of methane in air with FFCM-2 and with GRI-Mech 3.0](../images/mechanisms-light.svg#gh-light-mode-only)
+![The S-curve of methane in air with FFCM-2 and with GRI-Mech 3.0](../images/mechanisms-dark.svg#gh-dark-mode-only)
+
+The `ch4-air` preset's S-curve, solved by the counterflow zspace source with FFCM-2 and with
+GRI-Mech 3.0, all three branches of each. GRI-Mech 3.0 extinguishes at 28.6 1/s and 1797 K,
+FFCM-2 at 29.4 1/s and 1791 K, and GRI-Mech 3.0 burns a few tens of kelvins hotter along the
+burning branch. The unstable branches part more: at their lowest \(\chi_{st}\), near 0.01 1/s,
+GRI-Mech 3.0's peaks at 979 K and FFCM-2's at 1146 K. A table depends on its mechanism, which is why it records the mechanism's name
+and checksum.
+
 ## Resolving a name
 
 `chemtab.mechanism.mechanism_path` returns the path of a mechanism bundled with chemtab and any

@@ -4,6 +4,13 @@ A table is built in two independent steps. A **source** solves thermochemical st
 flamelets of an S-curve, for instance. A **model** tabulates them on its own axes: FPV on
 \((Z, S_Z, \Lambda)\). The input names one of each, and either can change without the other.
 
+![Inputs feed one of three sources, whose states the fpv model turns into a table](../images/pipeline-light.svg#gh-light-mode-only)
+![Inputs feed one of three sources, whose states the fpv model turns into a table](../images/pipeline-dark.svg#gh-dark-mode-only)
+
+The two steps of a build. The input's mechanism, streams, and pressure go to one source; its
+states, on the nodes of \(Z\) and labeled by \(\chi_{st}\) and branch, go to the model, which
+writes the table.
+
 ```toml
 [source]
 type = "counterflow_zspace"       # chemtab.sources.SOURCES
@@ -76,6 +83,18 @@ misses 0 or 1 at its inlets by more than \(10^{-3}\) is an error. The `h2-air` p
 with the defaults. For methane in air, the
 [validation](../validation.md) cases use `width = 0.02` and `mdot = 0.2`.
 
+![Inlet leak against the Péclet number, and the domain width and Péclet number along the S-curve](../images/peclet-light.svg#gh-light-mode-only)
+![Inlet leak against the Péclet number, and the domain width and Péclet number along the S-curve](../images/peclet-dark.svg#gh-dark-mode-only)
+
+The `h2-air` preset's streams with the defaults. Left: the first flame (`mdot` = 0.01 kg/(m² s))
+solved on domains of fixed Péclet number; below \(Pe \approx 25\) its \(Z\) at the inlets misses
+0 or 1 by more than \(10^{-3}\), and at 100 by \(10^{-8}\). Middle and right: the domain and its
+Péclet number at every flame of the S-curve. The first flames' domain is widened to \(Pe = 100\);
+once the strain has made it twice as wide as that, it is cut back, here to 145 mm, after which
+the 100 mm floor of `width` keeps \(Pe\) growing with the strain. A cut takes the new inlets'
+mass flux from the flow, so the next flame's \(Pe\) dips below 100. The extinguished branch keeps the
+first flame's domain.
+
 ### Differential diffusion
 
 With `transport = "mixture-averaged"` or `"multicomponent"`, each species diffuses at its own rate,
@@ -85,6 +104,16 @@ diluted hydrogen flame, whose fuel's Lewis number is well below 1, the extinctio
 hotter and comes at a smaller \(\chi_{st}\) (`tests/test_counterflow_cantera.py`). Mallard reads such a table but
 warns, because its flamelet gas transports \(Z\), \(C\) and enthalpy at unity Lewis number
 (`W-TABLE-TRANSPORT`).
+
+![S-curves of the diluted hydrogen flame at unity Lewis number and mixture-averaged, and temperature profiles near 100 1/s](../images/differential-diffusion-light.svg#gh-light-mode-only)
+![S-curves of the diluted hydrogen flame at unity Lewis number and mixture-averaged, and temperature profiles near 100 1/s](../images/differential-diffusion-dark.svg#gh-dark-mode-only)
+
+The counterflow cantera source for the `h2-air` preset, at unity Lewis number and
+mixture-averaged, all three branches of each. Mixture-averaged, the extinction point moves from
+2775 1/s and 1245 K to 2363 1/s and 1315 K, and the slowest flame burns at 2325 K, above the
+2000 K of unity Lewis number. Right: the burning flame of each nearest 100 1/s, the vertical line
+at \(Z_{st}\); mixture-averaged, it peaks 194 K hotter and on the lean side, at \(Z\) = 0.29
+against 0.31.
 
 ### Coverage and cost
 
@@ -102,6 +131,14 @@ The two disagree in two ways. First, the counterflow's \(\chi(Z)\) is its own ra
 erfc profile. Second, its burning branch starts at the strain `mdot` sets, so its largest \(C\) is
 lower. Within the \(\chi_{st}\) both cover, each table looks up the other's
 burning and unstable flamelets to within 1% of their peak temperature (`tests/test_counterflow_cantera.py`).
+
+![S-curves of the h2-air preset from the counterflow zspace and counterflow cantera sources](../images/source-s-curves-light.svg#gh-light-mode-only)
+![S-curves of the h2-air preset from the counterflow zspace and counterflow cantera sources](../images/source-s-curves-dark.svg#gh-dark-mode-only)
+
+The `h2-air` preset's S-curve from both sources: every state each source returns, on its three
+branches. The counterflow cantera source's flames (open markers) lie on the counterflow zspace
+source's flamelets (filled) where both exist; the counterflow zspace source alone continues the
+burning and unstable branches to 0.01 1/s.
 For methane, FFCM-2's 96 species make every counterflow solve costly: the validation's counterflow
 S-curve takes about an hour, against minutes in \(Z\). The counterflow Z-space solver is the default for
 that reason. The counterflow source is for when the physical-space flame is itself the reference.
@@ -133,6 +170,15 @@ Branches not given are inferred from peak temperatures. Flamelets below a quarte
 the streams to the hottest flamelet are extinguished. Of the rest, those hotter than the flamelet of
 the largest \(\chi_{st}\) are burning, and the others are unstable. Near the turning point this can
 mislabel a flamelet, so give `branch` where it is known.
+
+![Branches the precomputed source infers for flamelets read without them](../images/precomputed-branches-light.svg#gh-light-mode-only)
+![Branches the precomputed source infers for flamelets read without them](../images/precomputed-branches-dark.svg#gh-dark-mode-only)
+
+The `h2-air` preset's flamelets written to HDF5 without `branch` and read back by the precomputed
+source. The dashed lines are the two thresholds of the rule. The source labels the flamelet of the
+largest \(\chi_{st}\) burning, where the counterflow zspace source had it unstable (circled), and
+holds out the burning flamelet at 1302 1/s (diamond), the one whose neighbors differ most in peak
+temperature.
 
 The FPV model checks what it needs from every source: at least 2 burning flamelets, an unstable one,
 and an extinguished branch over the burning branch's \(\chi_{st}\) range. It names what is missing.

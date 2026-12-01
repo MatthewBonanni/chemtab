@@ -65,6 +65,13 @@ it in the next, the fields jump in between, and when 4 iterations have not lower
 tenth, `run` stops and says the error stalls. The exponents `T_A` and `A_*` are reported but not controlled: they change abruptly where the source
 vanishes and would refine the grid without end.
 
+![The nodes of each axis of the h2-air table at each iteration of the grid's placement](../images/grid-placement-light.svg#gh-light-mode-only)
+![The nodes of each axis of the h2-air table at each iteration of the grid's placement](../images/grid-placement-dark.svg#gh-dark-mode-only)
+
+The nodes of the `h2-air` preset's table at each iteration above, with the node counts at the
+right. \(Z\) gains nodes around \(Z_{st}\), \(S_Z\) near 0, and \(\Lambda\) toward the burning
+end, where the fields change fastest.
+
 The manifold itself is piecewise linear, between the flamelets in \(C\) and between their nodes
 in \(Z\), so the error falls only as fast as the spacing, and a tighter tolerance needs more
 flamelets too. For the `h2-air` preset, the default gives 91 × 31 × 85 nodes in 7 s; with its 201
@@ -86,6 +93,11 @@ LAMBDA = { kind = "uniform", nodes = 51 }
 | `power` | \((k / (n - 1))^p\) | `exponent` \(p\) (3) |
 | `piecewise` | uniform below and above `break`, with `fraction` of the intervals below | `break` (\(2 Z_{st}\) for \(Z\), 0.5 otherwise), `fraction` (0.5) |
 | `log` | 0, then geometric from `smallest` to 1 | `smallest` (\(10^{-3}\)) |
+
+![Node positions of the four fixed grid kinds](../images/grid-kinds-light.svg#gh-light-mode-only)
+![Node positions of the four fixed grid kinds](../images/grid-kinds-dark.svg#gh-dark-mode-only)
+
+17 nodes of each kind on \([0, 1]\).
 
 The kinds default to `piecewise` for \(Z\), `power` for \(S_Z\) and `uniform` for \(\Lambda\). The
 other axes are still placed to meet the tolerance, as far as they can alone. Each axis records how
@@ -176,6 +188,15 @@ of 10 species on 201 nodes take 2.3 MB, and 100 FFCM-2 flamelets (96 species) on
 | `HRR` | all | W/m³ | heat release rate |
 | `A_MU`, `A_KAPPA_CP`, `T_A` | all | 1, 1, K | exponents of \(\mu\) and \(\kappa/c_p\) in \(T\), activation temperature of the source |
 | `Y_<species>` | all | 1 | the species block |
+
+![Temperature and source of the progress variable of the h2-air table over mixture fraction and progress variable](../images/table-maps-light.svg#gh-light-mode-only)
+![Temperature and source of the progress variable of the h2-air table over mixture fraction and progress variable](../images/table-maps-dark.svg#gh-dark-mode-only)
+
+\(T_0\) and \(\dot\omega_C\) of the `h2-air` preset's table at two \(S_Z\) nodes, over
+\(\tilde Z\) and \(\tilde C\), as `table.lookup` returns them: multilinear in
+\((Z, S_Z, \Lambda)\), as Mallard looks them up. The solid line is `C_MAX` and the dotted one
+\(Z_{st}\); `C_MIN` is 0 for these streams. The source peaks below `C_MAX`, on the flamelets near
+extinction.
 
 The file also records the streams, \(Z_{st}\), the progress variable's weights and its provenance:
 chemtab's version, the time, the mechanism's name and SHA-256, the versions of Cantera, NumPy,
