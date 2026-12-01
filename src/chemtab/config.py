@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -138,6 +138,23 @@ def _stream(reader: Reader) -> Stream:
     return Stream(X, reader.number("T"))
 
 
+HEAT_LOSS = (0.0, 0.1, 0.2, 0.3, 0.4)
+"""The heat-loss levels of the fpv-h model when source.heat_loss does not give them."""
+
+
+def heat_loss_levels(source: Reader) -> tuple[float, ...] | None:
+    """The levels source.heat_loss lists: fractions of the adiabatic equilibrium's sensible enthalpy,
+    from 0, increasing, below 1; None when absent."""
+    values = source.get("heat_loss", list, None)
+    if values is None:
+        return None
+    numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values)
+    ok = numbers and len(values) >= 2 and values[0] == 0 and values[-1] < 1
+    if not ok or not all(a < b for a, b in zip(values, values[1:], strict=False)):
+        raise ConfigError("source.heat_loss must be at least 2 increasing numbers from 0, below 1")
+    return tuple(float(v) for v in values)
+
+
 def _pressures(source: Reader) -> tuple[float, ...] | None:
     """The pressures source.pressure lists, after which the source reads the first; None for one."""
     if not isinstance(source.data.get("pressure"), list):
@@ -213,6 +230,13 @@ def parse(text: str) -> Config:
         store=source.get("store", (bool, str), True),
         text=text,
     )
+    if model == "fpv-h":
+        if not getattr(SOURCES[source_type], "heat_losses", False):
+            raise ConfigError(f'table.model "fpv-h": a {source_type} source has no heat loss')
+        if config.source.heat_loss is None:
+            config = replace(config, source=replace(config.source, heat_loss=HEAT_LOSS))
+    elif getattr(config.source, "heat_loss", None) is not None:
+        raise ConfigError('source.heat_loss needs table.model = "fpv-h"')
     unused = root.unused()
     if unused:
         raise ConfigError(f"unknown keys: {', '.join(unused)}")

@@ -74,38 +74,50 @@ class StateSet:
             self, T=self.T[keep], Y=self.Y[keep], labels={k: v[keep] for k, v in self.labels.items()}
         )
 
+    def split(self, label: str) -> list[tuple[float, StateSet]]:
+        """The states by a label's values, ascending, each value with its states without the label;
+        all of them, with value nan, when there is no such label."""
+        if label not in self.labels:
+            return [(float("nan"), self)]
+        out = []
+        for value in np.unique(self.labels[label]):
+            group = self.select(np.flatnonzero(self.labels[label] == value))
+            labels = {k: v for k, v in group.labels.items() if k != label}
+            out.append((float(value), replace(group, labels=labels)))
+        return out
+
     def pressures(self) -> list[tuple[float, StateSet]]:
         """The states by pressure, ascending: each pressure with its states at it, without the P label."""
         if "P" not in self.labels:
             return [(self.pressure, self)]
-        out = []
-        for p in np.unique(self.labels["P"]):
-            group = self.select(np.flatnonzero(self.labels["P"] == p))
-            labels = {k: v for k, v in group.labels.items() if k != "P"}
-            out.append((float(p), replace(group, pressure=float(p), labels=labels)))
-        return out
+        return [(p, replace(group, pressure=p)) for p, group in self.split("P")]
 
     def progress(self, gas: ct.Solution, weights: Mapping[str, float]) -> Array:
         """The progress variable C = sum_k w_k Y_k at every node of every state: (n, n_points)."""
         return np.asarray(self.Y @ weight_vector(gas, weights))
 
 
-def at_pressures(sets: Sequence[StateSet]) -> StateSet:
-    """States at several pressures as one StateSet, each labeled by its pressure P; on the same nodes,
-    with the same labels, streams and settings but for the pressure (the first set's are kept)."""
+def join(sets: Sequence[StateSet], label: str, values: Sequence[float]) -> StateSet:
+    """States of several sets as one StateSet, each labeled by its set's value; on the same nodes, with
+    the same labels, and the first set's streams, settings and pressure."""
     first = sets[0]
     for s in sets[1:]:
         if not np.array_equal(s.nodes, first.nodes) or s.labels.keys() != first.labels.keys():
-            raise ValueError("states at different pressures must share their nodes and labels")
+            raise ValueError(f"states joined by {label} must share their nodes and labels")
     labels = {k: np.concatenate([s.labels[k] for s in sets]) for k in first.labels}
-    labels["P"] = np.concatenate([np.full(len(s), s.pressure) for s in sets])
-    return replace(
-        first,
-        T=np.concatenate([s.T for s in sets]),
-        Y=np.concatenate([s.Y for s in sets]),
-        labels=labels,
-        settings={**first.settings, "pressure": [s.pressure for s in sets]},
+    labels[label] = np.concatenate(
+        [np.full(len(s), v, dtype=float) for s, v in zip(sets, values, strict=True)]
     )
+    return replace(
+        first, T=np.concatenate([s.T for s in sets]), Y=np.concatenate([s.Y for s in sets]), labels=labels
+    )
+
+
+def at_pressures(sets: Sequence[StateSet]) -> StateSet:
+    """States at several pressures as one StateSet, each labeled by its pressure P, the settings with
+    every pressure."""
+    joined = join(sets, "P", [s.pressure for s in sets])
+    return replace(joined, settings={**joined.settings, "pressure": [s.pressure for s in sets]})
 
 
 def onto_z(streams: Streams, Z: Array, T: Array, Y: Array, nodes: Array) -> tuple[Array, Array]:
