@@ -46,8 +46,13 @@ class Source(Protocol):
 def _sources() -> dict[str, Any]:
     from chemtab.sources.counterflow_cantera import CounterflowCanteraSource
     from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
+    from chemtab.sources.precomputed import PrecomputedSource
 
-    return {"counterflow_zspace": CounterflowZspaceSource, "counterflow_cantera": CounterflowCanteraSource}
+    return {
+        "counterflow_zspace": CounterflowZspaceSource,
+        "counterflow_cantera": CounterflowCanteraSource,
+        "precomputed": PrecomputedSource,
+    }
 
 
 SOURCES: dict[str, Any] = _sources()

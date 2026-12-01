@@ -49,19 +49,6 @@ class CanteraSource:
             Z[j] = gas.mixture_fraction(st.Y_fuel, st.Y_oxidizer, "mass", "Bilger")
         return Z
 
-    def on_z(self, Z: Array, T: Array, Y: Array, st: StreamStates, nodes: Array) -> tuple[Array, Array]:
-        """T (n_nodes) and Y (n_nodes, K) of states at Z (n,) with T (n,), Y (K, n), interpolated
-        onto nodes, with the streams at Z = 0 and 1, and the mass fractions normalized: Cantera's
-        sum to 1 only within its tolerances, and the table's thermodynamics normalize them."""
-        inside = (Z > 0.0) & (Z < 1.0)
-        order = np.argsort(Z[inside], kind="stable")
-        Zs = np.concatenate([[0.0], Z[inside][order], [1.0]])
-        Ts = np.concatenate([[self.oxidizer.T], T[inside][order], [self.fuel.T]])
-        Ys = np.hstack([st.Y_oxidizer[:, None], Y[:, inside][:, order], st.Y_fuel[:, None]])
-        Zs = np.maximum.accumulate(Zs)
-        Yn = np.maximum(np.stack([np.interp(nodes, Zs, y) for y in Ys], axis=1), 0.0)
-        return np.interp(nodes, Zs, Ts), Yn / Yn.sum(axis=1, keepdims=True)
-
 
 def _restore(f: ct.FlameBase, saved: Any) -> None:
     """Restore a saved solution into another flame object; the two-point control's components,

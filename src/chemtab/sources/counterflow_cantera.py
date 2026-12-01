@@ -19,7 +19,7 @@ from chemtab.config import ConfigError, Reader, count
 from chemtab.mechanism import Stream, StreamStates
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE, z_grid
 from chemtab.sources.cantera import CanteraSource, _Flame, _restore
-from chemtab.states import StateSet, Streams, default_progress_variable, weight_vector
+from chemtab.states import StateSet, Streams, default_progress_variable, onto_z, weight_vector
 
 Array = NDArray[np.float64]
 
@@ -205,7 +205,8 @@ class CounterflowCanteraSource(CanteraSource):
         T, Y = [], []
         for fl in flames:
             _restore(f, fl.saved)
-            Tn, Yn = self.on_z(self.mixture_fraction(gas, f, st), f.T, f.Y, st, nodes)
+            streams = Streams(self.fuel, self.oxidizer, st)
+            Tn, Yn = onto_z(streams, self.mixture_fraction(gas, f, st), f.T, f.Y, nodes)
             T.append(Tn)
             Y.append(Yn)
         return np.array(T), np.array(Y)
