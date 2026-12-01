@@ -46,6 +46,14 @@ further \(Z_{st}\) lies in the tail of the profile; any other shape can be suppl
 ([user guide](../guide/flamelets.md#another-dissipation-rate-profile)). The
 [validation](../validation.md) shows the size of the difference.
 
+![The erfc dissipation-rate profile and the spacing of z_grid](../images/chi-shape-light.svg#gh-light-mode-only)
+![The erfc dissipation-rate profile and the spacing of z_grid](../images/chi-shape-dark.svg#gh-dark-mode-only)
+
+The erfc profile \(\chi(Z)/\chi_{st}\) at the \(Z_{st}\) of the two validation cases (left), and the
+node spacing of `z_grid` with the default 101 nodes for each (right). The further \(Z_{st}\) lies in
+the tail, the larger \(\chi\) is elsewhere relative to \(\chi_{st}\); `z_grid` packs the nodes
+around \(Z_{st}\) and stretches them over the rich side.
+
 ## Discretization
 
 The mass fractions are unknown at the \(n\) interior nodes of a fixed grid \(0 = Z_0 < Z_1 < \dots <
@@ -129,6 +137,13 @@ extinction turning point, and long where it is straight. The extinction point li
 points. chemtab fits parabolas in arc length through the three points around the largest
 \(\lambda\) and takes the vertex. With the default \(\theta_{max}\), the closest computed flamelet
 is already within 0.002% of it.
+
+![The S-curve and the parabola fit at extinction](../images/fold-light.svg#gh-light-mode-only)
+![The S-curve and the parabola fit at extinction](../images/fold-dark.svg#gh-dark-mode-only)
+
+The H\(_2\)/N\(_2\) S-curve traced on 201 nodes at the default \(\theta_{max}\) (left), and the turning point
+(right): the three computed flamelets around the largest \(\chi_{st}\), the parabolas in arc length
+through them, and their vertex, the reported extinction point.
 
 The curve starts at a small \(\chi_{st}\) from the equilibrium composition at each node, converged by
 damped Newton iterations, with implicit Euler pseudo-time steps when Newton stalls.
