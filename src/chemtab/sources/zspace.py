@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 import cantera as ct
 import numpy as np
@@ -28,6 +28,7 @@ Array = NDArray[np.float64]
 
 
 BURNING, UNSTABLE, EXTINGUISHED = 0, 1, 2
+T_GUESS = 1000.0
 
 
 class ConvergenceError(RuntimeError):
@@ -144,8 +145,13 @@ class CanteraSource:
         gas.derivative_settings = {"skip-third-bodies": False, "skip-falloff": False}
 
     def set_state(self, j: int, y: Array) -> None:
-        """Set the gas to node j's enthalpy and pressure with mass fractions y."""
+        """Set the gas to node j's enthalpy and pressure with mass fractions y.
+
+        The temperature iteration always starts from T_GUESS, so the state is a function of (h, P, y)
+        alone, not of the states set before it.
+        """
         try:
+            self.gas.TP = T_GUESS, self.P
             self.gas.set_unnormalized_mass_fractions(y)
             self.gas.HP = self.h[j], self.P
         except ct.CanteraError as e:
@@ -243,6 +249,23 @@ class ContinuationResult:
 
     points: list[Point]
     reason: str
+    steps_rejected: int = 0
+    turning_points: list[tuple[float, int]] = field(default_factory=list)
+
+
+@dataclass
+class ContinuationState:
+    """A continuation after its last accepted step, everything its next step depends on: the points so
+    far, the unit tangent (tY, tl) at the last one, the arclength step ds, the current branch, the last
+    point's temperature, the steps attempted and rejected, and the turning points passed."""
+
+    points: list[Point]
+    tY: Array
+    tl: float
+    ds: float
+    branch: int
+    T: Array | None
+    attempts: int = 0
     steps_rejected: int = 0
     turning_points: list[tuple[float, int]] = field(default_factory=list)
 
@@ -372,55 +395,73 @@ class ArclengthContinuation:
         lam_max: float,
         stop: Callable[[Point], bool] | None = None,
         direction: float = 1.0,
+        state: ContinuationState | None = None,
+        on_step: Callable[[ContinuationState], None] | None = None,
     ) -> ContinuationResult:
-        """Trace the curve from a converged (Y0, lam0), starting towards increasing chi_st (direction > 0)."""
+        """Trace the curve from a converged (Y0, lam0), starting towards increasing chi_st (direction > 0).
+
+        Given a state saved by on_step, which is called after every accepted step, the continuation
+        replays stop over its points and resumes, taking the steps it would have taken without stopping.
+        """
         s = self.s
-        _, Fl, J = self.op.linearize(Y0, lam0)
-        dYdl = splu(J).solve(-Fl.ravel()).reshape(Y0.shape)
-        sign = float(np.sign(direction))
-        tY, tl = self.tangent(Y0, lam0, sign * dYdl, sign)
-        points = [Point(lam0, Y0.copy(), 0)]
-        T_prev = self.temperature(Y0) if self.temperature else None
-        result = ContinuationResult(points, "max_steps")
-        ds, branch = s.ds_initial, 0
-        for _ in range(s.max_steps):
-            p = points[-1]
+        if state is None:
+            _, Fl, J = self.op.linearize(Y0, lam0)
+            dYdl = splu(J).solve(-Fl.ravel()).reshape(Y0.shape)
+            sign = float(np.sign(direction))
+            tY, tl = self.tangent(Y0, lam0, sign * dYdl, sign)
+            T0 = self.temperature(Y0) if self.temperature else None
+            state = ContinuationState([Point(lam0, Y0.copy(), 0)], tY, tl, s.ds_initial, 0, T0)
+        st = state
+
+        def result(reason: str) -> ContinuationResult:
+            return ContinuationResult(st.points, reason, st.steps_rejected, st.turning_points)
+
+        def finished(point: Point) -> str | None:
+            if point.lam > lam_max or point.lam < lam_min:
+                return "chi_st out of range"
+            if stop is not None and stop(point):
+                return "stop condition"
+            return None
+
+        for point in st.points[1:]:
+            if reason := finished(point):
+                return result(reason)
+        while st.attempts < s.max_steps:
+            st.attempts += 1
+            p = st.points[-1]
             try:
-                Y, lam, its = self.corrector(p.Y, p.lam, tY, tl, ds)
+                Y, lam, its = self.corrector(p.Y, p.lam, st.tY, st.tl, st.ds)
                 T = self.temperature(Y) if self.temperature else None
-                if T is not None and T_prev is not None and np.max(np.abs(T - T_prev)) > s.max_dT:
+                if T is not None and st.T is not None and np.max(np.abs(T - st.T)) > s.max_dT:
                     raise ConvergenceError("temperature step too large")
             except ConvergenceError:
-                result.steps_rejected += 1
-                ds *= 0.5
-                if ds < s.ds_min:
-                    result.reason = "step size below ds_min"
-                    return result
+                st.steps_rejected += 1
+                st.ds *= 0.5
+                if st.ds < s.ds_min:
+                    return result("step size below ds_min")
                 continue
-            tY_new, tl_new = self.tangent(Y, lam, tY, tl)
-            cos = self.w2 * float(np.sum(tY * tY_new)) + tl * tl_new
+            tY_new, tl_new = self.tangent(Y, lam, st.tY, st.tl)
+            cos = self.w2 * float(np.sum(st.tY * tY_new)) + st.tl * tl_new
             angle = float(np.arccos(np.clip(cos, -1.0, 1.0)))
-            if angle > s.max_angle and ds > s.ds_min:
-                result.steps_rejected += 1
-                ds *= 0.5
+            if angle > s.max_angle and st.ds > s.ds_min:
+                st.steps_rejected += 1
+                st.ds *= 0.5
                 continue
-            if np.sign(tl_new) != np.sign(tl):
-                branch += 1
-                result.turning_points.append((lam, len(points)))
-            tY, tl, T_prev = tY_new, tl_new, T
-            point = Point(lam, Y, branch, its)
-            points.append(point)
+            if np.sign(tl_new) != np.sign(st.tl):
+                st.branch += 1
+                st.turning_points.append((lam, len(st.points)))
+            st.tY, st.tl, st.T = tY_new, tl_new, T
+            point = Point(lam, Y, st.branch, its)
+            st.points.append(point)
             if its <= s.fast_newton and angle < 0.5 * s.max_angle:
-                ds = min(1.5 * ds, s.ds_max)
+                st.ds = min(1.5 * st.ds, s.ds_max)
             elif its >= s.max_newton - 2:
-                ds *= 0.7
-            if lam > lam_max or lam < lam_min:
-                result.reason = "chi_st out of range"
-                return result
-            if stop is not None and stop(point):
-                result.reason = "stop condition"
-                return result
-        return result
+                st.ds *= 0.7
+            if on_step is not None:
+                on_step(st)
+            if reason := finished(point):
+                return result(reason)
+        return result("max_steps")
 
 
 def fold_from_points(points: list[Point], values: list[float]) -> tuple[float, float]:
@@ -489,6 +530,44 @@ class ZSpaceProblem:
         return np.concatenate([[self.oxidizer.T], self.source.temperature(Y), [self.fuel.T]])
 
 
+class Checkpoint(Protocol):
+    """Where s_curve keeps each continuation as it goes ("upper": burning and unstable branches,
+    "lower": the extinguished branch), so that an interrupted S-curve resumes."""
+
+    def load(self, phase: str) -> ContinuationState | ContinuationResult | None:
+        """The phase's state after its last accepted step, its result if it finished, or None."""
+        ...
+
+    def step(self, phase: str, state: ContinuationState) -> None:
+        """Keep the state after an accepted step."""
+        ...
+
+    def finish(self, phase: str, result: ContinuationResult) -> None:
+        """Keep the phase's result."""
+        ...
+
+
+def _continue(
+    cont: ArclengthContinuation,
+    checkpoint: Checkpoint | None,
+    phase: str,
+    start: Callable[[], tuple[Array, float]],
+    **kw: Any,
+) -> ContinuationResult:
+    saved = checkpoint.load(phase) if checkpoint else None
+    if isinstance(saved, ContinuationResult):
+        return saved
+    on_step = (lambda st: checkpoint.step(phase, st)) if checkpoint else None
+    if saved is None:
+        Y0, lam0 = start()
+        result = cont.run(Y0, lam0, on_step=on_step, **kw)
+    else:
+        result = cont.run(saved.points[0].Y, saved.points[0].lam, state=saved, on_step=on_step, **kw)
+    if checkpoint:
+        checkpoint.finish(phase, result)
+    return result
+
+
 @dataclass
 class SCurve:
     """The flamelets of an S-curve, their temperatures on the whole grid, why the continuation of the
@@ -516,6 +595,7 @@ def s_curve(
     chi_max: float = 1e6,
     past_extinction: float = 3.0,
     settings: ContinuationSettings | None = None,
+    checkpoint: Checkpoint | None = None,
 ) -> SCurve:
     """The whole S-curve: burning, unstable and extinguished branches over [chi_start, past extinction].
 
@@ -525,10 +605,12 @@ def s_curve(
     branch is computed from the mixing solution at chi_start, and any turning points the unstable
     branch makes on its way back below chi_start stay part of the unstable branch. Either way the
     extinguished branch is continued up to past_extinction times the extinction chi_st.
+
+    With a checkpoint, each continuation is kept as it goes and resumed from where it stopped, and the
+    S-curve is the same as without one.
     """
     lam0 = float(np.log(chi_start))
     lam_max = float(np.log(chi_max))
-    Y0, _ = solve_fixed(problem.op, problem.equilibrium(), lam0, settings)
     source = problem.source
     cont = ArclengthContinuation(problem.op, settings, source.temperature)
     lam_ext = [lam0]
@@ -539,19 +621,27 @@ def s_curve(
             return False
         return bool(p.lam > lam_ext[0] + np.log(past_extinction))
 
-    result = cont.run(Y0, lam0, lam_min=lam0, lam_max=lam_max, stop=past)
+    def burning() -> tuple[Array, float]:
+        return solve_fixed(problem.op, problem.equilibrium(), lam0, settings)[0], lam0
+
+    result = _continue(cont, checkpoint, "upper", burning, lam_min=lam0, lam_max=lam_max, stop=past)
     points, rejected = list(result.points), result.steps_rejected
     if result.reason != "stop condition":
         points = [Point(p.lam, p.Y, min(p.branch, UNSTABLE), p.newton_iterations) for p in points]
-        mixed = np.array([problem.mixed(z) for z in problem.Z[1:-1]])
-        Y_low, _ = solve_fixed(problem.op, mixed, lam0, settings)
-        T_mix = problem.mixing_temperature()[1:-1]
-        rise = float(np.max(source.temperature(Y_low) - T_mix))
-        unstable = [p for p in points if p.branch == UNSTABLE]
-        if unstable and rise >= float(np.max(source.temperature(unstable[-1].Y) - T_mix)):
-            raise ConvergenceError(f"no extinguished flamelet at chi_st = {chi_start:g} 1/s")
+        lam_ext[0] = max([lam0] + [p.lam for p in result.points if p.branch <= UNSTABLE])
+
+        def extinguished() -> tuple[Array, float]:
+            mixed = np.array([problem.mixed(z) for z in problem.Z[1:-1]])
+            Y_low, _ = solve_fixed(problem.op, mixed, lam0, settings)
+            T_mix = problem.mixing_temperature()[1:-1]
+            rise = float(np.max(source.temperature(Y_low) - T_mix))
+            unstable = [p for p in points if p.branch == UNSTABLE]
+            if unstable and rise >= float(np.max(source.temperature(unstable[-1].Y) - T_mix)):
+                raise ConvergenceError(f"no extinguished flamelet at chi_st = {chi_start:g} 1/s")
+            return Y_low, lam0
+
         lam_end = min(lam_ext[0] + float(np.log(past_extinction)), lam_max)
-        lower = cont.run(Y_low, lam0, lam_min=lam0 - 1.0, lam_max=lam_end)
+        lower = _continue(cont, checkpoint, "lower", extinguished, lam_min=lam0 - 1.0, lam_max=lam_end)
         points += [Point(p.lam, p.Y, EXTINGUISHED + p.branch, p.newton_iterations) for p in lower.points]
         rejected += lower.steps_rejected
     T = [problem.temperature(p.Y) for p in points]

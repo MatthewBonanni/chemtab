@@ -30,7 +30,10 @@ def _run(args: argparse.Namespace) -> int:
     try:
         config = load(args.config)
         print(f"solving the S-curve of {config.mechanism} on {config.n_Z} nodes in Z", flush=True)
-        result, problems = api.run(config, args.output)
+        store = api.store_path(config, args.output) if not args.no_store else None
+        if store is not None:
+            print(f"  flamelet store {store}", flush=True)
+        result, problems = api.run(config, args.output, store=not args.no_store)
     except ConfigError as e:
         print(f"{args.config}: {e}", file=sys.stderr)
         return 1
@@ -115,6 +118,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p = sub.add_parser("run", help="solve the flamelets, build the table, write and check it")
     p.add_argument("config")
     p.add_argument("-o", "--output", help="the table's path, instead of table.output")
+    p.add_argument("--no-store", action="store_true", help="neither read nor write the flamelet store")
     p.set_defaults(func=_run)
     p = sub.add_parser("check", help="check tables against Mallard's table format")
     p.add_argument("tables", nargs="+")

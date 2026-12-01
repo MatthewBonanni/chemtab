@@ -29,3 +29,5 @@
 ::: chemtab.sources
 
 ::: chemtab.sources.zspace
+
+::: chemtab.store
