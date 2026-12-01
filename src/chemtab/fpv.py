@@ -11,7 +11,7 @@ manifold at the midpoints between its nodes.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import cantera as ct
@@ -268,16 +268,11 @@ def with_mixing(gas: ct.Solution, states: StateSet) -> StateSet:
         gas.HPY = h[j], states.pressure, Y[j]
         T[j] = gas.T
     labels = {"chi_st": 0.0, "branch": MIXING}
-    return StateSet(
-        states.mechanism,
-        states.pressure,
-        "Z",
-        Z,
-        np.vstack([states.T, T[None]]),
-        np.concatenate([states.Y, Y[None]]),
-        {k: np.append(v, labels.get(k, 0)).astype(v.dtype) for k, v in states.labels.items()},
-        states.streams,
-        states.settings,
+    return replace(
+        states,
+        T=np.vstack([states.T, T[None]]),
+        Y=np.concatenate([states.Y, Y[None]]),
+        labels={k: np.append(v, labels.get(k, 0)).astype(v.dtype) for k, v in states.labels.items()},
     )
 
 
@@ -374,7 +369,7 @@ def build(
         fields=fields,
         species=block,
         pressure=states.pressure,
-        transport="unity-lewis",
+        transport=states.transport,
         stoichiometric_mixture_fraction=Z_st,
         progress_variable=dict(progress_weights),
         streams={

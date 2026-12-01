@@ -23,10 +23,14 @@ from chemtab.states import StateSet, Streams, default_progress_variable, onto_z,
 
 Array = NDArray[np.float64]
 
+LEAK = 1e-3
+"""The largest distance of Bilger's mixture fraction at an inlet from the stream's (0 or 1): a flame
+whose stream diffuses out through its inlet, at a small inlet velocity, is not one of these streams'."""
+
 
 @dataclass(frozen=True)
 class CounterflowCanteraSource(CanteraSource):
-    """The "counterflow_cantera" source: unity-Lewis counterflow diffusion flames over the S-curve.
+    """The "counterflow_cantera" source: counterflow diffusion flames over the S-curve.
 
     width: the domain (m); mdot: the fuel inlet's mass flux (kg/(m^2 s)) of the first flame, the
     oxidizer's set for equal momentum; strain_factor: the inlet fluxes' factor per step of the
@@ -51,6 +55,7 @@ class CounterflowCanteraSource(CanteraSource):
             oxidizer,
             section.number("pressure"),
             count(section, "nodes", 201, 11),
+            section.get("transport", str, "unity-lewis"),
             section.number("width", 0.1),
             section.number("mdot", 0.01),
             section.number("strain_factor", 1.4),
@@ -75,6 +80,7 @@ class CounterflowCanteraSource(CanteraSource):
             "oxidizer": {"X": dict(self.oxidizer.X), "T": self.oxidizer.T},
             "pressure": self.pressure,
             "nodes": self.nodes,
+            "transport": self.transport,
             "width": self.width,
             "mdot": self.mdot,
             "strain_factor": self.strain_factor,
@@ -105,7 +111,9 @@ class CounterflowCanteraSource(CanteraSource):
         order = np.argsort(Z)
         chi_st = float(np.interp(st.Z_st, Z[order], chi[order]))
         C_st = float(np.interp(st.Z_st, Z[order], (w @ f.Y)[order]))
-        return _Flame(f.to_array(), chi_st, float(np.max(f.T)), C_st)
+        leak = max(float(np.min(Z)), 1.0 - float(np.max(Z)))
+        mdot = (float(f.fuel_inlet.mdot), float(f.oxidizer_inlet.mdot))
+        return _Flame(f.to_array(), mdot, chi_st, float(np.max(f.T)), C_st, leak)
 
     @staticmethod
     def _scale(f: ct.CounterflowDiffusionFlame, k: float) -> None:
@@ -220,12 +228,19 @@ class CounterflowCanteraSource(CanteraSource):
         g = self.solution(gas)
         st = self.streams(g)
         w = weight_vector(g, default_progress_variable(g))
-        f, upper = self._burning(g, st, w)
+        f, traced = self._burning(g, st, w)
+        upper = [fl for fl in traced if fl.leak <= LEAK]
+        if len(upper) < 3:
+            raise ValueError(
+                f"the inlets of {len(traced) - len(upper)} of {len(traced)} flames are not at the streams' "
+                "composition; a larger source.mdot or source.width keeps the streams at the inlets"
+            )
         ext = int(np.argmax([fl.chi_st for fl in upper]))
         chi = [fl.chi_st for fl in upper]
         T_in = max(self.fuel.T, self.oxidizer.T)
         lit = T_in + 0.25 * (upper[0].T_max - T_in)
         lower = self._extinguished(g, st, w, (min(chi), self.past_extinction * chi[ext]), lit)
+        lower = [fl for fl in lower if fl.leak <= LEAK] or lower[-1:]
         flames = upper + lower
         branch = [BURNING if i <= ext else UNSTABLE for i in range(len(upper))] + [EXTINGUISHED] * len(lower)
         nodes = z_grid(self.nodes, st.Z_st)
@@ -244,6 +259,7 @@ class CounterflowCanteraSource(CanteraSource):
             },
             Streams(self.fuel, self.oxidizer, st),
             self.settings(mechanism_sha256),
+            self.transport,
         )
 
     def off_table(self, gas: ct.Solution, states: StateSet) -> StateSet:
@@ -258,10 +274,15 @@ class CounterflowCanteraSource(CanteraSource):
         k = int(np.argmax(np.abs(np.diff(peak))))
         a, b = burning[k], burning[k + 1]
         chi = states.labels["chi_st"]
-        f = self._flame(g, st)
-        _restore(f, self._traced["flames"][a].saved)
+        f = self._traced["flame"]
+        start = self._traced["flames"][a]
+        _restore(f, start.saved)
+        f.two_point_control_enabled = False
+        f.fuel_inlet.mdot, f.oxidizer_inlet.mdot = start.mdot
         self._scale(f, float(np.sqrt(chi[b] / chi[a])))
         f.solve(loglevel=0)
+        if np.max(f.T) < 0.5 * (states.T[a].max() + states.T[b].max()) - 200.0:
+            raise ValueError(f"the off-table flame at chi_st {chi[a]:.4g} to {chi[b]:.4g} 1/s went out")
         flame = self._record(g, f, st, weight_vector(g, default_progress_variable(g)))
         T, Y = self._states(g, st, [flame], states.nodes)
         return StateSet(
@@ -274,4 +295,5 @@ class CounterflowCanteraSource(CanteraSource):
             {"chi_st": np.array([flame.chi_st]), "branch": np.array([BURNING], dtype=np.int64)},
             states.streams,
             states.settings,
+            self.transport,
         )

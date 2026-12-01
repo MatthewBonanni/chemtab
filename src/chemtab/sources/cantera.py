@@ -1,9 +1,10 @@
 """The adapter of sources on Cantera's one-dimensional flames, mapped onto a coordinate of the table's
 model.
 
-CanteraSource holds what every such source shares: the streams and pressure, a unity-Lewis copy of
-the mechanism (what the table's thermodynamics and Mallard's flamelet gas assume), and the mapping
-of a flame's states, on its own grid in x, onto mixture fraction. A source on a Cantera solver (the
+CanteraSource holds what every such source shares: the streams and pressure, a copy of the
+mechanism with the source's transport (unity Lewis number by default, what Mallard's flamelet gas
+assumes; mixture-averaged or multicomponent for differential diffusion), and the mapping of a
+flame's states, on its own grid in x, onto Bilger's mixture fraction. A source on a Cantera solver (the
 counterflow diffusion flame of chemtab.sources.counterflow_cantera, a free or burner-stabilized
 premixed flame, a reactor) subclasses it with its own trace.
 """
@@ -18,9 +19,17 @@ import cantera as ct
 import numpy as np
 from numpy.typing import NDArray
 
+from chemtab.config import ConfigError
 from chemtab.mechanism import Stream, StreamStates, stream_states
 
 Array = NDArray[np.float64]
+
+TRANSPORTS = {
+    "unity-lewis": "unity-Lewis-number",
+    "mixture-averaged": "mixture-averaged",
+    "multicomponent": "multicomponent",
+}
+"""The table's transport tags and Cantera's names of them."""
 
 
 @dataclass(frozen=True)
@@ -32,10 +41,15 @@ class CanteraSource:
     oxidizer: Stream
     pressure: float
     nodes: int = 201
+    transport: str = "unity-lewis"
+
+    def __post_init__(self) -> None:
+        if self.transport not in TRANSPORTS:
+            raise ConfigError(f"source.transport must be one of {', '.join(map(repr, TRANSPORTS))}")
 
     def solution(self, gas: ct.Solution) -> ct.Solution:
-        """The mechanism of gas with unity-Lewis-number transport."""
-        return ct.Solution(gas.source, gas.name, transport_model="unity-Lewis-number")
+        """The mechanism of gas with the source's transport model."""
+        return ct.Solution(gas.source, gas.name, transport_model=TRANSPORTS[self.transport])
 
     def streams(self, gas: ct.Solution) -> StreamStates:
         """The streams' mass fractions, enthalpies and Z_st."""
@@ -60,9 +74,12 @@ def _restore(f: ct.FlameBase, saved: Any) -> None:
 
 @dataclass(frozen=True)
 class _Flame:
-    """One traced counterflow flame: its saved solution and what labels it."""
+    """One traced counterflow flame: its saved solution and inlet mass fluxes (kg/(m^2 s)), what labels
+    it, and how far Bilger's mixture fraction at its inlets is from the streams' 0 and 1 (leak)."""
 
     saved: Any
+    mdot: tuple[float, float]
     chi_st: float
     T_max: float
     C_st: float
+    leak: float

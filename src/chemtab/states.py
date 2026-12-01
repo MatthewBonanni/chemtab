@@ -8,7 +8,7 @@ streams of a non-premixed source and the source's settings. Nothing in it is spe
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import cantera as ct
@@ -40,7 +40,8 @@ class StateSet:
     each label an array (n,).
 
     coordinate: the name of the coordinate ("Z" for flamelets), nodes: its nodes. settings: the
-    source's settings, which determine the states.
+    source's settings, which determine the states. transport: the transport model the states were
+    solved with, as the table records it ("unity-lewis", "mixture-averaged" or "multicomponent").
     """
 
     mechanism: str
@@ -52,6 +53,7 @@ class StateSet:
     labels: dict[str, NDArray[Any]]
     streams: Streams | None = None
     settings: dict[str, Any] = field(default_factory=dict)
+    transport: str = "unity-lewis"
 
     def __post_init__(self) -> None:
         n, m = self.T.shape
@@ -66,16 +68,8 @@ class StateSet:
 
     def select(self, keep: NDArray[Any]) -> StateSet:
         """The states at the indices or mask keep, in that order."""
-        return StateSet(
-            self.mechanism,
-            self.pressure,
-            self.coordinate,
-            self.nodes,
-            self.T[keep],
-            self.Y[keep],
-            {k: v[keep] for k, v in self.labels.items()},
-            self.streams,
-            self.settings,
+        return replace(
+            self, T=self.T[keep], Y=self.Y[keep], labels={k: v[keep] for k, v in self.labels.items()}
         )
 
     def progress(self, gas: ct.Solution, weights: Mapping[str, float]) -> Array:
