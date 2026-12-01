@@ -59,7 +59,7 @@ class CounterflowCanteraSource(CanteraSource):
     strain_factor: float = 1.4
     past_extinction: float = 3.0
     max_flames: int = 400
-    _traced: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    _traced: dict[str, Any] = field(default_factory=dict, init=False, compare=False, repr=False)
 
     @classmethod
     def parse(cls, section: Reader, fuel: Stream, oxidizer: Stream) -> CounterflowCanteraSource:

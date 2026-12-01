@@ -65,13 +65,14 @@ class PrecomputedSource:
 
     name: ClassVar[str] = "precomputed"
     stores: ClassVar[bool] = False
+    any_pressure: ClassVar[bool] = False
     fuel: Stream
     oxidizer: Stream
     pressure: float
     format: str
     path: str
     nodes: int = 201
-    _held_out: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    _held_out: dict[str, Any] = field(default_factory=dict, init=False, compare=False, repr=False)
 
     @classmethod
     def parse(cls, section: Reader, fuel: Stream, oxidizer: Stream) -> PrecomputedSource:

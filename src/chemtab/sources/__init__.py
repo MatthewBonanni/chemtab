@@ -8,7 +8,8 @@ type, and that solves for a StateSet:
 - describe(): what it solves, in a few words;
 - off_table(gas, states): one state between two of the states, not among them, to check a table.
 
-stores says whether it keeps its states in a store. SOURCES maps each type to its class.
+stores says whether it keeps its states in a store, any_pressure whether it solves at any pressure,
+for a P axis. SOURCES maps each type to its class.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ class Source(Protocol):
 
     name: ClassVar[str]
     stores: ClassVar[bool]
+    any_pressure: ClassVar[bool]
     pressure: float
 
     def solve(
