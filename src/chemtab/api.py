@@ -14,20 +14,45 @@ import numpy as np
 from chemtab import fpv
 from chemtab.config import Config, ConfigError
 from chemtab.io import mallard
-from chemtab.library import default_progress_variable, from_s_curve
+from chemtab.library import default_progress_variable, from_s_curve, weight_vector
 from chemtab.mechanism import mechanism_path
-from chemtab.sources.zspace import ContinuationSettings, SCurve, ZSpaceProblem, fold_from_points, s_curve
+from chemtab.sources.zspace import (
+    BURNING,
+    ContinuationSettings,
+    SCurve,
+    ZSpaceProblem,
+    fold_from_points,
+    s_curve,
+    solve_fixed,
+)
 from chemtab.store import FlameletStore
 from chemtab.table import Provenance, Table
+
+OFF_TABLE_TOLERANCE = 0.005
+
+
+@dataclass(frozen=True)
+class OffTable:
+    """A flamelet solved between two of the table's and compared with the table's lookup at S_Z = 0:
+    its chi_st (1/s) and the largest temperature error relative to its peak temperature."""
+
+    chi_st: float
+    error: float
+
+    @property
+    def passed(self) -> bool:
+        """Whether the error is within OFF_TABLE_TOLERANCE (0.5% of the peak)."""
+        return self.error <= OFF_TABLE_TOLERANCE
 
 
 @dataclass(frozen=True)
 class Result:
-    """A built table with the S-curve it came from and the build's report."""
+    """A built table with the S-curve it came from, the build's report and the off-table check."""
 
     table: Table
     curve: SCurve
     report: fpv.Report
+    off_table: OffTable
 
 
 def mechanism_file(name: str) -> Path:
@@ -132,7 +157,24 @@ def build(config: Config, store: str | Path | None = None) -> Result:
     table, report = fpv.build(
         gas, library, weights, species, prov, n_SZ=config.n_SZ, n_LAMBDA=config.n_LAMBDA
     )
-    return Result(table, curve, report)
+    return Result(table, curve, report, off_table(curve, table))
+
+
+def off_table(curve: SCurve, table: Table) -> OffTable:
+    """Solve the burning flamelet halfway in ln(chi_st) across the widest gap in peak temperature
+    between neighbors on the burning branch, and compare its temperature with the table's T0 at its
+    own Z and C, S_Z = 0."""
+    problem = curve.problem
+    burning = [(p, T) for p, T in zip(curve.points, curve.T, strict=True) if p.branch == BURNING]
+    gaps = [abs(float(np.max(b[1]) - np.max(a[1]))) for a, b in zip(burning, burning[1:], strict=False)]
+    k = int(np.argmax(gaps))
+    (a, _), (b, _) = burning[k], burning[k + 1]
+    lam = 0.5 * (a.lam + b.lam)
+    Y, _ = solve_fixed(problem.op, a.Y, lam)
+    T = problem.temperature(Y)
+    C = problem.op.full(Y) @ weight_vector(problem.gas, table.progress_variable)
+    looked_up = table.lookup("T0", problem.Z, np.zeros_like(problem.Z), C)
+    return OffTable(float(np.exp(lam)), float(np.max(np.abs(looked_up - T)) / np.max(T)))
 
 
 def extinction(curve: SCurve) -> tuple[float, float]:

@@ -239,3 +239,15 @@ def test_fpv_laminar_and_fully_segregated_columns(h2_table: tuple[fpv.Table, fpv
     np.testing.assert_allclose(C_MAX[:, -1], C_MIN[:, -1], atol=1e-15)
     np.testing.assert_allclose(T0[:, -1, :], 300.0, atol=1e-6)
     assert np.all(np.diff(T0[:, :, -1].max(axis=0)) < 0)
+
+
+def test_interpolation_error_of_a_field_quadratic_in_lambda() -> None:
+    """Flamelets with C = k / (n - 1) everywhere and a field C^2: in LAMBDA the field is (C_MAX LAMBDA)^2,
+    whose linear interpolation errs by h^2 / 4 of its range at the midpoints; in Z and SZ it is exact."""
+    n, Zs = 201, np.linspace(0.0, 1.0, 11)
+    C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1)
+    manifold = fpv.Manifold(Zs, {"F": C**2, "G": C + Zs}, C)
+    Z, SZ, LAMBDA = np.linspace(0.0, 1.0, 6), np.array([0.0, 0.3, 1.0]), np.linspace(0.0, 1.0, 5)
+    error = fpv.interpolation_error(manifold, Z, SZ, LAMBDA, manifold.evaluate(Z, SZ, LAMBDA))
+    np.testing.assert_allclose(error["F"], 0.25**2 / 4, rtol=1e-3)
+    assert error["G"] < 1e-12 and error["C_MIN"] == 0.0

@@ -26,12 +26,26 @@ solving the S-curve of h2o2.yaml on 201 nodes in Z
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
   extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
   the remap keeps 1 to 127 of 144 flamelets per (Z, SZ) column, median 119
+  interpolation error, the largest relative to each field's range:
+    T_A 0.5, A_KAPPA_CP 0.18, A_GAMMA 0.14, Y_OH 0.065, E0 0.033, T0 0.031
+    GAMMA0 0.03, MU 0.027, OMEGA_C 0.027, KAPPA 0.023, HRR 0.023, A_MU 0.019
+    CP 0.011, RHO0 0.0087, R 0.0062, Y_H2O 0.0048, C_MAX 0.0048, C_MIN 0
+  off-table flamelet at chi_st = 1497 1/s: T0 within 0.41% of its peak, within 0.5%
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
 The remap keeps, in each \((Z, S_Z)\) column, the flamelets whose mean \(C\) exceeds every one
 before it. The extinguished branch and the mixing solution all sit at \(C = 0\) for these 300 K
 streams, so they collapse to one; at \(S_Z = 1\) every flamelet has the same mean and one is kept.
+
+Two numbers say how accurate the table is. The **interpolation error** of each field is the
+largest difference, at the midpoints between the table's nodes, between Mallard's multilinear
+lookup in \((Z, S_Z, \Lambda)\) and the manifold the table samples, relative to the field's range;
+it is the error the grid adds to the flamelets'. The **off-table check** solves a burning flamelet
+that the table was not built from, halfway across the widest step in peak temperature along the
+burning branch, and looks up its temperature in the table at its own \(Z\) and \(C\), \(S_Z = 0\);
+`run` fails if it errs by more than 0.5% of the flamelet's peak temperature. Here the exponents, `T_A` and the
+`A_` fields, err most.
 
 ## The input file
 
@@ -149,5 +163,7 @@ mallard.write(table, "h2_fpv.h5")
 assert mallard.check("h2_fpv.h5") == []
 ```
 
-`result.curve` is the S-curve the table came from, and `result.report` lists the flamelets in the
-order of their label and how many each \((Z, S_Z)\) column dropped.
+`result.curve` is the S-curve the table came from, `result.report` lists the flamelets in the
+order of their label, how many each \((Z, S_Z)\) column dropped, and each field's interpolation
+error, and `result.off_table` is the off-table check. `table.lookup("T0", Z, SZ, C)` looks a field
+up as Mallard does.

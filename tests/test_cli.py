@@ -18,7 +18,7 @@ from chemtab.mechanism import mechanism_path
 from chemtab.sources.zspace import BURNING, EXTINGUISHED
 
 SMALL = PRESETS["h2-air"] + "\n[flamelets]\nnodes = 31\n"
-SMALL = SMALL.replace("nodes = { SZ = 11, LAMBDA = 51 }", "nodes = { SZ = 4, LAMBDA = 9 }")
+SMALL = SMALL.replace("nodes = { SZ = 11, LAMBDA = 51 }", "nodes = { SZ = 4, LAMBDA = 81 }")
 
 
 def test_presets_parse() -> None:
@@ -90,7 +90,7 @@ def test_run_writes_a_valid_table_with_its_provenance(run_h2: tuple[Path, api.Re
     assert mallard.check(out) == []
     table = mallard.read(out)
     assert table.provenance.input == SMALL and table.provenance.generator == "chemtab"
-    assert table.species == ["OH", "H2O"] and table.fields["T0"].values.shape == (31, 4, 9)
+    assert table.species == ["OH", "H2O"] and table.fields["T0"].values.shape == (31, 4, 81)
     assert main(["check", str(out)]) == 0
     assert main(["info", str(out)]) == 0
 
@@ -114,3 +114,17 @@ def test_check_command_fails_on_a_bad_table(tmp_path: Path, run_h2: tuple[Path, 
     with h5py.File(bad, "r+") as f:
         f["fields/GAMMA0"][0, 0, 0] = 0.5
     assert main(["check", str(bad)]) == 1
+
+
+def test_off_table_check_passes_the_table_and_fails_a_coarse_one(
+    tmp_path: Path, run_h2: tuple[Path, api.Result]
+) -> None:
+    out, result = run_h2
+    off = result.off_table
+    assert off.passed and off.error > 0
+    assert all(abs(p.chi_st / off.chi_st - 1) > 1e-6 for p in result.curve.points)
+    coarse = tmp_path / "c.toml"
+    coarse.write_text(
+        SMALL.replace("LAMBDA = 81", "LAMBDA = 9") + f'store = "{out.with_name("h2.flamelets.h5")}"\n'
+    )
+    assert main(["run", str(coarse), "-o", str(tmp_path / "coarse.h5")]) == 1
