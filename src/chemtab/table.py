@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.interpolate import RegularGridInterpolator
 
 Array = NDArray[np.float64]
 
@@ -81,6 +82,21 @@ class Table:
             expected = tuple(len(self.axes[a].nodes) for a in f.axes)
             if f.values.shape != expected:
                 raise ValueError(f"field {name}: shape {f.values.shape}, its axes {f.axes} have {expected}")
+
+    def lookup(self, name: str, Z: Array, SZ: Array, C: Array) -> Array:
+        """A field at points (Z, SZ, C), multilinear in (Z, SZ, LAMBDA) as a solver looks it up: the
+        bounds at (Z, SZ), then LAMBDA = (C - C_MIN) / (C_MAX - C_MIN) clipped to [0, 1]."""
+        grid = tuple(self.axes[a].nodes for a in ("Z", "SZ"))
+        zs = np.stack(np.broadcast_arrays(Z, SZ), axis=-1)
+        lo = RegularGridInterpolator(grid, self.fields["C_MIN"].values)(zs)
+        hi = RegularGridInterpolator(grid, self.fields["C_MAX"].values)(zs)
+        span = np.where(hi > lo, hi - lo, 1.0)
+        lam = np.clip((np.asarray(C) - lo) / span, 0.0, 1.0)
+        full = (*grid, self.axes["LAMBDA"].nodes)
+        values = self.fields[name].values.astype(float)
+        return np.asarray(
+            RegularGridInterpolator(full, values)(np.concatenate([zs, lam[..., None]], axis=-1))
+        )
 
     def C(self) -> Array:
         """The mean progress variable at every node, from the bounds."""

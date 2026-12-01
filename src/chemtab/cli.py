@@ -50,7 +50,20 @@ def _run(args: argparse.Namespace) -> int:
         f"  the remap keeps {int(np.min(kept))} to {int(np.max(kept))} of {len(report.C_st)} flamelets "
         f"per (Z, SZ) column, median {int(np.median(kept))}"
     )
+    errors = sorted(report.interpolation_error.items(), key=lambda kv: -kv[1])
+    print("  interpolation error, the largest relative to each field's range:")
+    for k in range(0, len(errors), 6):
+        print("    " + ", ".join(f"{name} {e:.2g}" for name, e in errors[k : k + 6]))
+    off = result.off_table
+    verdict = "within" if off.passed else "NOT within"
+    print(
+        f"  off-table flamelet at chi_st = {off.chi_st:.4g} 1/s: T0 within {100 * off.error:.2f}% of its "
+        f"peak, {verdict} {100 * api.OFF_TABLE_TOLERANCE:.1f}%"
+    )
     path = args.output or config.output
+    if not off.passed:
+        print(f"{path} fails the off-table check; refine its grid", file=sys.stderr)
+        return 1
     if problems:
         print(f"{path} fails the table format's checks:", file=sys.stderr)
         for p in problems:
