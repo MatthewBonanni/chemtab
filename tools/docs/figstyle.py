@@ -21,8 +21,10 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
 from matplotlib._mathtext_data import tex2uni  # noqa: E402
+from matplotlib.colors import ListedColormap  # noqa: E402
 from matplotlib.textpath import TextToPath  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[2] / "docs" / "images"
@@ -39,10 +41,24 @@ OKABE_ITO = dict(
     purple="#CC79A7",
 )
 
+
+def _part(name: str, lo: float, hi: float, label: str) -> str:
+    """Register the part [lo, hi] of a sequential map under label, for cmap= and plt.get_cmap."""
+    if label not in matplotlib.colormaps:
+        part = plt.get_cmap(name)(np.linspace(lo, hi, 256))
+        matplotlib.colormaps.register(ListedColormap(part, name=label))
+    return label
+
+
+# Sequential maps skip the end that vanishes into each theme's background: viridis's yellow on
+# white, its dark purple on the dark page.
+VIRIDIS_LIGHT = _part("viridis", 0.0, 0.88, "viridis-light")
+VIRIDIS_DARK = _part("viridis", 0.25, 1.0, "viridis-dark")
+
 # Every color a figure uses is one of these keys. Categories take Okabe-Ito colors only; blue is
 # Okabe-Ito's blue on the light page and its sky blue on the dark one, where the blue is too dark to
-# read. Fields take cmap, viridis, or another map of its family (cividis, plasma, inferno, magma);
-# signed fields a diverging map (RdBu, coolwarm).
+# read. Fields take cmap, a part of viridis (or of another map of its family: cividis, plasma,
+# inferno, magma); signed fields a diverging map (RdBu, coolwarm).
 # Series are told apart by line styles, markers, or labels on the plot as well as by color.
 LIGHT = dict(
     name="light",
@@ -58,7 +74,7 @@ LIGHT = dict(
     blue=OKABE_ITO["blue"],
     green=OKABE_ITO["green"],
     purple=OKABE_ITO["purple"],
-    cmap="viridis",
+    cmap=VIRIDIS_LIGHT,
 )
 
 DARK = dict(
@@ -75,7 +91,7 @@ DARK = dict(
     blue=OKABE_ITO["sky"],
     green=OKABE_ITO["green"],
     purple=OKABE_ITO["purple"],
-    cmap="viridis",
+    cmap=VIRIDIS_DARK,
 )
 
 THEMES = (LIGHT, DARK)

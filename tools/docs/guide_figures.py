@@ -47,7 +47,7 @@ from chemtab.sources.precomputed import PrecomputedSource
 DATA = Path(__file__).resolve().parent / "data"
 Array = NDArray[np.float64]
 
-CHI = r"$\chi_\mathrm{st}$ (s$^{-1}$)"
+CHI = r"$\chi_\mathrm{st}$ (1/s)"
 TMAX = r"peak temperature $T_\mathrm{max}$ (K)"
 FUEL = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
@@ -419,7 +419,7 @@ def peclet(P: dict[str, Any]) -> Figure:
     ax.axhline(1e-3, color=P["vermillion"], lw=1.0, ls="--")
     ax.axvline(100, color=P["muted"], lw=0.8)
     label(ax, 195, 1.6e-3, "limit, $10^{-3}$", P, ha="right", va="bottom", size=11, color=P["vermillion"])
-    label(ax, 108, 1e-6, "least $Pe$,\n100", P, ha="left", va="center", size=11, color=P["muted"])
+    label(ax, 108, 1e-6, "least\n$Pe = 100$", P, ha="left", va="center", size=11, color=P["muted"])
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel(r"Péclet number $Pe = \dot m L / (\rho D)$")
@@ -446,13 +446,14 @@ def peclet(P: dict[str, Any]) -> Figure:
 
 def differential_diffusion(P: dict[str, Any]) -> Figure:
     """The counterflow cantera source at unity Lewis number and mixture-averaged: S-curves, and the
-    temperature of the burning flames nearest 100 1/s."""
+    temperature of the burning flame of each nearest 100 1/s."""
     d = load("sources_h2.json")
     cases = (
         ("counterflow_cantera", "unity Lewis number"),
         ("counterflow_cantera_mixture_averaged", "mixture-averaged"),
     )
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    shown = []
     for k, (key, name) in enumerate(cases):
         c = d[key]
         chi, branch = np.array(c["chi_st"]), np.array(c["branch"])
@@ -465,15 +466,16 @@ def differential_diffusion(P: dict[str, Any]) -> Figure:
             ("-", "--")[k],
             color=P[PAIR[k]],
             lw=1.8,
-            label=f"{name}, $\\chi_\\mathrm{{st}}$ = {chi[i]:.0f} 1/s",
+            label=f"{name}, $\\chi_\\mathrm{{st}} = {chi[i]:.0f}\\,\\mathrm{{1/s}}$",
         )
+        shown.append(f"{chi[i]:.0f}")
     axes[1].axvline(d["Z_st"], color=P["muted"], lw=0.7)
     axes[0].set_xscale("log")
     axes[0].set_xlabel(CHI)
     axes[0].set_ylabel(TMAX)
     axes[1].set_xlabel("$Z$")
     axes[1].set_ylabel("temperature (K)")
-    axes[1].set_title("burning flames near 100 1/s", fontsize=13)
+    axes[1].set_title(f"burning flames at {' and '.join(dict.fromkeys(shown))} 1/s", fontsize=13)
     axes[0].set_title("S-curves", fontsize=13)
     axes[1].legend(loc="upper right", fontsize=12)
     two_legends(fig, [n for _, n in cases], P, 0.16)
@@ -663,7 +665,7 @@ def table_maps(P: dict[str, Any]) -> Figure:
         ZZ, CC = np.meshgrid(Zf, Cf)
         inside = (CC >= C_min[None, :]) & (CC <= C_max[None, :])
         for col, (name, title, unit) in enumerate(
-            (("T0", "$T_0$", "K"), ("OMEGA_C", r"$\dot\omega_C$", "kg m$^{-3}$ s$^{-1}$"))
+            (("T0", "$T_0$", "K"), ("OMEGA_C", r"$\dot\omega_C$", "kg/(m³ s)"))
         ):
             ax = axes[row, col]
             v = TABLE.lookup(name, ZZ, np.full_like(ZZ, s), CC)
@@ -675,7 +677,7 @@ def table_maps(P: dict[str, Any]) -> Figure:
             cb = fig.colorbar(m, ax=ax, pad=0.02)
             cb.set_label(f"{title} ({unit})")
             cb.outline.set_visible(False)
-            ax.set_title(f"{title}, $S_Z$ = {s:.3g}", fontsize=13)
+            ax.set_title(f"{title}, $S_Z = {s:.3g}$", fontsize=13)
             if row == 1:
                 ax.set_xlabel(r"$\tilde Z$")
             if col == 0:
