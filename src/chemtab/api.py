@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
@@ -12,7 +13,8 @@ import cantera as ct
 import numpy as np
 
 from chemtab import fpv
-from chemtab.config import Config, ConfigError
+from chemtab.config import Config, ConfigError, GridInput
+from chemtab.grids import PARAMETERS, Grid
 from chemtab.io import mallard
 from chemtab.library import default_progress_variable, from_s_curve, weight_vector
 from chemtab.mechanism import mechanism_path
@@ -116,11 +118,33 @@ def store_path(config: Config, output: str | Path | None = None) -> Path | None:
     return Path(config.store)
 
 
-def build(config: Config, store: str | Path | None = None) -> Result:
+def grid(axis: str, given: GridInput, Z_st: float) -> Grid:
+    """A fixed grid from the input, with the kind's default parameters: exponent 3, break 2 Z_st
+    (0.5 off the Z axis) with half the intervals below it, smallest 1e-3."""
+    kind = given.kind
+    defaults = {
+        "exponent": 3.0,
+        "break": min(2.0 * Z_st, 0.5) if axis == "Z" else 0.5,
+        "fraction": 0.5,
+        "smallest": 1e-3,
+    }
+    parameters = {k: given.parameters.get(k, defaults[k]) for k in PARAMETERS[kind]}
+    try:
+        g = Grid(kind, given.nodes, parameters)
+        g.nodes()
+    except ValueError as e:
+        raise ConfigError(f"table.grids.{axis}: {e}") from e
+    return g
+
+
+def build(
+    config: Config, store: str | Path | None = None, log: Callable[[str], None] | None = None
+) -> Result:
     """Solve the S-curve, all three branches, and build the fpv table; only the store is written.
 
     With a store, the S-curve is read from it when it is there, resumed when it was interrupted, and
-    written to it as it is solved; the table is the same as without a store.
+    written to it as it is solved; the table is the same as without a store. log, if given, gets a
+    line per iteration of the grid's placement.
     """
     gas = ct.Solution(str(mechanism_file(config.mechanism)))
     for stream in (config.fuel, config.oxidizer):
@@ -154,8 +178,9 @@ def build(config: Config, store: str | Path | None = None) -> Result:
         checkpoint=checkpoint,
     )
     library = from_s_curve(curve, config.mechanism)
+    grids = {a: grid(a, g, problem.Z_st) for a, g in config.grids.items()}
     table, report = fpv.build(
-        gas, library, weights, species, prov, n_SZ=config.n_SZ, n_LAMBDA=config.n_LAMBDA
+        gas, library, weights, species, prov, grids=grids, tolerance=config.tolerance, log=log
     )
     return Result(table, curve, report, off_table(curve, table))
 
@@ -183,12 +208,17 @@ def extinction(curve: SCurve) -> tuple[float, float]:
     return float(np.exp(lam)), T
 
 
-def run(config: Config, output: str | Path | None = None, store: bool = True) -> tuple[Result, list[str]]:
+def run(
+    config: Config,
+    output: str | Path | None = None,
+    store: bool = True,
+    log: Callable[[str], None] | None = None,
+) -> tuple[Result, list[str]]:
     """Build, write and check: the result and the check's problems (empty for a valid table).
 
     The flamelets go to the store config.store names (store_path) unless store is False.
     """
-    result = build(config, store_path(config, output) if store else None)
+    result = build(config, store_path(config, output) if store else None, log)
     path = Path(output or config.output)
     mallard.write(result.table, path, config.precision)
     return result, mallard.check(path)

@@ -21,16 +21,21 @@ three branches of the S-curve, the extinction point, the remap and the checks:
 ```text
 solving the S-curve of h2o2.yaml on 201 nodes in Z
   flamelet store h2_fpv.flamelets.h5
+  grid 1: Z 17, SZ 9, LAMBDA 17 nodes, largest error 0.21 (Y_OH)
+  grid 2: Z 56, SZ 21, LAMBDA 48 nodes, largest error 0.025 (Y_OH)
+  grid 3: Z 85, SZ 27, LAMBDA 78 nodes, largest error 0.015 (E0)
+  grid 4: Z 91, SZ 30, LAMBDA 84 nodes, largest error 0.01 (E0)
+  grid 5: Z 91, SZ 31, LAMBDA 85 nodes, largest error 0.0078 (RHO0)
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
   unstable     branch:   62 flamelets, chi_st 0.007896 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
   extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
-  the remap keeps 1 to 127 of 144 flamelets per (Z, SZ) column, median 119
+  the remap keeps 1 to 127 of 144 flamelets per (Z, SZ) column, median 121
   interpolation error, the largest relative to each field's range:
-    T_A 0.5, A_KAPPA_CP 0.18, A_GAMMA 0.14, Y_OH 0.065, E0 0.033, T0 0.031
-    GAMMA0 0.03, MU 0.027, OMEGA_C 0.027, KAPPA 0.023, HRR 0.023, A_MU 0.019
-    CP 0.011, RHO0 0.0087, R 0.0062, Y_H2O 0.0048, C_MAX 0.0048, C_MIN 0
-  off-table flamelet at chi_st = 1497 1/s: T0 within 0.41% of its peak, within 0.5%
+    T_A 0.91, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.016, RHO0 0.0078, E0 0.0072
+    GAMMA0 0.0069, T0 0.0065, KAPPA 0.0058, MU 0.0058, OMEGA_C 0.0038, Y_OH 0.0038
+    HRR 0.0033, CP 0.0026, Y_H2O 0.0022, C_MAX 0.0022, R 0.0013, C_MIN 0
+  off-table flamelet at chi_st = 1497 1/s: T0 within 0.10% of its peak, within 0.5%
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
@@ -44,8 +49,46 @@ lookup in \((Z, S_Z, \Lambda)\) and the manifold the table samples, relative to 
 it is the error the grid adds to the flamelets'. The **off-table check** solves a burning flamelet
 that the table was not built from, halfway across the widest step in peak temperature along the
 burning branch, and looks up its temperature in the table at its own \(Z\) and \(C\), \(S_Z = 0\);
-`run` fails if it errs by more than 0.5% of the flamelet's peak temperature. Here the exponents, `T_A` and the
-`A_` fields, err most.
+`run` fails if it errs by more than 0.5% of the flamelet's peak temperature.
+
+## The table's grid
+
+chemtab places each axis' nodes so that the interpolation error of every field is within
+`table.tolerance`, 1% of the field's range by default; the `grid` lines above are its iterations.
+It starts from a coarse grid (17 nodes in \(Z\), clustered below \(2 Z_{st}\), 9 in \(S_Z\) and
+17 in \(\Lambda\)), measures in each interval of each axis the error between nodes along that axis
+alone, and splits every interval whose error exceeds a third of the tolerance, more where it errs
+more. The \(Z\) nodes are always flamelet nodes: between two of them the flamelets are linear, so
+\(Z\) cannot be refined past `flamelets.nodes`, and `run` says so when that limits the error. The
+exponents `T_A` and `A_*` are reported but not controlled: they change abruptly where the source
+vanishes and would refine the grid without end.
+
+The manifold itself is piecewise linear, between the flamelets in \(C\) and between their nodes
+in \(Z\), so the error falls only as fast as the spacing, and a tighter tolerance needs more
+flamelets too. For the `h2-air` preset, the default gives 91 × 31 × 85 nodes in 7 s; with its 201
+flamelet nodes, `tolerance = 3e-3` stops at 140 × 63 × 259 nodes and the same 0.78% error in
+`RHO0`, limited by \(Z\).
+
+Any axis can instead take fixed nodes, the same for every table:
+
+```toml
+[table.grids]
+Z = { kind = "piecewise", nodes = 101, break = 0.2, fraction = 0.6 }
+SZ = { nodes = 21 }                 # power, exponent 3
+LAMBDA = { kind = "uniform", nodes = 51 }
+```
+
+| Kind | Nodes on \([0, 1]\) | Parameters (default) |
+|---|---|---|
+| `uniform` | equally spaced | |
+| `power` | \((k / (n - 1))^p\) | `exponent` \(p\) (3) |
+| `piecewise` | uniform below and above `break`, with `fraction` of the intervals below | `break` (\(2 Z_{st}\) for \(Z\), 0.5 otherwise), `fraction` (0.5) |
+| `log` | 0, then geometric from `smallest` to 1 | `smallest` (\(10^{-3}\)) |
+
+The kinds default to `piecewise` for \(Z\), `power` for \(S_Z\) and `uniform` for \(\Lambda\). The
+other axes are still placed to meet the tolerance, as far as they can alone. Each axis records how
+its nodes were placed in its `grid` attributes: the kind and its parameters, or `error-controlled`
+with `grid_tolerance`.
 
 ## The input file
 
@@ -73,7 +116,7 @@ progress_variable = { H2O = 1.0 }   # mass-fraction weights; default from the fu
 [table]
 output = "h2_fpv.h5"
 species = ["OH", "H2O"]             # mass fractions stored for output, or "all"
-nodes = { SZ = 11, LAMBDA = 51 }
+tolerance = 1e-2                    # largest interpolation error of the fields, relative to their range
 ```
 
 | Key | Meaning | Default |
@@ -87,9 +130,9 @@ nodes = { SZ = 11, LAMBDA = 51 }
 | `table.output` | the table's path | required |
 | `table.species` | mass fractions stored for output, a list or `"all"`; the progress variable's species are always stored | `[]` |
 | `table.precision` | `"float64"` or `"float32"` for the fields; axes stay float64 | `"float64"` |
-| `table.nodes.SZ` | nodes in \(S_Z\), \((k/(n-1))^3\) from 0 to 1 | 11 |
-| `table.nodes.LAMBDA` | nodes in \(\Lambda\), uniform from 0 to 1 | 51 |
-| `flamelets.nodes` | nodes in \(Z\) of the flamelets, which are the table's \(Z\) axis | 201 |
+| `table.tolerance` | largest interpolation error of each field but the exponents, relative to its range ([the table's grid](#the-tables-grid)) | 0.01 |
+| `table.grids.<axis>` | fixed nodes for the axis `Z`, `SZ` or `LAMBDA`: `nodes`, `kind` and its parameters | error-controlled |
+| `flamelets.nodes` | nodes in \(Z\) of the flamelets, from which the table's \(Z\) nodes are taken | 201 |
 | `flamelets.chi_start` | the smallest \(\chi_{st}\) of the S-curve (1/s) | 0.01 |
 | `flamelets.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
 | `flamelets.max_angle` | largest turn of the S-curve's tangent in one continuation step (rad); smaller puts more flamelets where the curve bends, at extinction above all | 0.1 |
