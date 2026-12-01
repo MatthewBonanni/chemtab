@@ -77,6 +77,20 @@ class StateSet:
         return np.asarray(self.Y @ weight_vector(gas, weights))
 
 
+def onto_z(streams: Streams, Z: Array, T: Array, Y: Array, nodes: Array) -> tuple[Array, Array]:
+    """T (n_nodes) and Y (n_nodes, K) of a flamelet given at Z (n,) with T (n,) and Y (K, n),
+    interpolated onto nodes in Z, with the streams at Z = 0 and 1, and the mass fractions normalized
+    (a solver's sum to 1 only within its tolerances; the table's thermodynamics normalize them)."""
+    st = streams.states
+    inside = (Z > 0.0) & (Z < 1.0)
+    order = np.argsort(Z[inside], kind="stable")
+    Zs = np.maximum.accumulate(np.concatenate([[0.0], Z[inside][order], [1.0]]))
+    Ts = np.concatenate([[streams.oxidizer.T], T[inside][order], [streams.fuel.T]])
+    Ys = np.hstack([st.Y_oxidizer[:, None], Y[:, inside][:, order], st.Y_fuel[:, None]])
+    Yn = np.maximum(np.stack([np.interp(nodes, Zs, y) for y in Ys], axis=1), 0.0)
+    return np.interp(nodes, Zs, Ts), Yn / Yn.sum(axis=1, keepdims=True)
+
+
 def weight_vector(gas: ct.Solution, weights: Mapping[str, float]) -> Array:
     """Progress-variable weights by species name as a vector over the mechanism's species."""
     w = np.zeros(gas.n_species)

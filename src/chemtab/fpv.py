@@ -22,6 +22,7 @@ from chemtab.grids import Grid, split
 from chemtab.manifold import UNITS, state_fields
 from chemtab.pdf import beta_matrix
 from chemtab.remap import Remapped, remap
+from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.states import StateSet
 from chemtab.table import Axis, Field, Provenance, Stream, Table
 
@@ -279,6 +280,26 @@ def _stream(gas: ct.Solution, Y: Array, T: float) -> Stream:
     return Stream(T, {gas.species_names[k]: float(y) for k, y in enumerate(Y) if y > 0.0})
 
 
+def coverage(states: StateSet) -> list[str]:
+    """What the fpv model misses in states labeled by chi_st and branch: a burning branch of at least
+    2 flamelets, an unstable one, and an extinguished one over the burning branch's chi_st range."""
+    chi, branch = states.labels["chi_st"], states.labels["branch"]
+    missing = []
+    burning, lower = chi[branch == BURNING], chi[branch == EXTINGUISHED]
+    if len(burning) < 2:
+        missing.append(f"{len(burning)} burning flamelets, not at least 2")
+    if not np.any(branch == UNSTABLE):
+        missing.append("no unstable flamelet")
+    short = len(lower) == 0 or lower.min() > burning.min() * (1 + 1e-9) or lower.max() < burning.max()
+    if len(burning) and short:
+        span = f"{lower.min():.4g} to {lower.max():.4g}" if len(lower) else "none"
+        missing.append(
+            f"the extinguished branch spans chi_st {span} 1/s, not the burning branch's "
+            f"{burning.min():.4g} to {burning.max():.4g} 1/s"
+        )
+    return missing
+
+
 def build(
     gas: ct.Solution,
     states: StateSet,
@@ -298,6 +319,9 @@ def build(
     interpolation error of every controlled field (by default every field but the exponents T_A and
     A_*) is at most tolerance.
     """
+    missing = coverage(states)
+    if missing:
+        raise ValueError("the fpv model needs more flamelets: " + "; ".join(missing))
     block = list(species) + [s for s in progress_weights if s not in species]
     streams = states.streams
     if streams is None:

@@ -4,8 +4,8 @@ chemtab builds chemistry tables for CFD in [Mallard](https://github.com/MatthewB
 from two components:
 
 - **Models** define a table: its variables, its fields, and how they follow from thermochemical states.
-- **Sources** supply those states: chemtab's own solvers, or third-party solvers such as
-  [Cantera](https://cantera.org).
+- **Sources** supply those states: chemtab's own solvers, third-party solvers such as
+  [Cantera](https://cantera.org), or precomputed data.
 
 The models and sources below are a first set; more of both are coming.
 
@@ -19,14 +19,16 @@ The models and sources below are a first set; more of both are coming.
   (burning, unstable, and extinguished branches) by arc-length continuation.
 - `counterflow_cantera`: Cantera's counterflow diffusion flame solver, traced along the same three
   branches.
+- `precomputed`: flamelets read from files in chemtab's flamelet store, FlameMaster, Cantera, CSV, or
+  HDF5 format.
 
 Every source runs with any Cantera mechanism.
 
 **Compatibility:**
 
-| Model | `counterflow_zspace` | `counterflow_cantera` |
-|---|---|---|
-| `fpv` | yes | yes |
+| Model | `counterflow_zspace` | `counterflow_cantera` | `precomputed` |
+|---|---|---|---|
+| `fpv` | yes | yes | yes |
 
 Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 [`docs/`](docs/index.md).
