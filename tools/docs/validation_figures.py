@@ -44,7 +44,7 @@ from chemtab.states import StateSet
 
 Array = NDArray[np.float64]
 DATA = Path(__file__).parent / "data"
-CHI = r"$\chi_\mathrm{st}$ (s$^{-1}$)"
+CHI = r"$\chi_\mathrm{st}$ (1/s)"
 FUEL = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
 CONFIG = """[mechanism]
@@ -211,7 +211,7 @@ def grid_convergence(P: dict[str, Any]) -> Figure:
         ax.xaxis.set_minor_formatter(NullFormatter())
         ax.legend(fontsize=12)
     axes[0].set_ylabel(r"extinction $\chi_\mathrm{st}$, change to 401 nodes (%)")
-    axes[1].set_ylabel(r"$T_\mathrm{max}$ at $\chi_\mathrm{st}$ = 1 s$^{-1}$, change to 401 nodes (K)")
+    axes[1].set_ylabel(r"$T_\mathrm{max}$ at $\chi_\mathrm{st} = 1\,\mathrm{1/s}$, change to 401 nodes (K)")
     fig.tight_layout()
     return fig
 
