@@ -3,11 +3,13 @@
 chemtab builds chemistry tables for CFD in
 [Mallard](https://github.com/MatthewBonanni/mallard)'s table format.
 
-- **Models:** flamelet/progress-variable (FPV) with presumed PDFs.
-- **Sources:** a built-in steady flamelet solver in mixture-fraction space, which traces the whole
-  S-curve (burning, from near-equilibrium to the extinction turning point; unstable; and
-  extinguished, over the same range of dissipation rates), and [Cantera](https://cantera.org)'s
-  counterflow flames along the same three branches.
+- **Models** (`[table] model`):
+  - `fpv`: flamelet/progress-variable, with presumed PDFs.
+- **Sources** (`[source] type`):
+  - `zspace`: chemtab's steady flamelet solver in mixture-fraction space. It traces the whole
+    S-curve (burning, unstable, and extinguished branches) by arc-length continuation.
+  - `cantera_counterflow`: [Cantera](https://cantera.org)'s counterflow diffusion flame solver,
+    traced along the same three branches.
 - **Mechanisms:** any Cantera mechanism.
 
 See [Sources and models](guide/sources-and-models.md).
