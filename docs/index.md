@@ -7,15 +7,24 @@ third-party solver such as [Cantera](https://cantera.org).
 
 The models and sources below are a first set; more of both are coming.
 
-| Model (`[table] model`) | Compatible sources (`[source] type`) |
-|---|---|
-| `fpv`: flamelet/progress-variable, with presumed PDFs | `zspace`, `cantera_counterflow` |
+**Models** (`[table] model`):
+
+- `fpv`: flamelet/progress-variable, with presumed PDFs.
+
+**Sources** (`[source] type`):
 
 - `zspace`: chemtab's steady flamelet solver in mixture-fraction space. It traces the whole S-curve
   (burning, unstable, and extinguished branches) by arc-length continuation.
 - `cantera_counterflow`: Cantera's counterflow diffusion flame solver, traced along the same three
   branches.
-- Mechanisms: any Cantera mechanism.
+
+Every source runs with any Cantera mechanism.
+
+**Compatibility:**
+
+| Model | `zspace` | `cantera_counterflow` |
+|---|---|---|
+| `fpv` | yes | yes |
 
 See [Sources and models](guide/sources-and-models.md).
 
