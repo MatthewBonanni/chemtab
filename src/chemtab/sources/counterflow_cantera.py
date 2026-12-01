@@ -7,7 +7,6 @@ same chi_st range and past extinction.
 
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
@@ -17,11 +16,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from chemtab.config import ConfigError, Reader, count
-from chemtab.mechanism import Stream, StreamStates, stream_states
+from chemtab.mechanism import Stream, StreamStates
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE, z_grid
+from chemtab.sources.cantera import CanteraSource, _Flame, _restore
 from chemtab.states import StateSet, Streams, default_progress_variable, weight_vector
 
-Array = NDArray[np.float64]from chemtab.sources.cantera import CanteraSource, _Flame, _restore
+Array = NDArray[np.float64]
 
 
 @dataclass(frozen=True)

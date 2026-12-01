@@ -3,22 +3,13 @@ source terms from a Cantera mechanism."""
 
 from __future__ import annotations
 
-import hashlib
-from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Any, ClassVar, Protocol
+from typing import Protocol
 
 import cantera as ct
 import numpy as np
 import scipy.sparse as sp
 from numpy.typing import NDArray
-from scipy.sparse.linalg import splu
 from scipy.special import erfcinv
-
-from chemtab.config import ConfigError, Reader, count
-from chemtab.mechanism import Stream, stream_states
-from chemtab.states import StateSet, Streams
 
 Array = NDArray[np.float64]
 
@@ -190,6 +181,3 @@ class CanteraSource:
             )
             dS[j] = (W[:, None] * dwdY - np.outer(S[j], drho)) / rho
         return S, dS
-
-
-@dataclass

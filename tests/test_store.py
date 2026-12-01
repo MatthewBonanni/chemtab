@@ -14,7 +14,8 @@ from chemtab import api
 from chemtab.config import PRESETS, parse
 from chemtab.mechanism import Stream
 from chemtab.solvers import counterflow_zspace as zspace
-from chemtab.solvers.counterflow_zspace import CounterflowZspaceProblem, SCurve, s_curve
+from chemtab.solvers.counterflow_zspace import CounterflowZspaceProblem, SCurve, s_curve, tracing
+from chemtab.sources import counterflow_zspace as source
 from chemtab.store import CurveCheckpoint, FlameletStore
 
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
@@ -65,7 +66,8 @@ def no_solving(monkeypatch: pytest.MonkeyPatch, allowed: int = 0) -> None:
             refuse()
         return solve_fixed(*args, **kwargs)
 
-    monkeypatch.setattr(zspace, "solve_fixed", fixed)
+    monkeypatch.setattr(tracing, "solve_fixed", fixed)
+    monkeypatch.setattr(source, "solve_fixed", fixed)
     monkeypatch.setattr(zspace.ArclengthContinuation, "corrector", refuse)
 
 

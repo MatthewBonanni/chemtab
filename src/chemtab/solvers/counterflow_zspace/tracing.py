@@ -3,25 +3,16 @@ branches, resumable through a Checkpoint."""
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Any, ClassVar, Protocol
+from dataclasses import dataclass, field
+from typing import Any, Protocol
 
 import cantera as ct
 import numpy as np
-import scipy.sparse as sp
 from numpy.typing import NDArray
-from scipy.sparse.linalg import splu
-from scipy.special import erfcinv
 
-from chemtab.config import ConfigError, Reader, count
 from chemtab.mechanism import Stream, stream_states
-from chemtab.states import StateSet, Streams
-from chemtab.solvers.counterflow_zspace.equations import CanteraSource, ConvergenceError, FlameletOperator, erfc_profile, z_grid
 from chemtab.solvers.counterflow_zspace.continuation import (
-    BURNING,
     EXTINGUISHED,
     UNSTABLE,
     ArclengthContinuation,
@@ -30,6 +21,13 @@ from chemtab.solvers.counterflow_zspace.continuation import (
     ContinuationState,
     Point,
     solve_fixed,
+)
+from chemtab.solvers.counterflow_zspace.equations import (
+    CanteraSource,
+    ConvergenceError,
+    FlameletOperator,
+    erfc_profile,
+    z_grid,
 )
 
 Array = NDArray[np.float64]
@@ -199,6 +197,3 @@ def s_curve(
         rejected += lower.steps_rejected
     T = [problem.temperature(p.Y) for p in points]
     return SCurve(problem, points, T, result.reason, rejected)
-
-
-@dataclass(frozen=True)

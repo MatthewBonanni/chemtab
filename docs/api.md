@@ -32,8 +32,20 @@
 
 ::: chemtab.sources
 
-::: chemtab.sources.zspace
+::: chemtab.sources.counterflow_zspace
+
+::: chemtab.solvers
+
+::: chemtab.solvers.counterflow_zspace
+
+::: chemtab.solvers.counterflow_zspace.equations
+
+::: chemtab.solvers.counterflow_zspace.continuation
+
+::: chemtab.solvers.counterflow_zspace.tracing
 
 ::: chemtab.sources.cantera
+
+::: chemtab.sources.counterflow_cantera
 
 ::: chemtab.store

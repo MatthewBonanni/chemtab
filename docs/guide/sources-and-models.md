@@ -6,7 +6,7 @@ flamelets of an S-curve, for instance. A **model** tabulates them on its own axe
 
 ```toml
 [source]
-type = "zspace"       # chemtab.sources.SOURCES
+type = "counterflow_zspace"       # chemtab.sources.SOURCES
 pressure = 101325.0
 
 [table]
@@ -24,8 +24,8 @@ model = "fpv"         # chemtab.models.MODELS
 
 | `type` | States | Labels |
 |---|---|---|
-| `"zspace"` | steady flamelets in \(Z\) over the whole S-curve ([Flamelets and S-curves](flamelets.md)) | `chi_st` (1/s), `branch` |
-| `"cantera_counterflow"` | Cantera's counterflow diffusion flames over the S-curve, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
+| `"counterflow_zspace"` | steady flamelets in \(Z\) over the whole S-curve ([Flamelets and S-curves](flamelets.md)) | `chi_st` (1/s), `branch` |
+| `"counterflow_cantera"` | Cantera's counterflow diffusion flames over the S-curve, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
 
 A source returns a `StateSet` (`chemtab.states`): \(n\) states on the nodes of one coordinate,
 their temperature \((n, n_\mathrm{nodes})\) and full mass fractions
@@ -34,7 +34,7 @@ non-premixed, and the settings that determine it, which are its store's key.
 
 ### The counterflow source
 
-`type = "cantera_counterflow"` solves Cantera's `CounterflowDiffusionFlame` in physical space with
+`type = "counterflow_cantera"` solves Cantera's `CounterflowDiffusionFlame` in physical space with
 unity-Lewis-number transport. It traces the S-curve in three steps:
 
 1. The burning branch, by strain scaling: the inlet mass fluxes and the velocity profiles are scaled
@@ -45,9 +45,9 @@ unity-Lewis-number transport. It traces the S-curve in three steps:
    value.
 
 Each flame is mapped onto \(Z\) by Bilger's mixture fraction and interpolated onto `nodes`
-clustered at \(Z_{st}\), as in the Z-space source. Its \(\chi_{st}\) is
+clustered at \(Z_{st}\), as in the `counterflow_zspace` source. Its \(\chi_{st}\) is
 \(2 D |dZ/dx|^2\) at \(Z_{st}\), with \(D = \lambda/(\rho c_p)\). The FPV model takes these
-states just as it takes the Z-space source's.
+states just as it takes those of `counterflow_zspace`.
 
 | Key | Meaning | Default |
 |---|---|---|
@@ -67,7 +67,7 @@ methane in air, the [validation](../validation.md) cases use `width = 0.02` and 
 
 For the `h2-air` preset on 201 nodes in \(Z\), on 2 threads:
 
-| | Z-space | Counterflow |
+| | `counterflow_zspace` | `counterflow_cantera` |
 |---|---|---|
 | burning branch, \(\chi_{st}\) (1/s) | 0.01 to 2754 | 0.317 to 2774 |
 | unstable branch, \(\chi_{st}\) (1/s) | down to 0.0079, where \(C\) reaches 0 | down to 0.45, where two-point control stops |
@@ -78,9 +78,9 @@ For the `h2-air` preset on 201 nodes in \(Z\), on 2 threads:
 The two disagree in two ways. First, the counterflow's \(\chi(Z)\) is its own rather than the
 erfc profile. Second, its burning branch starts at the smallest strain its domain holds, so its
 largest \(C\) is lower. Within the \(\chi_{st}\) both cover, each table looks up the other's
-burning and unstable flamelets to within 1% of their peak temperature (`tests/test_cantera.py`).
+burning and unstable flamelets to within 1% of their peak temperature (`tests/test_counterflow_cantera.py`).
 For methane, FFCM-2's 96 species make every counterflow solve costly: the validation's counterflow
-S-curve takes about an hour, against minutes in \(Z\). The Z-space source is the default for
+S-curve takes about an hour, against minutes in \(Z\). The counterflow Z-space solver is the default for
 that reason. The counterflow source is for when the physical-space flame is itself the reference.
 
 ## Models

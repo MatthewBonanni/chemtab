@@ -1,6 +1,6 @@
-"""Figures of the Z-space solver's pages, from the data of tools/docs/validate_zspace.py.
+"""Figures of the Z-space solver's pages, from the data of tools/docs/validate_counterflow_zspace.py.
 
-uv run python tools/docs/zspace_figures.py
+uv run python tools/docs/counterflow_zspace_figures.py
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ def s_curve_legend(fig: Figure, P: dict[str, Any], bottom: float) -> None:
 def s_curves(P: dict[str, Any]) -> Figure:
     fig, axes = plt.subplots(2, 2, figsize=(10, 9.5))
     for row, name in zip(axes, CASES, strict=True):
-        z, cf = load("zspace", name), load("counterflow", name)
+        z, cf = load("counterflow_zspace", name), load("counterflow_cantera", name)
         for ax, key, ylabel in (
             (row[0], "T_max", r"peak temperature $T_\mathrm{max}$ (K)"),
             (row[1], "C_st", r"progress variable $C$ at $Z_\mathrm{st}$"),
@@ -100,7 +100,7 @@ def extinction(P: dict[str, Any]) -> Figure:
     """The turning point on a linear axis: chemtab with the erfc chi(Z) and with the counterflow's."""
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.6))
     for ax, name in zip(axes, CASES, strict=True):
-        z, cf = load("zspace", name), load("counterflow", name)
+        z, cf = load("counterflow_zspace", name), load("counterflow_cantera", name)
         chi_ext = cf["extinction"]["chi_st"]
         lo = 0.6 * chi_ext
         for pts, color, ls in (
@@ -134,7 +134,7 @@ def extinction(P: dict[str, Any]) -> Figure:
 def profiles(P: dict[str, Any]) -> Figure:
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     for ax, name in zip(axes, CASES, strict=True):
-        z = load("zspace", name)
+        z = load("counterflow_zspace", name)
         Z = np.asarray(z["Z"])
         colors = {0: P["flame"], 1: P["blue"], 2: P["muted"]}
         for p in z["profiles"]:
@@ -155,7 +155,7 @@ def profiles(P: dict[str, Any]) -> Figure:
 def chi_profiles(P: dict[str, Any]) -> Figure:
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     for ax, name in zip(axes, CASES, strict=True):
-        cf = load("counterflow", name)
+        cf = load("counterflow_cantera", name)
         Z = np.asarray(cf["Z"])
 
         def f(z: np.ndarray) -> np.ndarray:

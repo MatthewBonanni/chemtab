@@ -10,7 +10,7 @@ with the specific enthalpy linear in Z and chi(Z) = chi_st f(Z) / f(Z_st), f the
 so the Jacobian is block tridiagonal. The parameter is lambda = ln(chi_st).
 
 Modules: equations (the flamelet operator and its source terms), continuation (Newton and
-pseudo-arclength continuation), and s_curve (the problem of one mechanism, streams and pressure,
+pseudo-arclength continuation), and tracing (the problem of one mechanism, streams and pressure,
 and its whole S-curve).
 """
 
@@ -35,7 +35,7 @@ from chemtab.solvers.counterflow_zspace.equations import (
     erfc_profile,
     z_grid,
 )
-from chemtab.solvers.counterflow_zspace.s_curve import Checkpoint, CounterflowZspaceProblem, SCurve, s_curve
+from chemtab.solvers.counterflow_zspace.tracing import Checkpoint, CounterflowZspaceProblem, SCurve, s_curve
 
 __all__ = [
     "BURNING",

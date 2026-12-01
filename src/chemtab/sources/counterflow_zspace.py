@@ -3,21 +3,16 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar
 
 import cantera as ct
 import numpy as np
-import scipy.sparse as sp
 from numpy.typing import NDArray
-from scipy.sparse.linalg import splu
-from scipy.special import erfcinv
 
 from chemtab.config import ConfigError, Reader, count
-from chemtab.mechanism import Stream, stream_states
-from chemtab.states import StateSet, Streams
+from chemtab.mechanism import Stream
 from chemtab.solvers.counterflow_zspace import (
     BURNING,
     ContinuationSettings,
@@ -26,12 +21,15 @@ from chemtab.solvers.counterflow_zspace import (
     s_curve,
     solve_fixed,
 )
+from chemtab.states import StateSet, Streams
 
 Array = NDArray[np.float64]
 
 
+@dataclass(frozen=True)
 class CounterflowZspaceSource:
-    """The "counterflow_zspace" source: the steady flamelets of the whole S-curve, solved in mixture-fraction space.
+    """The "counterflow_zspace" source: the steady flamelets of the whole S-curve, solved in
+    mixture-fraction space by the counterflow Z-space solver.
 
     nodes: of the Z grid (z_grid); chi_start, past_extinction: s_curve's range; max_angle, max_dT:
     the continuation's (ContinuationSettings). Its states are the S-curve's flamelets on the whole Z

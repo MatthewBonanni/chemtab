@@ -11,13 +11,13 @@ import pytest
 from chemtab import api
 from chemtab.config import PRESETS, ConfigError, parse
 from chemtab.io import mallard
-from chemtab.sources.cantera import CounterflowSource
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
+from chemtab.sources.counterflow_cantera import CounterflowCanteraSource
 from chemtab.states import StateSet, weight_vector
 from chemtab.table import Table
 
 ZSPACE = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 101\n")
-COUNTERFLOW = ZSPACE.replace('type = "zspace" ', 'type = "cantera_counterflow"')
+COUNTERFLOW = ZSPACE.replace('type = "counterflow_zspace" ', 'type = "counterflow_cantera"')
 
 
 @pytest.fixture(scope="module")
@@ -66,7 +66,7 @@ def test_the_two_sources_tables_agree(tmp_path: Path, results: tuple[api.Result,
 
 def test_counterflow_input() -> None:
     config = parse(COUNTERFLOW.replace("[source]\n", "[source]\nstrain_factor = 2.0\nwidth = 0.05\n"))
-    assert isinstance(config.source, CounterflowSource)
+    assert isinstance(config.source, CounterflowCanteraSource)
     assert (config.source.strain_factor, config.source.width, config.source.nodes) == (2.0, 0.05, 101)
     assert api.store_path(config, "t.h5") is None
     with pytest.raises(ConfigError, match="strain_factor"):

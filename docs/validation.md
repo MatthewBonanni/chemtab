@@ -110,10 +110,10 @@ with every cell halved, and requires the temperature to change by less than 1.5 
 
 ```bash
 uv pip install -e ".[dev]"
-uv run python tools/docs/validate_zspace.py counterflow h2 ch4   # Cantera counterflow references
-uv run python tools/docs/validate_zspace.py zspace h2 ch4        # chemtab S-curves, grid convergence
-uv run python tools/docs/validate_zspace.py shape h2 ch4         # chemtab with the counterflow's chi(Z)
-uv run python tools/docs/zspace_figures.py                       # the figures on this page
+uv run python tools/docs/validate_counterflow_zspace.py counterflow_cantera h2 ch4  # Cantera counterflow references
+uv run python tools/docs/validate_counterflow_zspace.py counterflow_zspace h2 ch4   # chemtab S-curves, grid convergence
+uv run python tools/docs/validate_counterflow_zspace.py shape h2 ch4                # chemtab with the counterflow's chi(Z)
+uv run python tools/docs/counterflow_zspace_figures.py                              # the figures on this page
 ```
 
 The methane counterflow reference takes about an hour; the data are in `tools/docs/data/`.

@@ -3,29 +3,23 @@ lambda = ln(chi_st), with the S-curve's branch labels and its turning point."""
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Any, ClassVar, Protocol
+from dataclasses import dataclass, field
+from typing import Any
 
-import cantera as ct
 import numpy as np
 import scipy.sparse as sp
 from numpy.typing import NDArray
 from scipy.sparse.linalg import splu
-from scipy.special import erfcinv
 
-from chemtab.config import ConfigError, Reader, count
-from chemtab.mechanism import Stream, stream_states
-from chemtab.states import StateSet, Streams
-from chemtab.solvers.counterflow_zspace.equations import T_GUESS, ConvergenceError, FlameletOperator
+from chemtab.solvers.counterflow_zspace.equations import ConvergenceError, FlameletOperator
 
 Array = NDArray[np.float64]
 
 BURNING, UNSTABLE, EXTINGUISHED = 0, 1, 2
 
 
+@dataclass
 class Point:
     """A converged flamelet: lambda, interior mass fractions and branch (BURNING, UNSTABLE, EXTINGUISHED).
 

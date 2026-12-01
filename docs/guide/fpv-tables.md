@@ -127,7 +127,7 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `mechanism.file` | a Cantera mechanism: bundled with chemtab, shipped with Cantera, or a path ([Mechanisms](mechanisms.md)) | required |
 | `streams.fuel.X`, `streams.oxidizer.X` | mole fractions of each stream | required |
 | `streams.fuel.T`, `streams.oxidizer.T` | temperature of each stream (K) | required |
-| `source.type` | where the states come from: `"zspace"` ([Sources and models](sources-and-models.md)) | `"zspace"` |
+| `source.type` | where the states come from: `"counterflow_zspace"` ([Sources and models](sources-and-models.md)) | `"counterflow_zspace"` |
 | `source.pressure` | pressure (Pa) | required |
 | `source.nodes` | nodes in \(Z\) of the flamelets, from which the table's \(Z\) nodes are taken | 201 |
 | `source.chi_start` | the smallest \(\chi_{st}\) of the S-curve (1/s) | 0.01 |

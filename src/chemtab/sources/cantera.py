@@ -11,20 +11,17 @@ premixed flame, a reactor) subclasses it with its own trace.
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
 import cantera as ct
 import numpy as np
 from numpy.typing import NDArray
 
-from chemtab.config import ConfigError, Reader, count
 from chemtab.mechanism import Stream, StreamStates, stream_states
-from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE, z_grid
-from chemtab.states import StateSet, Streams, default_progress_variable, weight_vector
 
 Array = NDArray[np.float64]
+
 
 @dataclass(frozen=True)
 class CanteraSource:

@@ -1,10 +1,12 @@
 """Data of the validation page: Z-space S-curves against Cantera's counterflow flames.
 
-    uv run python tools/docs/validate_zspace.py counterflow h2 ch4   # Cantera counterflow references
-    uv run python tools/docs/validate_zspace.py zspace h2 ch4        # Z-space S-curves, grid convergence
-    uv run python tools/docs/validate_zspace.py shape h2 ch4  # with the counterflow's chi(Z)
+    uv run python tools/docs/validate_counterflow_zspace.py counterflow_cantera h2 ch4
+    uv run python tools/docs/validate_counterflow_zspace.py counterflow_zspace h2 ch4
+    uv run python tools/docs/validate_counterflow_zspace.py shape h2 ch4
 
-Each step writes tools/docs/data/<step>_<case>.json; tools/docs/zspace_figures.py draws the figures from
+The steps: Cantera's counterflow references; the counterflow Z-space solver's S-curves and grid
+convergence; and the solver with the counterflow's chi(Z). Each writes
+tools/docs/data/<step>_<case>.json; tools/docs/counterflow_zspace_figures.py draws the figures from
 those files alone.
 """
 
@@ -330,8 +332,8 @@ def zspace(name: str) -> dict[str, Any]:
 
 def zspace_shape(name: str) -> dict[str, Any]:
     """The Z-space S-curve again, with the counterflow's chi(Z)/chi_st at its extinction in place of erfc."""
-    out: dict[str, Any] = json.loads((OUT / f"zspace_{name}.json").read_text())
-    cf = json.loads((OUT / f"counterflow_{name}.json").read_text())
+    out: dict[str, Any] = json.loads((OUT / f"counterflow_zspace_{name}.json").read_text())
+    cf = json.loads((OUT / f"counterflow_cantera_{name}.json").read_text())
     ext = next(p for p in cf["profiles"] if p["index"] == cf["extinction"]["index"])
     Zp, shape = np.asarray(cf["Z"]), np.asarray(ext["chi_shape"])
 
@@ -361,15 +363,15 @@ def dump(obj: Any, path: Path) -> None:
 def main(argv: list[str]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     step, names = argv[0], argv[1:] or list(CASES)
-    if step == "counterflow":
+    if step == "counterflow_cantera":
         for name in names:
-            dump(counterflow(name), OUT / f"counterflow_{name}.json")
-    elif step == "zspace":
+            dump(counterflow(name), OUT / f"counterflow_cantera_{name}.json")
+    elif step == "counterflow_zspace":
         for name in names:
-            dump(zspace(name), OUT / f"zspace_{name}.json")
+            dump(zspace(name), OUT / f"counterflow_zspace_{name}.json")
     elif step == "shape":
         for name in names:
-            dump(zspace_shape(name), OUT / f"zspace_{name}.json")
+            dump(zspace_shape(name), OUT / f"counterflow_zspace_{name}.json")
     else:
         raise SystemExit(__doc__)
 
