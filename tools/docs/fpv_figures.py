@@ -52,7 +52,7 @@ def s_curve(P: dict[str, Any]) -> Figure:
         axes[1].plot(r.labels["chi_st"][m2], r.C_st[m2], **style)
     for ax in axes:
         ax.set_xscale("log")
-        ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
+        ax.set_xlabel(r"$\chi_\mathrm{st}$ (1/s)")
     axes[0].set_ylabel(r"peak temperature $T_\mathrm{max}$ (K)")
     axes[1].set_ylabel(r"$C_\mathrm{st}$, the flamelets' label")
     fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3)
@@ -68,7 +68,7 @@ def slices(P: dict[str, Any]) -> Figure:
     for k, lam in enumerate((0.0, 0.25, 0.5, 0.75, 1.0)):
         j = int(np.argmin(np.abs(LAMBDA - lam)))
         axes[0].plot(
-            Z, T0[:, 0, j], ls=LEVEL_STYLES[k], color=cmap(k / 4), label=rf"$\Lambda$ = {LAMBDA[j]:.2f}"
+            Z, T0[:, 0, j], ls=LEVEL_STYLES[k], color=cmap(k / 4), label=rf"$\Lambda = {LAMBDA[j]:.3g}$"
         )
     picks = nearest(SZ, (0.0, 0.01, 0.05, 0.2, 0.5, 1.0))
     for k, i in enumerate(picks):
@@ -77,7 +77,7 @@ def slices(P: dict[str, Any]) -> Figure:
             T0[:, i, -1],
             ls=LEVEL_STYLES[k],
             color=cmap(k / (len(picks) - 1)),
-            label=f"$S_Z$ = {SZ[i]:.3g}",
+            label=f"$S_Z = {SZ[i]:.3g}$",
         )
     axes[0].set_title(r"$S_Z = 0$")
     axes[1].set_title(r"$\Lambda = 1$")
@@ -99,14 +99,14 @@ def source(P: dict[str, Any]) -> Figure:
         color = cmap(k / (len(picks) - 1))
         ls = LEVEL_STYLES[k]
         axes[0].plot(
-            LAMBDA, TABLE.fields["OMEGA_C"].values[i, s], ls=ls, color=color, label=f"$S_Z$ = {SZ[s]:.3g}"
+            LAMBDA, TABLE.fields["OMEGA_C"].values[i, s], ls=ls, color=color, label=f"$S_Z = {SZ[s]:.3g}$"
         )
         axes[1].plot(LAMBDA, TABLE.fields["T0"].values[i, s], ls=ls, color=color)
-    axes[0].set_ylabel(r"$\dot\omega_C$ (kg m$^{-3}$ s$^{-1}$)")
+    axes[0].set_ylabel(r"$\dot\omega_C$ (kg/(m³ s))")
     axes[1].set_ylabel(r"$T_0$ (K)")
     for ax in axes:
         ax.set_xlabel(r"$\Lambda$")
-        ax.set_title(rf"$\tilde Z$ = {Z[i]:.3f}")
+        ax.set_title(rf"$\tilde Z = {Z[i]:.3g}$")
     axes[0].legend(loc="upper left")
     fig.tight_layout()
     return fig
