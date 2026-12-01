@@ -20,11 +20,12 @@ three branches of the S-curve, the extinction point, the remap and the checks:
 
 ```text
 solving the S-curve of h2o2.yaml on 201 nodes in Z
+  flamelet store h2_fpv.flamelets.h5
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
   unstable     branch:   62 flamelets, chi_st 0.007896 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
   extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
-  the remap keeps 1 to 128 of 144 flamelets per (Z, SZ) column, median 121
+  the remap keeps 1 to 127 of 144 flamelets per (Z, SZ) column, median 119
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
@@ -79,9 +80,27 @@ nodes = { SZ = 11, LAMBDA = 51 }
 | `flamelets.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
 | `flamelets.max_angle` | largest turn of the S-curve's tangent in one continuation step (rad); smaller puts more flamelets where the curve bends, at extinction above all | 0.1 |
 | `flamelets.max_dT` | largest temperature change in one continuation step, at any node (K) | 50 |
+| `flamelets.store` | the [flamelet store](#the-flamelet-store)'s path, or `false` for none | next to the table |
 
 The flamelets are at unity Lewis number, which the table records as its `transport`, and which is
 what Mallard's flamelet gas assumes.
+
+## The flamelet store
+
+`chemtab run` writes every flamelet it solves to a store next to the table, `h2_fpv.flamelets.h5`
+for `h2_fpv.h5`, and the next run reads them from it instead of solving them again. A store holds
+any number of S-curves, each under the SHA-256 of what determines it: the mechanism's checksum,
+Cantera's version, the streams, the pressure, the \(Z\) grid and the `flamelets` keys. Changing a
+`table` key reuses the S-curve; changing anything that determines it solves a new one beside it.
+Each continuation step is written as it is taken, so an interrupted run resumes from its last
+flamelet and takes the same steps it would have taken. Builds from the same store give bitwise
+equal tables.
+
+A flamelet takes \(8 (n_Z - 2) K\) bytes for \(K\) species: the `h2-air` preset's 144 flamelets
+of 10 species on 201 nodes take 2.3 MB, and 100 FFCM-2 flamelets (96 species) on 201 nodes
+15 MB. `flamelets.store` moves the store or turns it off (`store = false`), `chemtab run
+--no-store` neither reads nor writes it, and `api.build(config, store)` takes its path (`None` for
+none). Delete the file to solve everything again.
 
 ## What the table holds
 
@@ -123,7 +142,7 @@ from chemtab.config import load
 from chemtab.io import mallard
 
 config = load("chemtab.toml")
-result = api.build(config)  # nothing written yet
+result = api.build(config)  # nothing written; api.build(config, "f.h5") uses a flamelet store
 table = result.table  # axes, fields and tags as NumPy arrays
 T0 = table.fields["T0"].values  # (n_Z, n_SZ, n_LAMBDA)
 mallard.write(table, "h2_fpv.h5")

@@ -43,8 +43,9 @@ class Reader:
         value = self.data[key]
         if kind is float and isinstance(value, int) and not isinstance(value, bool):
             value = float(value)
-        if not isinstance(value, kind) or isinstance(value, bool) and kind is not bool:
-            names = " or ".join(k.__name__ for k in (kind if isinstance(kind, tuple) else (kind,)))
+        kinds = kind if isinstance(kind, tuple) else (kind,)
+        if not isinstance(value, kind) or isinstance(value, bool) and bool not in kinds:
+            names = " or ".join(k.__name__ for k in kinds)
             raise ConfigError(f"{self._key(key)} must be a {names}, not {value!r}")
         return value
 
@@ -84,7 +85,10 @@ class Reader:
 
 @dataclass(frozen=True)
 class Config:
-    """An FPV table's input: mechanism, streams, pressure, progress variable, flamelets and table options."""
+    """An FPV table's input: mechanism, streams, pressure, progress variable, flamelets and table options.
+
+    store: the flamelet store's path, True for the default next to the table, or False for none.
+    """
 
     mechanism: str
     fuel: Stream
@@ -101,6 +105,7 @@ class Config:
     past_extinction: float = 3.0
     max_angle: float = 0.1
     max_dT: float = 50.0
+    store: str | bool = True
     text: str = ""
 
 
@@ -157,6 +162,7 @@ def parse(text: str) -> Config:
         past_extinction=flamelets.number("past_extinction", 3.0),
         max_angle=flamelets.number("max_angle", 0.1),
         max_dT=flamelets.number("max_dT", 50.0),
+        store=flamelets.get("store", (bool, str), True),
         text=text,
     )
     if config.past_extinction <= 1.0:
