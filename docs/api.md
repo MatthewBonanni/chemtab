@@ -48,4 +48,6 @@
 
 ::: chemtab.sources.counterflow_cantera
 
+::: chemtab.sources.precomputed
+
 ::: chemtab.store

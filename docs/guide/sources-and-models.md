@@ -26,6 +26,7 @@ model = "fpv"         # chemtab.models.MODELS
 |---|---|---|
 | `"counterflow_zspace"` | steady flamelets in \(Z\) over the whole S-curve ([Flamelets and S-curves](flamelets.md)) | `chi_st` (1/s), `branch` |
 | `"counterflow_cantera"` | Cantera's counterflow diffusion flames over the S-curve, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
+| `"precomputed"` | flamelets read from files, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
 
 A source returns a `StateSet` (`chemtab.states`): \(n\) states on the nodes of one coordinate,
 their temperature \((n, n_\mathrm{nodes})\) and full mass fractions
@@ -82,6 +83,39 @@ burning and unstable flamelets to within 1% of their peak temperature (`tests/te
 For methane, FFCM-2's 96 species make every counterflow solve costly: the validation's counterflow
 S-curve takes about an hour, against minutes in \(Z\). The counterflow Z-space solver is the default for
 that reason. The counterflow source is for when the physical-space flame is itself the reference.
+
+### The precomputed source
+
+`type = "precomputed"` reads flamelets instead of solving them:
+
+```toml
+[source]
+type = "precomputed"
+format = "flamemaster"      # "store", "flamemaster", "cantera", "csv" or "hdf5"
+path = "flamelets/*.kg"     # a file, or a glob pattern of files
+pressure = 101325.0
+```
+
+| `format` | Reads |
+|---|---|
+| `"store"` | one finished S-curve of chemtab's [flamelet store](fpv-tables.md#the-flamelet-store), without solving; `nodes` must be the store's own |
+| `"flamemaster"` | FlameMaster's ASCII files, one flamelet each: `chi_st` in the header, then after `body` each variable's name (`Z`, `temperature`, `massfraction-<species>`) followed by its values |
+| `"cantera"` | solutions of Cantera's `CounterflowDiffusionFlame` saved to HDF5, each entry one flamelet; \(\chi_{st}\) as the counterflow source computes it |
+| `"csv"` | one flamelet per file: `# chi_st = ...` and optionally `# branch = ...`, then a header row `Z, T, <species>...` |
+| `"hdf5"` | one flamelet per group: datasets `Z`, `T` and `Y_<species>`, attributes `chi_st` and optionally `branch` |
+
+Each flamelet is mapped onto `nodes` in \(Z\), clustered at \(Z_{st}\), with the `[streams]` at
+\(Z = 0\) and 1. A species the mechanism lacks is an error unless its mass fraction is zero.
+
+Branches not given are inferred from peak temperatures. Flamelets below a quarter of the way from
+the streams to the hottest flamelet are extinguished. Of the rest, those hotter than the flamelet of
+the largest \(\chi_{st}\) are burning, and the others are unstable. Near the turning point this can
+mislabel a flamelet, so give `branch` where it is known.
+
+The FPV model checks what it needs from every source: at least 2 burning flamelets, an unstable one,
+and an extinguished branch over the burning branch's \(\chi_{st}\) range. It names what is missing.
+A source that cannot solve new flamelets holds one out for the off-table check: the burning
+flamelet whose neighbors differ most in peak temperature.
 
 ## Models
 
