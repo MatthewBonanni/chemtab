@@ -187,7 +187,8 @@ def s_curve(
 
     With a heat loss, no extinguished flamelet nor the mixing solution holds that enthalpy
     above the mechanism's least temperature (gas.min_temp): the S-curve is the burning branch and
-    the unstable branch down to where a node falls below that temperature.
+    the unstable branch down to chi_start, to where a node falls below that temperature, or to the
+    unstable branch's lower turning point, past which the continuation retraces it.
 
     With a checkpoint, each continuation is kept as it goes and resumed from where it stopped, and the
     S-curve is the same as without one.
@@ -200,7 +201,9 @@ def s_curve(
     floor = problem.gas.min_temp
 
     def past(p: Point) -> bool:
-        if problem.heat_loss != 0.0 and float(np.min(source.temperature(p.Y))) < floor:
+        if problem.heat_loss != 0.0 and (
+            p.branch > UNSTABLE or float(np.min(source.temperature(p.Y))) < floor
+        ):
             return True
         if p.branch <= UNSTABLE:
             lam_ext[0] = max(lam_ext[0], p.lam)
@@ -213,8 +216,9 @@ def s_curve(
     result = _continue(cont, checkpoint, "upper", burning, lam_min=lam0, lam_max=lam_max, stop=past)
     points, rejected = list(result.points), result.steps_rejected
     if problem.heat_loss != 0.0:
-        points = [Point(p.lam, p.Y, min(p.branch, UNSTABLE), p.newton_iterations) for p in points]
-        points = [p for p in points if float(np.min(source.temperature(p.Y))) >= floor]
+        points = [
+            p for p in points if p.branch <= UNSTABLE and float(np.min(source.temperature(p.Y))) >= floor
+        ]
     elif result.reason != "stop condition":
         points = [Point(p.lam, p.Y, min(p.branch, UNSTABLE), p.newton_iterations) for p in points]
         lam_ext[0] = max([lam0] + [p.lam for p in result.points if p.branch <= UNSTABLE])

@@ -37,7 +37,8 @@ class Report:
     """What the build did: the flamelets in the order of C_st with the source's labels (chi_st and
     branch for chemtab's flamelets, MIXING for the mixing solution), the flamelets dropped per (Z, SZ)
     column, and the table's interpolation error per field (interpolation_error). On a P axis, the
-    flamelets of each pressure in turn, labeled P, and the dropped per (P, Z, SZ)."""
+    flamelets of each pressure in turn, labeled P, and the dropped per (P, Z, SZ); with heat-loss
+    levels, those of each level in turn, labeled heat_loss, and the dropped per (Z, SZ, H_NORM)."""
 
     C_st: Array
     labels: dict[str, Array]
@@ -376,6 +377,26 @@ def enthalpy(gas: ct.Solution, states: StateSet) -> Array:
     return h
 
 
+def labeled_by_C(states: StateSet, C: Array) -> NDArray[np.int64]:
+    """The indices of a heat-loss level's states whose progress variable C (n, n_points) labels them:
+    the burning branch, and the unstable branch from extinction down to the last flamelet whose C is
+    nowhere above that of the one before it, in order of C at Z_st. Below, with no extinguished branch
+    to reach low C, C turns up at some nodes while it falls at others, and the remap would keep and
+    drop those flamelets from column to column: a jump no grid resolves."""
+    Z_st = states.streams.Z_st if states.streams is not None else 0.5
+    at = np.array([np.interp(Z_st, states.nodes, c) for c in C])
+    burning = np.flatnonzero(states.labels["branch"] == BURNING)
+    unstable = np.flatnonzero(states.labels["branch"] == UNSTABLE)
+    previous = burning[np.argmin(at[burning])]
+    kept = list(burning)
+    for i in unstable[np.argsort(-at[unstable], kind="stable")]:
+        if np.any(C[i, 1:-1] > C[previous, 1:-1]):
+            break
+        kept.append(i)
+        previous = i
+    return np.sort(np.asarray(kept, dtype=np.int64))
+
+
 def _level_enthalpy(gas: ct.Solution, states: StateSet) -> Array:
     """The enthalpy profile h(Z) all of a heat-loss level's states share."""
     h = enthalpy(gas, states)
@@ -431,6 +452,14 @@ def build(
             profiles.append(_level_enthalpy(gas, group))
         if not heated or f == 0.0:
             group = with_mixing(gas, group)
+        else:
+            kept = labeled_by_C(group, group.progress(gas, progress_weights))
+            if log is not None and len(kept) < len(group):
+                chi = group.labels["chi_st"][kept][group.labels["branch"][kept] == UNSTABLE]
+                below = f" below chi_st = {chi.min():.4g} 1/s" if len(chi) else ""
+                left = len(group) - len(kept)
+                log(f"heat loss {f:g}: {left} unstable flamelets{below} are not labeled by C")
+            group = group.select(kept)
         C = group.progress(gas, progress_weights)
         C_lab = np.array([np.interp(Z_st, group.nodes, c) for c in C])
         order = np.argsort(C_lab, kind="stable")

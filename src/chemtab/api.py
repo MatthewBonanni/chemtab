@@ -43,8 +43,8 @@ class OffTable:
 @dataclass(frozen=True)
 class Result:
     """A built table with the states it came from (labeled P on a P axis), the build's report and the
-    off-table check: on a P axis the worst of each pressure's and one at the geometric mean of the
-    widest interval of P, whose states the source solves for it."""
+    off-table check: the worst of the source's off-table states, on a P axis of each pressure's and
+    those at the geometric mean of the widest interval of P, whose states the source solves for it."""
 
     table: Table
     states: StateSet
@@ -161,16 +161,22 @@ def build(
 
 
 def off_table(extra: StateSet, gas: ct.Solution, table: Table) -> OffTable:
-    """Compare the temperature of a state the table did not see with the table's T0 at its own Z and
-    C, S_Z = 0, and its pressure on a P axis (then a label P)."""
-    T = extra.T[0]
-    C = extra.progress(gas, table.progress_variable)[0]
+    """Compare the temperature of each state the table did not see with the table's T0 at its own Z
+    and C, S_Z = 0, its pressure on a P axis (then a label P) and its enthalpy on an H_NORM axis; the
+    worst of them."""
+    C = extra.progress(gas, table.progress_variable)
     P = extra.pressure if "P" in table.axes else None
-    looked_up = table.lookup("T0", extra.nodes, np.zeros_like(extra.nodes), C, P)
-    labels = {k: float(v[0]) for k, v in extra.labels.items()}
-    if P is not None:
-        labels["P"] = P
-    return OffTable(labels, float(np.max(np.abs(looked_up - T)) / np.max(T)))
+    H = fpv.enthalpy(gas, extra) if "H_NORM" in table.axes else None
+    checks = []
+    for i in range(len(extra)):
+        T = extra.T[i]
+        h = None if H is None else H[i]
+        looked_up = table.lookup("T0", extra.nodes, np.zeros_like(extra.nodes), C[i], P, h)
+        labels = {k: float(v[i]) for k, v in extra.labels.items()}
+        if P is not None:
+            labels["P"] = P
+        checks.append(OffTable(labels, float(np.max(np.abs(looked_up - T)) / np.max(T))))
+    return max(checks, key=lambda c: c.error)
 
 
 def extinction(states: StateSet) -> tuple[float, float]:
