@@ -124,6 +124,7 @@ z
        <use xlink:href="#Helvetica-ef" transform="translate(115.23476 41.879688) scale(0.7)"/>
        <use xlink:href="#Helvetica-15" transform="translate(156.113666 41.879688) scale(0.7)"/>
       </g>
+<text transform="translate(58.451431 271.700937)" x="1.149" y="0" textLength="21.91" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁻²</text>
      </g>
     </g>
     <g id="xtick_2">
@@ -140,6 +141,7 @@ z
        <use xlink:href="#Helvetica-ef" transform="translate(115.23476 42.2625) scale(0.7)"/>
        <use xlink:href="#Helvetica-14" transform="translate(156.113666 42.2625) scale(0.7)"/>
       </g>
+<text transform="translate(101.277646 271.700937)" x="1.149" y="0" textLength="20.56" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁻¹</text>
      </g>
     </g>
     <g id="xtick_3">
@@ -155,6 +157,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.765453)"/>
        <use xlink:href="#Helvetica-13" transform="translate(115.23476 42.054688) scale(0.7)"/>
       </g>
+<text transform="translate(146.563861 271.700937)" x="1.149" y="0" textLength="16.99" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁰</text>
      </g>
     </g>
     <g id="xtick_4">
@@ -170,6 +173,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.973266)"/>
        <use xlink:href="#Helvetica-14" transform="translate(115.23476 42.2625) scale(0.7)"/>
       </g>
+<text transform="translate(189.390076 271.700937)" x="1.149" y="0" textLength="15.65" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10¹</text>
      </g>
     </g>
     <g id="xtick_5">
@@ -185,6 +189,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.590453)"/>
        <use xlink:href="#Helvetica-15" transform="translate(115.23476 41.879688) scale(0.7)"/>
       </g>
+<text transform="translate(232.216291 271.700937)" x="1.149" y="0" textLength="17" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10²</text>
      </g>
     </g>
     <g id="xtick_6">
@@ -236,6 +241,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.699828)"/>
        <use xlink:href="#Helvetica-16" transform="translate(115.23476 41.989063) scale(0.7)"/>
       </g>
+<text transform="translate(275.042506 271.700937)" x="1.149" y="0" textLength="16.99" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10³</text>
      </g>
     </g>
     <g id="xtick_7">
@@ -272,6 +278,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.623266)"/>
        <use xlink:href="#Helvetica-17" transform="translate(115.23476 41.9125) scale(0.7)"/>
       </g>
+<text transform="translate(317.868721 271.700937)" x="1.149" y="0" textLength="17.07" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁴</text>
      </g>
     </g>
     <g id="xtick_8">
@@ -892,6 +899,7 @@ z
       <use xlink:href="#Cmr10-64" transform="translate(292.444433 41.373437) scale(0.7)"/>
       <use xlink:href="#Helvetica-c" transform="translate(333.164848 0.084203)"/>
      </g>
+<text transform="translate(172.91 289.18)" x="0.3738" y="0" textLength="46.33" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">χst (s⁻¹)</text>
     </g>
    </g>
    <g id="matplotlib.axis_2">
@@ -941,6 +949,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(55.609375 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
       </g>
+<text transform="translate(26.033125 253.837239)" x="0.375" y="0" textLength="19.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">250</text>
      </g>
     </g>
     <g id="ytick_2">
@@ -956,6 +965,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.609375 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
       </g>
+<text transform="translate(26.033125 222.782792)" x="0.3862" y="0" textLength="19.12" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">500</text>
      </g>
     </g>
     <g id="ytick_3">
@@ -987,6 +997,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(55.609375 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
       </g>
+<text transform="translate(26.033125 191.728346)" x="0.4387" y="0" textLength="19.07" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">750</text>
      </g>
     </g>
     <g id="ytick_4">
@@ -1003,6 +1014,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 160.673899)" x="1.149" y="0" textLength="25.04" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">1000</text>
      </g>
     </g>
     <g id="ytick_5">
@@ -1019,6 +1031,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 129.619453)" x="1.149" y="0" textLength="25.04" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">1250</text>
      </g>
     </g>
     <g id="ytick_6">
@@ -1035,6 +1048,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 98.565006)" x="1.149" y="0" textLength="25.04" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">1500</text>
      </g>
     </g>
     <g id="ytick_7">
@@ -1051,6 +1065,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 67.51056)" x="1.149" y="0" textLength="25.04" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">1750</text>
      </g>
     </g>
     <g id="ytick_8">
@@ -1067,6 +1082,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 36.456113)" x="0.375" y="0" textLength="25.81" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">2000</text>
      </g>
     </g>
     <g id="text_17">
@@ -1515,6 +1531,7 @@ z
       <use xlink:href="#Helvetica-2e" transform="translate(1066.965533 0.09375)"/>
       <use xlink:href="#Helvetica-c" transform="translate(1133.664751 0.09375)"/>
      </g>
+<text transform="translate(12.63 212.435469) rotate(-90)" x="0.7495" y="0" textLength="150" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">peak temperature Tmax (K)</text>
     </g>
    </g>
    <g id="line2d_71">
@@ -2149,6 +2166,7 @@ z
      <use xlink:href="#Helvetica-50" transform="translate(1240.03535 0.09375)"/>
      <use xlink:href="#Helvetica-4f" transform="translate(1323.336131 0.09375)"/>
     </g>
+<text transform="translate(102.545 13.38)" x="1.1" y="0" textLength="186.3" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="14" fill-opacity="0">H2/N2 (1:1) and air, h2o2.yaml</text>
    </g>
    <g id="line2d_77">
     <defs>
@@ -2238,6 +2256,7 @@ z
        <use xlink:href="#Helvetica-ef" transform="translate(115.23476 41.879688) scale(0.7)"/>
        <use xlink:href="#Helvetica-15" transform="translate(156.113666 41.879688) scale(0.7)"/>
       </g>
+<text transform="translate(413.066431 271.700937)" x="1.149" y="0" textLength="21.91" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁻²</text>
      </g>
     </g>
     <g id="xtick_64">
@@ -2254,6 +2273,7 @@ z
        <use xlink:href="#Helvetica-ef" transform="translate(115.23476 42.2625) scale(0.7)"/>
        <use xlink:href="#Helvetica-14" transform="translate(156.113666 42.2625) scale(0.7)"/>
       </g>
+<text transform="translate(455.892646 271.700937)" x="1.149" y="0" textLength="20.56" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁻¹</text>
      </g>
     </g>
     <g id="xtick_65">
@@ -2269,6 +2289,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.765453)"/>
        <use xlink:href="#Helvetica-13" transform="translate(115.23476 42.054688) scale(0.7)"/>
       </g>
+<text transform="translate(501.178861 271.700937)" x="1.149" y="0" textLength="16.99" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁰</text>
      </g>
     </g>
     <g id="xtick_66">
@@ -2284,6 +2305,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.973266)"/>
        <use xlink:href="#Helvetica-14" transform="translate(115.23476 42.2625) scale(0.7)"/>
       </g>
+<text transform="translate(544.005076 271.700937)" x="1.149" y="0" textLength="15.65" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10¹</text>
      </g>
     </g>
     <g id="xtick_67">
@@ -2299,6 +2321,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.590453)"/>
        <use xlink:href="#Helvetica-15" transform="translate(115.23476 41.879688) scale(0.7)"/>
       </g>
+<text transform="translate(586.831291 271.700937)" x="1.149" y="0" textLength="17" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10²</text>
      </g>
     </g>
     <g id="xtick_68">
@@ -2314,6 +2337,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.699828)"/>
        <use xlink:href="#Helvetica-16" transform="translate(115.23476 41.989063) scale(0.7)"/>
       </g>
+<text transform="translate(629.657506 271.700937)" x="1.149" y="0" textLength="16.99" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10³</text>
      </g>
     </g>
     <g id="xtick_69">
@@ -2329,6 +2353,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.623266)"/>
        <use xlink:href="#Helvetica-17" transform="translate(115.23476 41.9125) scale(0.7)"/>
       </g>
+<text transform="translate(672.483721 271.700937)" x="1.149" y="0" textLength="17.07" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁴</text>
      </g>
     </g>
     <g id="xtick_70">
@@ -2729,6 +2754,7 @@ z
       <use xlink:href="#Cmr10-64" transform="translate(292.444433 41.373437) scale(0.7)"/>
       <use xlink:href="#Helvetica-c" transform="translate(333.164848 0.084203)"/>
      </g>
+<text transform="translate(527.525 289.18)" x="0.3738" y="0" textLength="46.33" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">χst (s⁻¹)</text>
     </g>
    </g>
    <g id="matplotlib.axis_4">
@@ -2747,6 +2773,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(139 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(194.609375 0)"/>
       </g>
+<text transform="translate(370.64125 247.626349)" x="0.375" y="0" textLength="29.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.000</text>
      </g>
     </g>
     <g id="ytick_10">
@@ -2764,6 +2791,7 @@ z
        <use xlink:href="#Helvetica-15" transform="translate(139 0)"/>
        <use xlink:href="#Helvetica-18" transform="translate(194.609375 0)"/>
       </g>
+<text transform="translate(370.64125 217.891658)" x="0.375" y="0" textLength="29.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.025</text>
      </g>
     </g>
     <g id="ytick_11">
@@ -2781,6 +2809,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(139 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(194.609375 0)"/>
       </g>
+<text transform="translate(370.64125 188.156967)" x="0.375" y="0" textLength="29.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.050</text>
      </g>
     </g>
     <g id="ytick_12">
@@ -2798,6 +2827,7 @@ z
        <use xlink:href="#Helvetica-1a" transform="translate(139 0)"/>
        <use xlink:href="#Helvetica-18" transform="translate(194.609375 0)"/>
       </g>
+<text transform="translate(370.64125 158.422276)" x="0.375" y="0" textLength="29.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.075</text>
      </g>
     </g>
     <g id="ytick_13">
@@ -2815,6 +2845,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(139 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(194.609375 0)"/>
       </g>
+<text transform="translate(370.64125 128.687585)" x="0.375" y="0" textLength="29.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.100</text>
      </g>
     </g>
     <g id="ytick_14">
@@ -2832,6 +2863,7 @@ z
        <use xlink:href="#Helvetica-15" transform="translate(139 0)"/>
        <use xlink:href="#Helvetica-18" transform="translate(194.609375 0)"/>
       </g>
+<text transform="translate(370.64125 98.952894)" x="0.375" y="0" textLength="29.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.125</text>
      </g>
     </g>
     <g id="ytick_15">
@@ -2849,6 +2881,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(139 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(194.609375 0)"/>
       </g>
+<text transform="translate(370.64125 69.218202)" x="0.375" y="0" textLength="29.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.150</text>
      </g>
     </g>
     <g id="ytick_16">
@@ -2866,6 +2899,7 @@ z
        <use xlink:href="#Helvetica-1a" transform="translate(139 0)"/>
        <use xlink:href="#Helvetica-18" transform="translate(194.609375 0)"/>
       </g>
+<text transform="translate(370.64125 39.483511)" x="0.375" y="0" textLength="29.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.175</text>
      </g>
     </g>
     <g id="text_35">
@@ -3046,6 +3080,7 @@ z
       <use xlink:href="#Cmr10-52" transform="translate(1073.388672 -14.968712) scale(0.7)"/>
       <use xlink:href="#Cmr10-1c" transform="translate(1100.97168 -14.968712) scale(0.7)"/>
      </g>
+<text transform="translate(363.65125 210.290469) rotate(-90)" x="0.7495" y="0" textLength="145.4" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">progress variable C at Zst</text>
     </g>
    </g>
    <g id="line2d_148">
@@ -3400,6 +3435,7 @@ L 695.0925 253.780937
      <use xlink:href="#Helvetica-50" transform="translate(1240.03535 0.09375)"/>
      <use xlink:href="#Helvetica-4f" transform="translate(1323.336131 0.09375)"/>
     </g>
+<text transform="translate(457.16 13.38)" x="1.1" y="0" textLength="186.3" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="14" fill-opacity="0">H2/N2 (1:1) and air, h2o2.yaml</text>
    </g>
    <g id="line2d_154">
     <g clip-path="url(#p7b8ee207f6)">
@@ -3476,6 +3512,7 @@ z
        <use xlink:href="#Helvetica-ef" transform="translate(115.23476 41.879688) scale(0.7)"/>
        <use xlink:href="#Helvetica-15" transform="translate(156.113666 41.879688) scale(0.7)"/>
       </g>
+<text transform="translate(58.137098 575.900937)" x="1.149" y="0" textLength="21.91" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁻²</text>
      </g>
     </g>
     <g id="xtick_126">
@@ -3492,6 +3529,7 @@ z
        <use xlink:href="#Helvetica-ef" transform="translate(115.23476 42.2625) scale(0.7)"/>
        <use xlink:href="#Helvetica-14" transform="translate(156.113666 42.2625) scale(0.7)"/>
       </g>
+<text transform="translate(121.735582 575.900937)" x="1.149" y="0" textLength="20.56" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁻¹</text>
      </g>
     </g>
     <g id="xtick_127">
@@ -3507,6 +3545,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.765453)"/>
        <use xlink:href="#Helvetica-13" transform="translate(115.23476 42.054688) scale(0.7)"/>
       </g>
+<text transform="translate(187.794067 575.900937)" x="1.149" y="0" textLength="16.99" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁰</text>
      </g>
     </g>
     <g id="xtick_128">
@@ -3522,6 +3561,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.973266)"/>
        <use xlink:href="#Helvetica-14" transform="translate(115.23476 42.2625) scale(0.7)"/>
       </g>
+<text transform="translate(251.392552 575.900937)" x="1.149" y="0" textLength="15.65" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10¹</text>
      </g>
     </g>
     <g id="xtick_129">
@@ -3537,6 +3577,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.590453)"/>
        <use xlink:href="#Helvetica-15" transform="translate(115.23476 41.879688) scale(0.7)"/>
       </g>
+<text transform="translate(314.991037 575.900937)" x="1.149" y="0" textLength="17" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10²</text>
      </g>
     </g>
     <g id="xtick_130">
@@ -3804,6 +3845,7 @@ z
       <use xlink:href="#Cmr10-64" transform="translate(292.444433 41.373437) scale(0.7)"/>
       <use xlink:href="#Helvetica-c" transform="translate(333.164848 0.084203)"/>
      </g>
+<text transform="translate(172.91 593.38)" x="0.3738" y="0" textLength="46.33" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">χst (s⁻¹)</text>
     </g>
    </g>
    <g id="matplotlib.axis_6">
@@ -3820,6 +3862,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(55.609375 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
       </g>
+<text transform="translate(26.033125 557.429515)" x="0.375" y="0" textLength="19.14" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">250</text>
      </g>
     </g>
     <g id="ytick_18">
@@ -3835,6 +3878,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.609375 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
       </g>
+<text transform="translate(26.033125 529.413686)" x="0.3862" y="0" textLength="19.12" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">500</text>
      </g>
     </g>
     <g id="ytick_19">
@@ -3850,6 +3894,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(55.609375 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
       </g>
+<text transform="translate(26.033125 501.397856)" x="0.4387" y="0" textLength="19.07" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">750</text>
      </g>
     </g>
     <g id="ytick_20">
@@ -3866,6 +3911,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 473.382027)" x="1.149" y="0" textLength="25.04" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">1000</text>
      </g>
     </g>
     <g id="ytick_21">
@@ -3882,6 +3928,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 445.366197)" x="1.149" y="0" textLength="25.04" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">1250</text>
      </g>
     </g>
     <g id="ytick_22">
@@ -3898,6 +3945,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 417.350368)" x="1.149" y="0" textLength="25.04" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">1500</text>
      </g>
     </g>
     <g id="ytick_23">
@@ -3914,6 +3962,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 389.334538)" x="1.149" y="0" textLength="25.04" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">1750</text>
      </g>
     </g>
     <g id="ytick_24">
@@ -3930,6 +3979,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 361.318709)" x="0.375" y="0" textLength="25.81" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">2000</text>
      </g>
     </g>
     <g id="ytick_25">
@@ -3946,6 +3996,7 @@ z
        <use xlink:href="#Helvetica-18" transform="translate(111.21875 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(166.828125 0)"/>
       </g>
+<text transform="translate(19.36 333.302879)" x="0.375" y="0" textLength="25.81" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">2250</text>
      </g>
     </g>
     <g id="text_52">
@@ -3977,6 +4028,7 @@ z
       <use xlink:href="#Helvetica-2e" transform="translate(1066.965533 0.09375)"/>
       <use xlink:href="#Helvetica-c" transform="translate(1133.664751 0.09375)"/>
      </g>
+<text transform="translate(12.63 516.635469) rotate(-90)" x="0.7495" y="0" textLength="150" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">peak temperature Tmax (K)</text>
     </g>
    </g>
    <g id="line2d_205">
@@ -4408,6 +4460,7 @@ z
      <use xlink:href="#Helvetica-10" transform="translate(855.955175 0.3125)"/>
      <use xlink:href="#Helvetica-15" transform="translate(889.255956 0.3125)"/>
     </g>
+<text transform="translate(130.615 317.58)" x="0.6147" y="0" textLength="131.1" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="14" fill-opacity="0">CH4 and air, FFCM-2</text>
    </g>
    <g id="line2d_211">
     <g clip-path="url(#p0c4f7bdbc0)">
@@ -4464,6 +4517,7 @@ z
        <use xlink:href="#Helvetica-ef" transform="translate(115.23476 41.879688) scale(0.7)"/>
        <use xlink:href="#Helvetica-15" transform="translate(156.113666 41.879688) scale(0.7)"/>
       </g>
+<text transform="translate(412.752098 575.900937)" x="1.149" y="0" textLength="21.91" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁻²</text>
      </g>
     </g>
     <g id="xtick_167">
@@ -4480,6 +4534,7 @@ z
        <use xlink:href="#Helvetica-ef" transform="translate(115.23476 42.2625) scale(0.7)"/>
        <use xlink:href="#Helvetica-14" transform="translate(156.113666 42.2625) scale(0.7)"/>
       </g>
+<text transform="translate(476.350582 575.900937)" x="1.149" y="0" textLength="20.56" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁻¹</text>
      </g>
     </g>
     <g id="xtick_168">
@@ -4495,6 +4550,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.765453)"/>
        <use xlink:href="#Helvetica-13" transform="translate(115.23476 42.054688) scale(0.7)"/>
       </g>
+<text transform="translate(542.409067 575.900937)" x="1.149" y="0" textLength="16.99" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10⁰</text>
      </g>
     </g>
     <g id="xtick_169">
@@ -4510,6 +4566,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.973266)"/>
        <use xlink:href="#Helvetica-14" transform="translate(115.23476 42.2625) scale(0.7)"/>
       </g>
+<text transform="translate(606.007552 575.900937)" x="1.149" y="0" textLength="15.65" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10¹</text>
      </g>
     </g>
     <g id="xtick_170">
@@ -4525,6 +4582,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(55.615234 0.590453)"/>
        <use xlink:href="#Helvetica-15" transform="translate(115.23476 41.879688) scale(0.7)"/>
       </g>
+<text transform="translate(669.606037 575.900937)" x="1.149" y="0" textLength="17" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">10²</text>
      </g>
     </g>
     <g id="xtick_171">
@@ -4792,6 +4850,7 @@ z
       <use xlink:href="#Cmr10-64" transform="translate(292.444433 41.373437) scale(0.7)"/>
       <use xlink:href="#Helvetica-c" transform="translate(333.164848 0.084203)"/>
      </g>
+<text transform="translate(527.525 593.38)" x="0.3738" y="0" textLength="46.33" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">χst (s⁻¹)</text>
     </g>
    </g>
    <g id="matplotlib.axis_8">
@@ -4809,6 +4868,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(83.390625 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(139 0)"/>
       </g>
+<text transform="translate(377.314375 551.826349)" x="0.375" y="0" textLength="22.47" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.00</text>
      </g>
     </g>
     <g id="ytick_27">
@@ -4825,6 +4885,7 @@ z
        <use xlink:href="#Helvetica-13" transform="translate(83.390625 0)"/>
        <use xlink:href="#Helvetica-18" transform="translate(139 0)"/>
       </g>
+<text transform="translate(377.314375 511.44498)" x="0.375" y="0" textLength="22.47" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.05</text>
      </g>
     </g>
     <g id="ytick_28">
@@ -4841,6 +4902,7 @@ z
        <use xlink:href="#Helvetica-14" transform="translate(83.390625 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(139 0)"/>
       </g>
+<text transform="translate(377.314375 471.06361)" x="0.375" y="0" textLength="22.47" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.10</text>
      </g>
     </g>
     <g id="ytick_29">
@@ -4857,6 +4919,7 @@ z
        <use xlink:href="#Helvetica-14" transform="translate(83.390625 0)"/>
        <use xlink:href="#Helvetica-18" transform="translate(139 0)"/>
       </g>
+<text transform="translate(377.314375 430.68224)" x="0.375" y="0" textLength="22.47" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.15</text>
      </g>
     </g>
     <g id="ytick_30">
@@ -4873,6 +4936,7 @@ z
        <use xlink:href="#Helvetica-15" transform="translate(83.390625 0)"/>
        <use xlink:href="#Helvetica-13" transform="translate(139 0)"/>
       </g>
+<text transform="translate(377.314375 390.30087)" x="0.375" y="0" textLength="22.47" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.20</text>
      </g>
     </g>
     <g id="ytick_31">
@@ -4889,6 +4953,7 @@ z
        <use xlink:href="#Helvetica-15" transform="translate(83.390625 0)"/>
        <use xlink:href="#Helvetica-18" transform="translate(139 0)"/>
       </g>
+<text transform="translate(377.314375 349.919501)" x="0.375" y="0" textLength="22.47" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="12" fill-opacity="0">0.25</text>
      </g>
     </g>
     <g id="text_66">
@@ -4921,6 +4986,7 @@ z
       <use xlink:href="#Cmr10-52" transform="translate(1073.388672 -14.968712) scale(0.7)"/>
       <use xlink:href="#Cmr10-1c" transform="translate(1100.97168 -14.968712) scale(0.7)"/>
      </g>
+<text transform="translate(370.324375 514.490469) rotate(-90)" x="0.7495" y="0" textLength="145.4" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">progress variable C at Zst</text>
     </g>
    </g>
    <g id="line2d_259">
@@ -5258,6 +5324,7 @@ L 695.0925 557.980937
      <use xlink:href="#Helvetica-10" transform="translate(855.955175 0.3125)"/>
      <use xlink:href="#Helvetica-15" transform="translate(889.255956 0.3125)"/>
     </g>
+<text transform="translate(485.23 317.58)" x="0.6147" y="0" textLength="131.1" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="14" fill-opacity="0">CH4 and air, FFCM-2</text>
    </g>
    <g id="line2d_265">
     <g clip-path="url(#pcb23086150)">
@@ -5403,6 +5470,7 @@ z
      <use xlink:href="#Helvetica-46" transform="translate(1428.453125 0)"/>
      <use xlink:href="#Helvetica-4b" transform="translate(1478.453125 0)"/>
     </g>
+<text transform="translate(118.851719 635.2175)" x="0.3738" y="0" textLength="198.2" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">chemtab flamelets, burning branch</text>
    </g>
    <g id="line2d_267">
     <path d="M 82.451719 649.79375 
@@ -5478,6 +5546,7 @@ z
      <use xlink:href="#Helvetica-46" transform="translate(1656.375 0)"/>
      <use xlink:href="#Helvetica-4b" transform="translate(1706.375 0)"/>
     </g>
+<text transform="translate(118.851719 654.34375)" x="0.3738" y="0" textLength="227.8" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">chemtab flamelets, extinguished branch</text>
    </g>
    <g id="line2d_268">
     <path d="M 373.909688 630.6675 
@@ -5533,6 +5602,7 @@ z
      <use xlink:href="#Helvetica-46" transform="translate(1472.9375 0)"/>
      <use xlink:href="#Helvetica-4b" transform="translate(1522.9375 0)"/>
     </g>
+<text transform="translate(410.309687 635.2175)" x="0.3738" y="0" textLength="204" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">chemtab flamelets, unstable branch</text>
    </g>
    <g id="line2d_269">
     <g>
@@ -5563,6 +5633,7 @@ z
      <use xlink:href="#Helvetica-51" transform="translate(783.6875 0)"/>
      <use xlink:href="#Helvetica-c" transform="translate(839.296875 0)"/>
     </g>
+<text transform="translate(410.309687 653.676484)" x="0.5708" y="0" textLength="111.9" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">Cantera (validation)</text>
    </g>
   </g>
  </g>

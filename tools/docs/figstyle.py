@@ -8,10 +8,13 @@ writes docs/images/<name>-light.svg and <name>-dark.svg. The pages show them wit
     ![alt](images/<name>-dark.svg#gh-dark-mode-only)
 
 which GitHub and the website (docs/assets/extra.css) both honor. Text is Helvetica and math ($...$)
-Computer Modern, both embedded as outlines.
+Computer Modern, both embedded as outlines, under an invisible text layer that keeps every label
+selectable, searchable, and readable by screen readers.
 """
 
+import html
 import os
+import re
 from pathlib import Path
 
 import matplotlib
@@ -19,6 +22,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
+from matplotlib._mathtext_data import tex2uni  # noqa: E402
+from matplotlib.textpath import TextToPath  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[2] / "docs" / "images"
 
@@ -119,6 +124,7 @@ def save(name, draw, out=OUT):
             fig.savefig(
                 path, format="svg", bbox_inches="tight", pad_inches=0.04, metadata={"Date": None}, dpi=150
             )
+            path.write_text(add_text_layer(path.read_text()))
             if PREVIEW:
                 bg = "#ffffff" if P["name"] == "light" else "#171114"
                 fig.savefig(
@@ -131,6 +137,94 @@ def save(name, draw, out=OUT):
                 )
             plt.close(fig)
     print(f"wrote {name}-{{light,dark}}.svg")
+
+
+# matplotlib writes each outlined label as its string in a comment, then a group placing the glyphs:
+# translate to the baseline origin, an optional rotation, and scale(fontsize / FONT_SCALE) with y up.
+LABEL = re.compile(
+    r'<!-- (?P<text>.*?) -->\s*<g style="[^"]*" transform="(?P<place>translate\([^)]*\)(?: rotate\([^)]*\))?)'
+    r' scale\((?P<scale>[-0-9.e]+) -[-0-9.e]+\)">(?P<body>.*?)\n\s*</g>\n',
+    re.S,
+)
+GLYPH = re.compile(r'<path id="([^"]+)"(?: d="([^"]*)")?(?: transform="scale\(([-0-9.e]+)\)")?')
+USE = re.compile(
+    r'<use xlink:href="#([^"]+)"'
+    r'(?: transform="translate\(([-0-9.e]+) [-0-9.e]+\)(?: scale\(([-0-9.e]+)\))?")?'
+)
+TEXT_FONTS = "Helvetica, Arial, sans-serif"
+ACCENTS = {"tilde", "dot", "ddot", "hat", "bar", "vec", "check", "breve", "acute", "grave"}
+SUPERSCRIPT = str.maketrans("0123456789-+=()n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺⁼⁽⁾ⁿ")
+
+
+def plain(text):
+    """A label as the reader sees it: mathtext between $ signs becomes Unicode (Greek letters, accents,
+    superscripts), everything else is unchanged."""
+    parts = text.split("$")
+    return "".join(_math(p) if i % 2 else p for i, p in enumerate(parts))
+
+
+def _math(tex):
+    tokens = re.findall(r"\\[A-Za-z]+|\\.|[{}^_]|[^\\{}^_]", tex)
+    return _group(tokens, 0, len(tokens))[0]
+
+
+def _group(tokens, i, end, single=False):
+    out = ""
+    while i < end:
+        t = tokens[i]
+        i += 1
+        if t == "}":
+            break
+        if t == "{":
+            piece, i = _group(tokens, i, end)
+        elif t in "^_":
+            piece, i = _group(tokens, i, end, single=True)
+            if t == "^" and all(c in "0123456789-+=()n−" for c in piece):
+                piece = piece.replace("−", "-").translate(SUPERSCRIPT)
+        elif t.startswith("\\") and t[1:] in ACCENTS:
+            base, i = _group(tokens, i, end, single=True)
+            piece = base + chr(tex2uni[t[1:]])
+        elif t.startswith("\\") and len(t) > 2:
+            piece = chr(tex2uni[t[1:]]) if t[1:] in tex2uni else ""
+        elif t.startswith("\\"):
+            piece = t[1:]
+        else:
+            piece = "−" if t == "-" else t
+        if piece == " " and single:
+            continue
+        out += piece
+        if single:
+            break
+    return out, i
+
+
+def _extent(d, scale):
+    xs = [float(x) * float(scale or 1) for x in re.findall(r"([-0-9.e]+) [-0-9.e]+", d)]
+    return (min(xs), max(xs)) if xs else None
+
+
+def add_text_layer(svg):
+    """Put each outlined label's string over its glyphs as an invisible <text> of the same position,
+    size, and width, so the figure's text can be selected, searched, and read aloud."""
+    glyphs = {gid: _extent(d, scale) for gid, d, scale in GLYPH.findall(svg)}
+
+    def layer(m):
+        scale = float(m["scale"])
+        spans = [
+            (float(x or 0) + glyphs[gid][0] * float(s or 1), float(x or 0) + glyphs[gid][1] * float(s or 1))
+            for gid, x, s in USE.findall(m["body"])
+            if glyphs[gid]
+        ]
+        x0 = min(a for a, _ in spans) * scale
+        x1 = max(b for _, b in spans) * scale
+        text = html.escape(plain(html.unescape(m["text"])), quote=False)
+        return (
+            m[0] + f'<text transform="{m["place"]}" x="{x0:.4g}" y="0" textLength="{x1 - x0:.4g}" '
+            f'lengthAdjust="spacingAndGlyphs" font-family="{TEXT_FONTS}" '
+            f'font-size="{scale * TextToPath.FONT_SCALE:.4g}" fill-opacity="0">{text}</text>\n'
+        )
+
+    return LABEL.sub(layer, svg)
 
 
 def label(ax, x, y, text, P, color=None, size=13, box=False, **kw):

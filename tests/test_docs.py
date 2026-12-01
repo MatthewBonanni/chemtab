@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import importlib
 import inspect
 import pkgutil
@@ -9,6 +10,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -77,17 +79,16 @@ FIGURES = sorted((ROOT / "docs" / "images").glob("*.svg"))
 GLYPH_FONTS = {"Helvetica", "Cmr10", "Cmmi10", "Cmsy10", "Cmex10"}
 
 
-def figure_style() -> dict[str, object]:
+def figstyle() -> Any:
     sys.path.insert(0, str(ROOT / "tools" / "docs"))
     try:
-        figstyle = importlib.import_module("figstyle")
+        return importlib.import_module("figstyle")
     finally:
         sys.path.pop(0)
-    return figstyle._rc(figstyle.LIGHT)
 
 
 def test_figures_use_helvetica_text_and_computer_modern_math() -> None:
-    rc = figure_style()
+    rc = figstyle()._rc(figstyle().LIGHT)
     assert rc["font.family"] == ["Helvetica"]
     assert rc["mathtext.fontset"] == "cm"
     assert rc["svg.fonttype"] == "path"
@@ -97,6 +98,24 @@ def test_figures_use_helvetica_text_and_computer_modern_math() -> None:
 @pytest.mark.parametrize("svg", FIGURES, ids=lambda p: p.name)
 def test_figure_glyphs_are_outlines_in_the_figure_fonts(svg: Path) -> None:
     text = svg.read_text()
-    assert "<text" not in text
     fonts = set(re.findall(r'<path id="([A-Za-z0-9]+)-[0-9a-f]+"', text))
     assert fonts and fonts <= GLYPH_FONTS, fonts
+
+
+@pytest.mark.parametrize("svg", FIGURES, ids=lambda p: p.name)
+def test_every_outlined_label_has_its_text_layer(svg: Path) -> None:
+    text = svg.read_text()
+    labels = re.findall(r'<!-- (.*?) -->\s*<g style="[^"]*" transform="([^"]*?) scale\(', text, re.S)
+    layers = re.findall(r'<text transform="([^"]*)" [^>]*fill-opacity="0">([^<]*)</text>', text)
+    assert labels and len(layers) == len(labels) == text.count("<text")
+    plain = figstyle().plain
+    for (label, place), (layer_place, layer) in zip(labels, layers, strict=True):
+        assert layer_place == place
+        assert html.unescape(layer) == plain(html.unescape(label))
+
+
+def test_text_layer_spells_math_as_unicode() -> None:
+    plain = figstyle().plain
+    assert plain(r"$\chi_\mathrm{st}$ (s$^{-1}$)") == "χst (s⁻¹)"
+    assert plain(r"$\dot\omega_C$ and $\tilde Z$ = 0.3") == "ω̇C and Z̃ = 0.3"
+    assert plain(r"$\mathdefault{10^{-2}}$") == "10⁻²"
