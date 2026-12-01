@@ -25,11 +25,63 @@ model = "fpv"         # chemtab.models.MODELS
 | `type` | States | Labels |
 |---|---|---|
 | `"zspace"` | steady flamelets in \(Z\) over the whole S-curve ([Flamelets and S-curves](flamelets.md)) | `chi_st` (1/s), `branch` |
+| `"cantera_counterflow"` | Cantera's counterflow diffusion flames over the S-curve, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
 
 A source returns a `StateSet` (`chemtab.states`): \(n\) states on the nodes of one coordinate,
 their temperature \((n, n_\mathrm{nodes})\) and full mass fractions
 \((n, n_\mathrm{nodes}, K)\), one pressure, named labels per state, the two streams when it is
 non-premixed, and the settings that determine it, which are its store's key.
+
+### The counterflow source
+
+`type = "cantera_counterflow"` solves Cantera's `CounterflowDiffusionFlame` in physical space with
+unity-Lewis-number transport. It traces the S-curve in three steps:
+
+1. The burning branch, by strain scaling: the inlet mass fluxes and the velocity profiles are scaled
+   by `strain_factor` per step, until a step lowers the peak temperature by 100 K.
+2. The turning point and the unstable branch, by Cantera's two-point control.
+3. The extinguished branch, from the streams mixed. It is strained in steps of 2 in \(\chi_{st}\),
+   from the burning branch's smallest \(\chi_{st}\) to `past_extinction` times the extinction
+   value.
+
+Each flame is mapped onto \(Z\) by Bilger's mixture fraction and interpolated onto `nodes`
+clustered at \(Z_{st}\), as in the Z-space source. Its \(\chi_{st}\) is
+\(2 D |dZ/dx|^2\) at \(Z_{st}\), with \(D = \lambda/(\rho c_p)\). The FPV model takes these
+states just as it takes the Z-space source's.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `source.pressure` | pressure (Pa) | required |
+| `source.nodes` | nodes in \(Z\) the flames are mapped onto | 201 |
+| `source.width` | the domain (m) | 0.1 |
+| `source.mdot` | the fuel inlet's mass flux of the first flame (kg/(m² s)); the oxidizer's is set for equal momentum | 0.01 |
+| `source.strain_factor` | the inlet fluxes' factor per step of the burning branch | 1.4 |
+| `source.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
+| `source.max_flames` | of the burning and unstable branches | 400 |
+
+The counterflow source keeps no store, and its `width` and `mdot` must suit the flame: the first
+flame must burn and fit in the domain. The `h2-air` preset's streams work with the defaults. For
+methane in air, the [validation](../validation.md) cases use `width = 0.02` and `mdot = 0.2`.
+
+### Coverage and cost
+
+For the `h2-air` preset on 201 nodes in \(Z\), on 2 threads:
+
+| | Z-space | Counterflow |
+|---|---|---|
+| burning branch, \(\chi_{st}\) (1/s) | 0.01 to 2754 | 0.317 to 2774 |
+| unstable branch, \(\chi_{st}\) (1/s) | down to 0.0079, where \(C\) reaches 0 | down to 0.45, where two-point control stops |
+| extinguished branch, \(\chi_{st}\) (1/s) | 0.01 to 9970 | 0.10 to 14870 |
+| flamelets | 143 | 74 |
+| `chemtab run` | 11 s | 46 s |
+
+The two disagree in two ways. First, the counterflow's \(\chi(Z)\) is its own rather than the
+erfc profile. Second, its burning branch starts at the smallest strain its domain holds, so its
+largest \(C\) is lower. Within the \(\chi_{st}\) both cover, each table looks up the other's
+burning and unstable flamelets to within 1% of their peak temperature (`tests/test_cantera.py`).
+For methane, FFCM-2's 96 species make every counterflow solve costly: the validation's counterflow
+S-curve takes about an hour, against minutes in \(Z\). The Z-space source is the default for
+that reason. The counterflow source is for when the physical-space flame is itself the reference.
 
 ## Models
 
@@ -42,7 +94,7 @@ non-premixed, and the settings that determine it, which are its store's key.
 A source is a frozen dataclass of its settings in `chemtab/sources/`, registered by its `type` in
 `chemtab.sources.SOURCES`, with
 
-- `name`, its `type`;
+- `name`, its `type`, and `stores`, whether it keeps a store;
 - `parse(section, fuel, oxidizer)`, a classmethod that reads its keys from the `[source]` section
   through `chemtab.config.Reader`, so that an unused key is an error;
 - `solve(gas, mechanism, mechanism_sha256, store)`, its states, read from and written to the store
@@ -51,7 +103,10 @@ A source is a frozen dataclass of its settings in `chemtab/sources/`, registered
   table's off-table check compares with the table;
 - `describe()`, what it solves in a few words, for `chemtab run`'s output.
 
-A source for a model that needs streams passes them in its `StateSet`.
+A source for a model that needs streams passes them in its `StateSet`. A source on another of
+Cantera's solvers (a free or burner-stabilized premixed flame, a reactor) subclasses
+`chemtab.sources.cantera.CanteraSource`. That class supplies the unity-Lewis copy of the mechanism,
+the streams, and the mapping of a flame onto \(Z\), so the subclass only traces its flames.
 
 ## Adding a model
 

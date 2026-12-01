@@ -85,7 +85,7 @@ def provenance(config: Config) -> Provenance:
 
 def store_path(config: Config, output: str | Path | None = None) -> Path | None:
     """The flamelet store of a run: config.store's path, next to the table by default, or None."""
-    if config.store is False:
+    if config.store is False or not config.source.stores:
         return None
     if config.store is True:
         table = Path(output or config.output)

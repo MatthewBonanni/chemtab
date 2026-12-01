@@ -8,7 +8,7 @@ type, and that solves for a StateSet:
 - describe(): what it solves, in a few words;
 - off_table(gas, states): one state between two of the states, not among them, to check a table.
 
-SOURCES maps each type to its class.
+stores says whether it keeps its states in a store. SOURCES maps each type to its class.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ class Source(Protocol):
     """What a source provides; see the module's documentation."""
 
     name: ClassVar[str]
+    stores: ClassVar[bool]
     pressure: float
 
     def solve(
@@ -43,9 +44,10 @@ class Source(Protocol):
 
 
 def _sources() -> dict[str, Any]:
+    from chemtab.sources.cantera import CounterflowSource
     from chemtab.sources.zspace import ZSpaceSource
 
-    return {"zspace": ZSpaceSource}
+    return {"zspace": ZSpaceSource, "cantera_counterflow": CounterflowSource}
 
 
 SOURCES: dict[str, Any] = _sources()
