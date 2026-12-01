@@ -177,6 +177,15 @@ For the `h2-air` preset at 0.5, 1, 2 and 4 atm, the off-table errors at the solv
 0.43%, 0.10%, 0.13% and 0.07% of the peak temperature. Between pressures, at 0.71 atm, the error
 is 0.26%. `chemtab run` takes 63 s on 2 threads.
 
+![S-curves of the h2-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-light.svg#gh-light-mode-only)
+![S-curves of the h2-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-dark.svg#gh-dark-mode-only)
+
+That table: the S-curve the counterflow zspace source solves at each pressure (left), and \(T_0\)
+(middle) and the source of \(C\) (right, linear below 10 and logarithmic above) against \(\Lambda\)
+at the \(\tilde Z\) node nearest \(Z_{st}\) and \(S_Z = 0\). The higher the pressure, the faster
+the chemistry: extinction moves to larger \(\chi_{st}\), and the peak source of \(C\) grows about
+fourfold per doubling.
+
 The `counterflow_zspace` and `counterflow_cantera` sources take a list; `precomputed` takes one
 pressure. The pressure axis is an extension of the table format that Mallard does not read yet.
 `chemtab check` and `chemtab run` say so.
