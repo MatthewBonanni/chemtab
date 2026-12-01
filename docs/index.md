@@ -1,12 +1,18 @@
 # chemtab
 
-chemtab computes the thermochemical states behind tabulated-chemistry combustion models. It
-solves the steady flamelet equations directly in mixture-fraction space with any
-[Cantera](https://cantera.org) mechanism, and traces the whole S-curve, all three branches: burning, from
-near-equilibrium to the extinction turning point; unstable; and extinguished, over the same range of
-dissipation rates. Pseudo-arc-length continuation does it with the same settings for every fuel.
-From the flamelets it builds flamelet/progress-variable tables in
-[Mallard](https://github.com/MatthewBonanni/mallard)'s table format, with one command.
+chemtab computes the thermochemical states behind tabulated-chemistry combustion models and
+builds the tables, in [Mallard](https://github.com/MatthewBonanni/mallard)'s table format, with one
+command. It keeps the **sources** of those states apart from the **models** that tabulate them, so
+any source can feed any model:
+
+- **Models:** flamelet/progress-variable (FPV), with presumed PDFs.
+- **Sources:** a steady flamelet solver in mixture-fraction space, which traces the whole S-curve
+  with pseudo-arc-length continuation and the same settings for every fuel: burning, from
+  near-equilibrium to the extinction turning point; unstable; and extinguished, over the same range
+  of dissipation rates. And Cantera's counterflow flames, traced along the same three branches.
+- **Mechanisms:** any [Cantera](https://cantera.org) mechanism.
+
+See [Sources and models](guide/sources-and-models.md).
 
 ![Peak temperature and progress variable against the stoichiometric scalar dissipation rate for hydrogen and methane flames](images/s-curves-light.svg#gh-light-mode-only)
 ![Peak temperature and progress variable against the stoichiometric scalar dissipation rate for hydrogen and methane flames](images/s-curves-dark.svg#gh-dark-mode-only)
