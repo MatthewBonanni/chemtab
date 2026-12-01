@@ -19,8 +19,8 @@ The models and sources below are a first set; more of both are coming.
   (burning, unstable, and extinguished branches) by arc-length continuation.
 - `counterflow_cantera`: Cantera's counterflow diffusion flame solver, traced along the same three
   branches.
-- `precomputed`: flamelets read from files: chemtab's flamelet store, FlameMaster, Cantera, CSV, or
-  HDF5.
+- `precomputed`: flamelets read from files in chemtab's flamelet store, FlameMaster, Cantera, CSV, or
+  HDF5 format.
 
 Every source runs with any Cantera mechanism.
 
