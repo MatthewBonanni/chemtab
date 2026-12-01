@@ -30,7 +30,7 @@ from chemtab import api
 from chemtab.config import parse
 
 Array = NDArray[np.float64]
-CHI = r"$\chi_\mathrm{st}$ (s$^{-1}$)"
+CHI = r"$\chi_\mathrm{st}$ (1/s)"
 ATM = 101325.0
 HEAD = """[mechanism]
 file = "h2o2.yaml"
@@ -212,7 +212,7 @@ def source_figure(name: str) -> Any:
         axes[0].set_title(f"{len(states)} states", fontsize=13)
         top = 1.03 * float(r.table.fields["C_MAX"].values.max())
         field_map(fig, axes[1], r.table, "T0", "$T_0$", "K", P, top)
-        field_map(fig, axes[2], r.table, "OMEGA_C", r"$\dot\omega_C$", "kg m$^{-3}$ s$^{-1}$", P, top)
+        field_map(fig, axes[2], r.table, "OMEGA_C", r"$\dot\omega_C$", "kg/(m³ s)", P, top)
         axes[1].set_title(r"the table's $T_0$, $S_Z = 0$", fontsize=13)
         axes[2].set_title(r"the table's $\dot\omega_C$, $S_Z = 0$", fontsize=13)
         fig.suptitle(TITLES[name], fontsize=14)
@@ -253,7 +253,7 @@ def pressure(P: dict[str, Any]) -> Figure:
     r = pressure_axis()
     t, states = r.table, r.states
     cmap = plt.get_cmap(P["cmap"])
-    colors = [cmap(0.8 * k / (len(PRESSURES) - 1)) for k in range(len(PRESSURES))]
+    colors = [cmap(k / (len(PRESSURES) - 1)) for k in range(len(PRESSURES))]
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.8))
     i = int(np.argmin(np.abs(t.axes["Z"].nodes - t.stoichiometric_mixture_fraction)))
     for k, p in enumerate(PRESSURES):
@@ -292,11 +292,11 @@ def pressure(P: dict[str, Any]) -> Figure:
     axes[0].set_title("S-curves", fontsize=13)
     axes[1].set_xlabel(r"$\Lambda$")
     axes[1].set_ylabel(r"$T_0$ (K)")
-    axes[1].set_title(rf"$\tilde Z$ = {t.axes['Z'].nodes[i]:.3f}, $S_Z = 0$", fontsize=13)
+    axes[1].set_title(rf"$\tilde Z = {t.axes['Z'].nodes[i]:.3g}$, $S_Z = 0$", fontsize=13)
     axes[2].set_xlabel(r"$\Lambda$")
-    axes[2].set_ylabel(r"$\dot\omega_C$ (kg m$^{-3}$ s$^{-1}$)")
+    axes[2].set_ylabel(r"$\dot\omega_C$ (kg/(m³ s))")
     axes[2].set_yscale("symlog", linthresh=10.0)
-    axes[2].set_title(rf"$\tilde Z$ = {t.axes['Z'].nodes[i]:.3f}, $S_Z = 0$", fontsize=13)
+    axes[2].set_title(rf"$\tilde Z = {t.axes['Z'].nodes[i]:.3g}$, $S_Z = 0$", fontsize=13)
     handles = [
         Line2D([], [], color=c, ls=LEVEL_STYLES[k], marker=LEVEL_MARKERS[k], ms=5, lw=1.6)
         for k, c in enumerate(colors)

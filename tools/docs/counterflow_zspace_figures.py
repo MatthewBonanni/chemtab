@@ -82,7 +82,7 @@ def s_curves(P: dict[str, Any]) -> Figure:
             solutions(ax, z["points"], key, P)
             cantera(ax, cf["points"], key, P)
             ax.set_xscale("log")
-            ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
+            ax.set_xlabel(r"$\chi_\mathrm{st}$ (1/s)")
             ax.set_ylabel(ylabel)
             ax.set_title(TITLES[name])
     s_curve_legend(fig, P, 0.09)
@@ -106,7 +106,7 @@ def extinction(P: dict[str, Any]) -> Figure:
         chi, T = column(cf["points"], "chi_st"), column(cf["points"], "T_max")
         m = chi > lo
         ax.plot(chi[m], T[m], "o", ms=6.5, mfc="none", mec=P["fg"], mew=1.0, ls="none", zorder=5)
-        ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
+        ax.set_xlabel(r"$\chi_\mathrm{st}$ (1/s)")
         ax.set_ylabel(r"$T_\mathrm{max}$ (K)")
         ax.set_title(TITLES[name])
     handles = [
