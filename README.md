@@ -1,12 +1,10 @@
 # chemtab
 
-Chemistry tables for CFD, in [Mallard](https://github.com/MatthewBonanni/mallard)'s table format.
-chemtab has tabulated-chemistry models and the sources of thermochemical states that build them:
-its own solvers, third-party solvers such as [Cantera](https://cantera.org), or precomputed data.
+chemtab builds chemistry tables for CFD in [Mallard](https://github.com/MatthewBonanni/mallard)'s table format.
 
-- **Models:** flamelet/progress-variable (FPV), with presumed PDFs.
-- **Sources:** a steady flamelet solver in mixture-fraction space, which traces the whole S-curve
-  (burning, unstable, and extinguished branches) by arc-length continuation; and Cantera's
+- **Models:** flamelet/progress-variable (FPV) with presumed PDFs.
+- **Sources:** a built-in steady flamelet solver in mixture-fraction space, which traces the whole
+  S-curve (burning, unstable, and extinguished branches), and [Cantera](https://cantera.org)'s
   counterflow flames.
 - **Mechanisms:** any Cantera mechanism.
 

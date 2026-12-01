@@ -1,15 +1,13 @@
 # chemtab
 
-chemtab builds tabulated-chemistry combustion models, in
-[Mallard](https://github.com/MatthewBonanni/mallard)'s table format, with one command. It has the
-models and the sources of thermochemical states that build them: its own solvers, third-party
-solvers such as [Cantera](https://cantera.org), or precomputed data.
+chemtab builds chemistry tables for CFD in
+[Mallard](https://github.com/MatthewBonanni/mallard)'s table format.
 
-- **Models:** flamelet/progress-variable (FPV), with presumed PDFs.
-- **Sources:** a steady flamelet solver in mixture-fraction space, which traces the whole S-curve
-  with pseudo-arc-length continuation and the same settings for every fuel: burning, from
-  near-equilibrium to the extinction turning point; unstable; and extinguished, over the same range
-  of dissipation rates. And Cantera's counterflow flames, traced along the same three branches.
+- **Models:** flamelet/progress-variable (FPV) with presumed PDFs.
+- **Sources:** a built-in steady flamelet solver in mixture-fraction space, which traces the whole
+  S-curve (burning, from near-equilibrium to the extinction turning point; unstable; and
+  extinguished, over the same range of dissipation rates), and [Cantera](https://cantera.org)'s
+  counterflow flames along the same three branches.
 - **Mechanisms:** any Cantera mechanism.
 
 See [Sources and models](guide/sources-and-models.md).
