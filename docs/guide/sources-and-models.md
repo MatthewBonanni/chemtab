@@ -105,13 +105,13 @@ hotter and comes at a smaller \(\chi_{st}\) (`tests/test_counterflow_cantera.py`
 warns, because its flamelet gas transports \(Z\), \(C\) and enthalpy at unity Lewis number
 (`W-TABLE-TRANSPORT`).
 
-![S-curves of the diluted hydrogen flame at unity Lewis number and mixture-averaged, and temperature profiles near 100 1/s](../images/differential-diffusion-light.svg#gh-light-mode-only)
-![S-curves of the diluted hydrogen flame at unity Lewis number and mixture-averaged, and temperature profiles near 100 1/s](../images/differential-diffusion-dark.svg#gh-dark-mode-only)
+![S-curves of the diluted hydrogen flame at unity Lewis number and mixture-averaged, and temperature profiles at 89 1/s](../images/differential-diffusion-light.svg#gh-light-mode-only)
+![S-curves of the diluted hydrogen flame at unity Lewis number and mixture-averaged, and temperature profiles at 89 1/s](../images/differential-diffusion-dark.svg#gh-dark-mode-only)
 
 The counterflow cantera source for the `h2-air` preset, at unity Lewis number and
 mixture-averaged, all three branches of each. Mixture-averaged, the extinction point moves from
 2775 1/s and 1245 K to 2363 1/s and 1315 K, and the slowest flame burns at 2325 K, above the
-2000 K of unity Lewis number. Right: the burning flame of each nearest 100 1/s, the vertical line
+2000 K of unity Lewis number. Right: the burning flame of each nearest 100 1/s, both at 89 1/s, the vertical line
 at \(Z_{st}\); mixture-averaged, it peaks 194 K hotter and on the lean side, at \(Z\) = 0.29
 against 0.31.
 
