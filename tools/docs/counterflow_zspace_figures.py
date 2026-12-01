@@ -11,7 +11,9 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from figstyle import save
+from figstyle import BRANCH_MARKERS as MARKERS
+from figstyle import BRANCH_NAMES, branch_colors, save
+from figstyle import BRANCH_STYLES as STYLES
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from scipy.special import erfcinv
@@ -28,15 +30,6 @@ def load(kind: str, name: str) -> dict[str, Any]:
 
 def column(points: list[dict[str, Any]], key: str) -> np.ndarray:
     return np.array([p[key] for p in points])
-
-
-STYLES = {0: "-", 1: "--", 2: ":"}
-BRANCH_NAMES = {0: "burning", 1: "unstable", 2: "extinguished"}
-MARKERS = {0: "o", 1: "s", 2: "v"}
-
-
-def branch_colors(P: dict[str, Any]) -> dict[int, str]:
-    return {0: P["flame"], 1: P["blue"], 2: P["muted"]}
 
 
 def solutions(ax: Any, points: list[dict[str, Any]], key: str, P: dict[str, Any]) -> None:
@@ -89,7 +82,7 @@ def s_curves(P: dict[str, Any]) -> Figure:
             solutions(ax, z["points"], key, P)
             cantera(ax, cf["points"], key, P)
             ax.set_xscale("log")
-            ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
+            ax.set_xlabel(r"$\chi_\mathrm{st}$ (1/s)")
             ax.set_ylabel(ylabel)
             ax.set_title(TITLES[name])
     s_curve_legend(fig, P, 0.09)
@@ -105,7 +98,7 @@ def extinction(P: dict[str, Any]) -> Figure:
         lo = 0.6 * chi_ext
         for pts, color, ls in (
             (z["points"], P["blue"], "-"),
-            (z["counterflow_chi_shape"]["points"], P["flame"], "--"),
+            (z["counterflow_chi_shape"]["points"], P["vermillion"], "--"),
         ):
             chi, T, b = column(pts, "chi_st"), column(pts, "T_max"), column(pts, "branch")
             m = (chi > lo) & (b <= 1)
@@ -113,12 +106,12 @@ def extinction(P: dict[str, Any]) -> Figure:
         chi, T = column(cf["points"], "chi_st"), column(cf["points"], "T_max")
         m = chi > lo
         ax.plot(chi[m], T[m], "o", ms=6.5, mfc="none", mec=P["fg"], mew=1.0, ls="none", zorder=5)
-        ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
+        ax.set_xlabel(r"$\chi_\mathrm{st}$ (1/s)")
         ax.set_ylabel(r"$T_\mathrm{max}$ (K)")
         ax.set_title(TITLES[name])
     handles = [
         Line2D([], [], color=P["blue"], ls="-", lw=1.0, marker="o", ms=4.5, mew=0),
-        Line2D([], [], color=P["flame"], ls="--", lw=1.0, marker="o", ms=4.5, mew=0),
+        Line2D([], [], color=P["vermillion"], ls="--", lw=1.0, marker="o", ms=4.5, mew=0),
         Line2D([], [], ls="none", marker="o", ms=6.5, mfc="none", mec=P["fg"], mew=1.0),
     ]
     labels = [
@@ -136,12 +129,12 @@ def profiles(P: dict[str, Any]) -> Figure:
     for ax, name in zip(axes, CASES, strict=True):
         z = load("counterflow_zspace", name)
         Z = np.asarray(z["Z"])
-        colors = {0: P["flame"], 1: P["blue"], 2: P["muted"]}
+        colors = branch_colors(P)
         for p in z["profiles"]:
             b = p["branch"]
             ax.plot(Z, p["T"], STYLES[b], color=colors[b], lw=0.9 if b < 2 else 1.4)
-        ax.plot([], [], "-", color=P["flame"], label="burning branch")
-        ax.plot([], [], "--", color=P["blue"], label="unstable branch")
+        ax.plot([], [], "-", color=colors[0], label="burning branch")
+        ax.plot([], [], "--", color=colors[1], label="unstable branch")
         ax.plot([], [], ":", color=P["muted"], lw=1.4, label="extinguished branch")
         ax.axvline(z["Z_st"], color=P["muted"], lw=0.7)
         ax.set_xlabel("$Z$")
@@ -169,8 +162,10 @@ def chi_profiles(P: dict[str, Any]) -> Figure:
         ax.plot([], [], "-", color=P["muted"], lw=0.7, label="counterflow, burning branch")
         ax.plot([], [], ":", color=P["muted"], lw=0.7, label="counterflow, unstable branch")
         at = next(p for p in cf["profiles"] if p["index"] == ext)
-        ax.plot(Z, at["chi_shape"], color=P["flame"], lw=1.6, label="counterflow at extinction")
-        ax.plot(Z, f(Z) / f(np.array(cf["Z_st"])), color=P["blue"], lw=1.8, label="erfc profile")
+        ax.plot(Z, at["chi_shape"], color=P["vermillion"], lw=1.6, label="counterflow at extinction")
+        ax.plot(
+            Z, f(Z) / f(np.array(cf["Z_st"])), "--", color=P["blue"], lw=1.8, label="erfc profile (analytic)"
+        )
         ax.axvline(cf["Z_st"], color=P["muted"], lw=0.7)
         ax.set_xlabel("$Z$")
         ax.set_ylabel(r"$\chi(Z)/\chi_\mathrm{st}$")

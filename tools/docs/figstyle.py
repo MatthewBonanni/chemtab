@@ -21,12 +21,45 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
 from matplotlib._mathtext_data import tex2uni  # noqa: E402
+from matplotlib.colors import ListedColormap  # noqa: E402
 from matplotlib.textpath import TextToPath  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[2] / "docs" / "images"
 
+# Okabe and Ito's colorblind-safe categorical palette (Okabe and Ito, Color Universal Design, 2008)
+OKABE_ITO = dict(
+    black="#000000",
+    orange="#E69F00",
+    sky="#56B4E9",
+    green="#009E73",
+    yellow="#F0E442",
+    blue="#0072B2",
+    vermillion="#D55E00",
+    purple="#CC79A7",
+)
+
+
+def _part(name: str, lo: float, hi: float, label: str) -> str:
+    """Register the part [lo, hi] of a sequential map under label, for cmap= and plt.get_cmap."""
+    if label not in matplotlib.colormaps:
+        part = plt.get_cmap(name)(np.linspace(lo, hi, 256))
+        matplotlib.colormaps.register(ListedColormap(part, name=label))
+    return label
+
+
+# Sequential maps skip the end that vanishes into each theme's background: viridis's yellow on
+# white, its dark purple on the dark page.
+VIRIDIS_LIGHT = _part("viridis", 0.0, 0.88, "viridis-light")
+VIRIDIS_DARK = _part("viridis", 0.25, 1.0, "viridis-dark")
+
+# Every color a figure uses is one of these keys. Categories take Okabe-Ito colors only; blue is
+# Okabe-Ito's blue on the light page and its sky blue on the dark one, where the blue is too dark to
+# read. Fields take cmap, a part of viridis (or of another map of its family: cividis, plasma,
+# inferno, magma); signed fields a diverging map (RdBu, coolwarm).
+# Series are told apart by line styles, markers, or labels on the plot as well as by color.
 LIGHT = dict(
     name="light",
     bg="#ffffff",
@@ -36,14 +69,12 @@ LIGHT = dict(
     mesh="#c9bfc4",
     faint="#ece6e9",
     panel="#f6f1f3",
-    teal="#12655f",
-    flame="#d9730d",
-    plum="#7b3f6e",
-    blue="#2f6db5",
-    red="#c0392b",
-    green="#3a7d2c",
-    gold="#b58900",
-    cmap="viridis",
+    orange=OKABE_ITO["orange"],
+    vermillion=OKABE_ITO["vermillion"],
+    blue=OKABE_ITO["blue"],
+    green=OKABE_ITO["green"],
+    purple=OKABE_ITO["purple"],
+    cmap=VIRIDIS_LIGHT,
 )
 
 DARK = dict(
@@ -55,17 +86,32 @@ DARK = dict(
     mesh="#4d4247",
     faint="#2a2126",
     panel="#211a1e",
-    teal="#5fcfc1",
-    flame="#f2a04d",
-    plum="#d79bcb",
-    blue="#7fb0ea",
-    red="#f08070",
-    green="#8fd17f",
-    gold="#e3c45a",
-    cmap="viridis",
+    orange=OKABE_ITO["orange"],
+    vermillion=OKABE_ITO["vermillion"],
+    blue=OKABE_ITO["sky"],
+    green=OKABE_ITO["green"],
+    purple=OKABE_ITO["purple"],
+    cmap=VIRIDIS_DARK,
 )
 
 THEMES = (LIGHT, DARK)
+
+# The branches of an S-curve, everywhere: color, line style and marker each tell them apart
+BURNING, UNSTABLE, EXTINGUISHED = 0, 1, 2
+BRANCHES = (BURNING, UNSTABLE, EXTINGUISHED)
+BRANCH_NAMES = {BURNING: "burning", UNSTABLE: "unstable", EXTINGUISHED: "extinguished"}
+BRANCH_STYLES = {BURNING: "-", UNSTABLE: "--", EXTINGUISHED: ":"}
+BRANCH_MARKERS = {BURNING: "o", UNSTABLE: "s", EXTINGUISHED: "v"}
+
+
+def branch_colors(P):
+    """The branches' colors: vermillion, blue and gray."""
+    return {BURNING: P["vermillion"], UNSTABLE: P["blue"], EXTINGUISHED: P["muted"]}
+
+
+# Two series compared on one plot (two sources, two transport models, two mechanisms): the first
+# blue with filled markers or solid lines, the second orange with open markers or dashed lines
+PAIR = ("blue", "orange")
 
 # Text in Helvetica, math in Computer Modern, every glyph an outline (svg.fonttype = "path"), so the
 # figures look the same in every browser; generate them where Helvetica is installed.
