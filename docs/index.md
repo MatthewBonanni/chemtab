@@ -2,8 +2,8 @@
 
 chemtab builds chemistry tables for CFD in [Mallard](https://github.com/MatthewBonanni/mallard)'s table format.
 Each table comes from a model and a source: the model defines the table, its variables and fields,
-and the source computes the thermochemical states it is built from. A source can be one of chemtab's own solvers, a
-third-party solver such as [Cantera](https://cantera.org), or precomputed data.
+and the source computes the thermochemical states it is built from. A source can be one of chemtab's own solvers or a
+third-party solver such as [Cantera](https://cantera.org).
 
 The models and sources below are a first set; more of both are coming.
 
