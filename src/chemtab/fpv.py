@@ -148,10 +148,10 @@ def interpolation_error(
                 else:
                     np.maximum(target, per, out=target)
     flamelets = _at_flamelets(manifold, Z, SZ, LAMBDA, table)
-    for name, (error, per) in flamelets.items():
-        worst[name] = max(worst[name], error)
+    for name, (largest, along) in flamelets.items():
+        worst[name] = max(worst[name], largest)
         if name in controlled and scale[name] > 0:
-            np.maximum(intervals["LAMBDA"], per / scale[name], out=intervals["LAMBDA"])
+            np.maximum(intervals["LAMBDA"], along / scale[name], out=intervals["LAMBDA"])
     return Errors({n: worst[n] / scale[n] if scale[n] > 0 else 0.0 for n in coarse}, intervals)
 
 
