@@ -5,6 +5,8 @@ It has two kinds of components: models, which define a table, and sources, which
 thermochemical states a model is built from. A source can be one of chemtab's own solvers, a
 third-party solver such as [Cantera](https://cantera.org), or precomputed data.
 
+chemtab is young: these lists are a start, and more models and sources are coming.
+
 | Model (`[table] model`) | Compatible sources (`[source] type`) |
 |---|---|
 | `fpv`: flamelet/progress-variable, with presumed PDFs | `zspace`, `cantera_counterflow` |
