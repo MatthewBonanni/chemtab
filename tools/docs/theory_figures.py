@@ -38,7 +38,7 @@ from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
 Array = NDArray[np.float64]
 FUEL = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
-CHI = r"$\chi_\mathrm{st}$ (s$^{-1}$)"
+CHI = r"$\chi_\mathrm{st}$ (1/s)"
 Z_ST = {"H$_2$/N$_2$ and air": 0.3042, "CH$_4$ and air": 0.0552}
 LEVEL_STYLES = ("-", "--", "-.", ":", (0, (5, 1, 1, 1, 1, 1)))
 
@@ -87,7 +87,7 @@ def chi_shape(P: dict[str, Any]) -> Figure:
     for k, (name, Z_st) in enumerate(Z_ST.items()):
         color, ls = P[PAIR[k]], ("-", "--")[k]
         axes[0].plot(
-            Z, erfc_profile(Z, Z_st), ls, color=color, lw=1.8, label=f"{name}, $Z_\\mathrm{{st}}$ = {Z_st}"
+            Z, erfc_profile(Z, Z_st), ls, color=color, lw=1.8, label=f"{name}, $Z_\\mathrm{{st}} = {Z_st}$"
         )
         axes[0].plot(Z_st, 1.0, "o", color=color, ms=6)
         nodes = z_grid(101, Z_st)
@@ -193,13 +193,13 @@ def beta_pdf(P: dict[str, Any]) -> Figure:
                 z,
                 beta.pdf(z, a, b),
                 ls=LEVEL_STYLES[k],
-                color=cmap(k / (len(levels) - 0.6)),
+                color=cmap(k / (len(levels) - 1)),
                 lw=1.6,
-                label=f"$S_Z$ = {sz:g}",
+                label=f"$S_Z = {sz:.3g}$",
             )
         ax.axvline(mean, color=P["muted"], lw=0.7)
         ax.set_xlabel("$Z$")
-        ax.set_title(rf"$\tilde Z$ = {mean:g}", fontsize=13)
+        ax.set_title(rf"$\tilde Z = {mean:.3g}$", fontsize=13)
         ax.set_ylim(0, 12)
     axes[0].set_ylabel("beta PDF $P(Z)$ (analytic)")
     axes[1].legend(loc="upper right", fontsize=12)
@@ -236,7 +236,7 @@ def remap_figure(P: dict[str, Any]) -> Figure:
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 5))
     index = np.arange(c["C"].shape[0])
     for k, sz in enumerate(c["SZ"]):
-        color = cmap(k / 2.6)
+        color = cmap(k / 2)
         Ck, Tk = c["C"][:, k], c["T0"][:, k]
         keep = [0]
         for i in range(1, len(Ck)):
@@ -251,12 +251,12 @@ def remap_figure(P: dict[str, Any]) -> Figure:
         span = hi - lo if hi > lo else 1.0
         axes[1].plot(c["lam"], c["remapped"].fields["T0"][k], ls=LEVEL_STYLES[k], color=color, lw=1.4)
         axes[1].plot((Ck[keep] - lo) / span, Tk[keep], marker, color=color, ms=3.5, mew=0, ls="none")
-        axes[0].plot([], [], marker, color=color, ls=LEVEL_STYLES[k], lw=1.4, ms=5, label=f"$S_Z$ = {sz:g}")
+        axes[0].plot([], [], marker, color=color, ls=LEVEL_STYLES[k], lw=1.4, ms=5, label=f"$S_Z = {sz:.3g}$")
     axes[0].plot([], [], "x", color=P["fg"], ms=5, mew=1.0, ls="none", label="dropped from the column")
     axes[0].set_xlabel(r"flamelet, in the order of $C_\mathrm{st}$")
     axes[0].set_ylabel(r"mean progress variable $\tilde C$")
     axes[0].legend(loc="upper left", fontsize=12)
-    axes[0].set_title(rf"$\tilde Z$ = {c['Z']:.3f}, the node nearest $Z_\mathrm{{st}}$", fontsize=13)
+    axes[0].set_title(rf"$\tilde Z = {c['Z']:.3g}$, the node nearest $Z_\mathrm{{st}}$", fontsize=13)
     axes[1].set_xlabel(r"$\Lambda = (\tilde C - C_\mathrm{min}) / (C_\mathrm{max} - C_\mathrm{min})$")
     axes[1].set_ylabel(r"$T_0$ (K)")
     axes[1].set_title(r"the column on 41 $\Lambda$ nodes, and the kept flamelets", fontsize=13)

@@ -672,8 +672,8 @@ L 0 2
      </g>
     </g>
     <g id="text_8">
-     <!-- $\chi_\mathrm{st}$ (s$^{-1}$) -->
-     <g style="fill: #1f1a1d" transform="translate(198.108149 257.933063) scale(0.13 -0.13)">
+     <!-- $\chi_\mathrm{st}$ (1/s) -->
+     <g style="fill: #1f1a1d" transform="translate(199.148149 256.243063) scale(0.13 -0.13)">
       <defs>
        <path id="Cmmi10-11" d="M 275 -1241 
 Q 244 -1241 214 -1214 
@@ -810,6 +810,13 @@ Q 919 3750 1503 4666
 L 1894 4666 
 z
 " transform="scale(0.015625)"/>
+       <path id="Helvetica-12" d="M 1456 4591 
+L 1931 4591 
+L 475 0 
+L 0 0 
+L 1456 4591 
+z
+" transform="scale(0.015625)"/>
        <path id="Helvetica-56" d="M 747 1050 
 Q 772 769 888 619 
 Q 1100 347 1625 347 
@@ -844,35 +851,6 @@ M 1578 3428
 L 1578 3428 
 z
 " transform="scale(0.015625)"/>
-       <path id="Cmsy10-11" d="M 653 1472 
-Q 600 1472 565 1512 
-Q 531 1553 531 1600 
-Q 531 1647 565 1687 
-Q 600 1728 653 1728 
-L 4325 1728 
-Q 4375 1728 4408 1687 
-Q 4441 1647 4441 1600 
-Q 4441 1553 4408 1512 
-Q 4375 1472 4325 1472 
-L 653 1472 
-z
-" transform="scale(0.015625)"/>
-       <path id="Cmr10-64" d="M 594 0 
-L 594 225 
-Q 1394 225 1394 428 
-L 1394 3788 
-Q 1063 3628 556 3628 
-L 556 3853 
-Q 1341 3853 1741 4263 
-L 1831 4263 
-Q 1853 4263 1873 4245 
-Q 1894 4228 1894 4206 
-L 1894 428 
-Q 1894 225 2694 225 
-L 2694 0 
-L 594 0 
-z
-" transform="scale(0.015625)"/>
        <path id="Helvetica-c" d="M 222 -1306 
 Q 719 -338 863 106 
 Q 1081 778 1081 1681 
@@ -889,17 +867,17 @@ L 222 -1306
 z
 " transform="scale(0.015625)"/>
       </defs>
-      <use xlink:href="#Cmmi10-11" transform="translate(0 0.084203)"/>
-      <use xlink:href="#Cmr10-52" transform="translate(62.5 -14.915759) scale(0.7)"/>
-      <use xlink:href="#Cmr10-1c" transform="translate(90.083008 -14.915759) scale(0.7)"/>
-      <use xlink:href="#Helvetica-3" transform="translate(122.976275 0.084203)"/>
-      <use xlink:href="#Helvetica-b" transform="translate(150.759478 0.084203)"/>
-      <use xlink:href="#Helvetica-56" transform="translate(184.060259 0.084203)"/>
-      <use xlink:href="#Cmsy10-11" transform="translate(238.06455 41.373437) scale(0.7)"/>
-      <use xlink:href="#Cmr10-64" transform="translate(292.444433 41.373437) scale(0.7)"/>
-      <use xlink:href="#Helvetica-c" transform="translate(333.164848 0.084203)"/>
+      <use xlink:href="#Cmmi10-11" transform="translate(0 0.09375)"/>
+      <use xlink:href="#Cmr10-52" transform="translate(62.5 -14.906212) scale(0.7)"/>
+      <use xlink:href="#Cmr10-1c" transform="translate(90.083008 -14.906212) scale(0.7)"/>
+      <use xlink:href="#Helvetica-3" transform="translate(122.976275 0.09375)"/>
+      <use xlink:href="#Helvetica-b" transform="translate(150.759478 0.09375)"/>
+      <use xlink:href="#Helvetica-14" transform="translate(184.060259 0.09375)"/>
+      <use xlink:href="#Helvetica-12" transform="translate(239.675494 0.09375)"/>
+      <use xlink:href="#Helvetica-56" transform="translate(267.458697 0.09375)"/>
+      <use xlink:href="#Helvetica-c" transform="translate(317.458697 0.09375)"/>
      </g>
-<text transform="translate(198.108149 257.933063)" x="0.3738" y="0" textLength="46.33" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">χst (s⁻¹)</text>
+<text transform="translate(199.148149 256.243063)" x="0.3738" y="0" textLength="44.29" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">χst (1/s)</text>
     </g>
    </g>
    <g id="matplotlib.axis_2">
@@ -1954,13 +1932,6 @@ L 2694 0
 L 319 0 
 z
 " transform="scale(0.015625)"/>
-      <path id="Helvetica-12" d="M 1456 4591 
-L 1931 4591 
-L 475 0 
-L 0 0 
-L 1456 4591 
-z
-" transform="scale(0.015625)"/>
       <path id="Helvetica-31" d="M 488 4591 
 L 1222 4591 
 L 3541 872 
@@ -2291,19 +2262,19 @@ z
      </g>
     </g>
     <g id="text_25">
-     <!-- $\chi_\mathrm{st}$ (s$^{-1}$) -->
-     <g style="fill: #1f1a1d" transform="translate(662.950254 256.013063) scale(0.13 -0.13)">
-      <use xlink:href="#Cmmi10-11" transform="translate(0 0.084203)"/>
-      <use xlink:href="#Cmr10-52" transform="translate(62.5 -14.915759) scale(0.7)"/>
-      <use xlink:href="#Cmr10-1c" transform="translate(90.083008 -14.915759) scale(0.7)"/>
-      <use xlink:href="#Helvetica-3" transform="translate(122.976275 0.084203)"/>
-      <use xlink:href="#Helvetica-b" transform="translate(150.759478 0.084203)"/>
-      <use xlink:href="#Helvetica-56" transform="translate(184.060259 0.084203)"/>
-      <use xlink:href="#Cmsy10-11" transform="translate(238.06455 41.373437) scale(0.7)"/>
-      <use xlink:href="#Cmr10-64" transform="translate(292.444433 41.373437) scale(0.7)"/>
-      <use xlink:href="#Helvetica-c" transform="translate(333.164848 0.084203)"/>
+     <!-- $\chi_\mathrm{st}$ (1/s) -->
+     <g style="fill: #1f1a1d" transform="translate(663.990254 254.323063) scale(0.13 -0.13)">
+      <use xlink:href="#Cmmi10-11" transform="translate(0 0.09375)"/>
+      <use xlink:href="#Cmr10-52" transform="translate(62.5 -14.906212) scale(0.7)"/>
+      <use xlink:href="#Cmr10-1c" transform="translate(90.083008 -14.906212) scale(0.7)"/>
+      <use xlink:href="#Helvetica-3" transform="translate(122.976275 0.09375)"/>
+      <use xlink:href="#Helvetica-b" transform="translate(150.759478 0.09375)"/>
+      <use xlink:href="#Helvetica-14" transform="translate(184.060259 0.09375)"/>
+      <use xlink:href="#Helvetica-12" transform="translate(239.675494 0.09375)"/>
+      <use xlink:href="#Helvetica-56" transform="translate(267.458697 0.09375)"/>
+      <use xlink:href="#Helvetica-c" transform="translate(317.458697 0.09375)"/>
      </g>
-<text transform="translate(662.950254 256.013063)" x="0.3738" y="0" textLength="46.33" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">χst (s⁻¹)</text>
+<text transform="translate(663.990254 254.323063)" x="0.3738" y="0" textLength="44.29" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">χst (1/s)</text>
     </g>
    </g>
    <g id="matplotlib.axis_4">
