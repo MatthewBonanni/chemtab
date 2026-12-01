@@ -157,8 +157,8 @@ The off-table check runs at every pressure, and once more between pressures. Tha
 the source at the geometric mean of the widest interval of \(P\) and compares the table's lookup,
 linear in \(\ln P\), with it. When this check fails, the pressures are too far apart.
 
-For the `h2-air` preset on 61 nodes at 0.5, 1 and 2 atm, the worst off-table error is 0.45% of the
-peak temperature, at 0.5 atm, and 0.25% between pressures.
+For the `h2-air` preset at 1, 2 and 4 atm, the worst off-table error is 0.18% of the peak
+temperature at a solved pressure, and 0.34% between pressures; `chemtab run` takes 34 s on 2 threads.
 
 The `counterflow_zspace` and `counterflow_cantera` sources take a list; `precomputed` takes one
 pressure. The pressure axis is an extension of the table format that Mallard does not read yet.
