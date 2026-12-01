@@ -1,7 +1,7 @@
 """An on-disk store of solved flamelets: one HDF5 file, a group per S-curve keyed by what determines it.
 
 The key is the SHA-256 of the source's settings (the mechanism's checksum, Cantera's version, the
-streams, the pressure, the Z grid and the continuation's settings), so a build reuses flamelets only
+streams, the pressure, the Z grid, and the continuation's settings), so a build reuses flamelets only
 when it would have solved the same ones, and table options never change it. Each continuation is
 written as it goes: its points, appended one per accepted step, and the state its next step needs,
 so an interrupted S-curve resumes where it stopped.

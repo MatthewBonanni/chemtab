@@ -90,7 +90,7 @@ what Mallard's flamelet gas assumes.
 `chemtab run` writes every flamelet it solves to a store next to the table, `h2_fpv.flamelets.h5`
 for `h2_fpv.h5`, and the next run reads them from it instead of solving them again. A store holds
 any number of S-curves, each under the SHA-256 of what determines it: the mechanism's checksum,
-Cantera's version, the streams, the pressure, the \(Z\) grid and the `flamelets` keys. Changing a
+Cantera's version, the streams, the pressure, the \(Z\) grid, and the `flamelets` keys. Changing a
 `table` key reuses the S-curve; changing anything that determines it solves a new one beside it.
 Each continuation step is written as it is taken, so an interrupted run resumes from its last
 flamelet and takes the same steps it would have taken. Builds from the same store give bitwise
