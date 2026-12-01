@@ -37,6 +37,7 @@ class CanteraSource:
     """The streams, pressure and output nodes in Z of a source on a Cantera flame."""
 
     stores: ClassVar[bool] = False
+    any_pressure: ClassVar[bool] = True
     fuel: Stream
     oxidizer: Stream
     pressure: float

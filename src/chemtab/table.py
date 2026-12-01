@@ -61,14 +61,14 @@ class Provenance:
 @dataclass
 class Table:
     """A table as plain arrays: model and thermodynamics tags, named axes, fields on subsets of them,
-    the species block, pressure (Pa), model data and provenance."""
+    the species block, pressure (Pa; None on a P axis), model data and provenance."""
 
     model: str
     thermodynamics: str
     axes: dict[str, Axis]
     fields: dict[str, Field]
     species: list[str]
-    pressure: float
+    pressure: float | None
     transport: str
     stoichiometric_mixture_fraction: float
     progress_variable: dict[str, float]
@@ -83,11 +83,18 @@ class Table:
             if f.values.shape != expected:
                 raise ValueError(f"field {name}: shape {f.values.shape}, its axes {f.axes} have {expected}")
 
-    def lookup(self, name: str, Z: Array, SZ: Array, C: Array) -> Array:
+    def lookup(self, name: str, Z: Array, SZ: Array, C: Array, P: float | None = None) -> Array:
         """A field at points (Z, SZ, C), multilinear in (Z, SZ, LAMBDA) as a solver looks it up: the
-        bounds at (Z, SZ), then LAMBDA = (C - C_MIN) / (C_MAX - C_MIN) clipped to [0, 1]."""
-        grid = tuple(self.axes[a].nodes for a in ("Z", "SZ"))
-        zs = np.stack(np.broadcast_arrays(Z, SZ), axis=-1)
+        bounds at (Z, SZ), then LAMBDA = (C - C_MIN) / (C_MAX - C_MIN) clipped to [0, 1]. On a P axis,
+        at pressure P, linear in ln P."""
+        names = ("P", "Z", "SZ") if "P" in self.axes else ("Z", "SZ")
+        grid = tuple(np.log(self.axes[a].nodes) if a == "P" else self.axes[a].nodes for a in names)
+        points: tuple[Any, ...] = (Z, SZ)
+        if "P" in self.axes:
+            if P is None:
+                raise ValueError("a table on a P axis is looked up at a pressure P")
+            points = (np.full(np.shape(Z), np.log(P)), Z, SZ)
+        zs = np.stack(np.broadcast_arrays(*points), axis=-1)
         lo = RegularGridInterpolator(grid, self.fields["C_MIN"].values)(zs)
         hi = RegularGridInterpolator(grid, self.fields["C_MAX"].values)(zs)
         span = np.where(hi > lo, hi - lo, 1.0)

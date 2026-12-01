@@ -44,9 +44,13 @@ before it. The extinguished branch and the mixing solution all sit at \(C = 0\) 
 streams, so they collapse to one; at \(S_Z = 1\) every flamelet has the same mean and one is kept.
 
 Two numbers say how accurate the table is. The **interpolation error** of each field is the
-largest difference, at the midpoints between the table's nodes, between Mallard's multilinear
-lookup in \((Z, S_Z, \Lambda)\) and the manifold the table samples, relative to the field's range;
-it is the error the grid adds to the flamelets'. The **off-table check** solves a burning flamelet
+largest difference between Mallard's multilinear lookup in \((Z, S_Z, \Lambda)\) and the
+manifold the table samples, relative to the field's range. It is measured at the midpoints between
+the table's nodes, and along \(\Lambda\) also at every flamelet the remap keeps. Between those
+flamelets, the manifold is linear in \(C\). Neighboring flamelets can lie much closer in \(C\)
+than the nodes of \(\Lambda\), as they do on the rich side of a hydrogen flame at low pressure,
+where \(Y_{H_2O}\) barely changes along the burning branch while \(T\) does. Midpoints alone then
+miss the error. This is the error the grid adds to the flamelets'. The **off-table check** solves a burning flamelet
 that the table was not built from, halfway across the widest step in peak temperature along the
 burning branch, and looks up its temperature in the table at its own \(Z\) and \(C\), \(S_Z = 0\);
 `run` fails if it errs by more than 0.5% of the flamelet's peak temperature.
@@ -128,7 +132,7 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `streams.fuel.X`, `streams.oxidizer.X` | mole fractions of each stream | required |
 | `streams.fuel.T`, `streams.oxidizer.T` | temperature of each stream (K) | required |
 | `source.type` | where the states come from: `"counterflow_zspace"` ([Sources and models](sources-and-models.md)) | `"counterflow_zspace"` |
-| `source.pressure` | pressure (Pa) | required |
+| `source.pressure` | pressure (Pa), or a list of pressures for a [pressure axis](#several-pressures) | required |
 | `source.nodes` | nodes in \(Z\) of the flamelets, from which the table's \(Z\) nodes are taken | 201 |
 | `source.chi_start` | the smallest \(\chi_{st}\) of the S-curve (1/s) | 0.01 |
 | `source.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
@@ -146,6 +150,24 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 The flamelets are at unity Lewis number, which the table records as its `transport`, and which is
 what Mallard's flamelet gas assumes; the counterflow source can instead solve them with
 [differential diffusion](sources-and-models.md#differential-diffusion).
+
+## Several pressures
+
+A list of increasing pressures, `pressure = [50000.0, 101325.0, 200000.0]`, solves the source at each
+and adds a leading axis `P` to the table: `P`, `Z`, `SZ`, `LAMBDA`, logarithmic in \(P\), with
+`C_MIN` and `C_MAX` on `(P, Z, SZ)` and no root `pressure`. The \(Z\), \(S_Z\) and
+\(\Lambda\) nodes are shared: they are placed so that every pressure's table meets the tolerance.
+The off-table check runs at every pressure, and once more between pressures. That check solves
+the source at the geometric mean of the widest interval of \(P\) and compares the table's lookup,
+linear in \(\ln P\), with it. When this check fails, the pressures are too far apart.
+
+For the `h2-air` preset at 0.5, 1, 2 and 4 atm, the off-table errors at the solved pressures are
+0.43%, 0.10%, 0.13% and 0.07% of the peak temperature. Between pressures, at 0.71 atm, the error
+is 0.26%. `chemtab run` takes 63 s on 2 threads.
+
+The `counterflow_zspace` and `counterflow_cantera` sources take a list; `precomputed` takes one
+pressure. The pressure axis is an extension of the table format that Mallard does not read yet.
+`chemtab check` and `chemtab run` say so.
 
 ## The flamelet store
 

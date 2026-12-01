@@ -39,6 +39,7 @@ class CounterflowZspaceSource:
 
     name: ClassVar[str] = "counterflow_zspace"
     stores: ClassVar[bool] = True
+    any_pressure: ClassVar[bool] = True
     fuel: Stream
     oxidizer: Stream
     pressure: float
