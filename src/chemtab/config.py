@@ -12,6 +12,7 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover
     import tomli as tomllib
 
+from chemtab.grids import PARAMETERS
 from chemtab.mechanism import Stream
 
 
@@ -84,10 +85,24 @@ class Reader:
 
 
 @dataclass(frozen=True)
+class GridInput:
+    """An axis' fixed grid as given: kind, node count and the parameters given (the others default)."""
+
+    kind: str
+    nodes: int
+    parameters: dict[str, float] = field(default_factory=dict)
+
+
+AXES = ("Z", "SZ", "LAMBDA")
+DEFAULT_KINDS = {"Z": "piecewise", "SZ": "power", "LAMBDA": "uniform"}
+
+
+@dataclass(frozen=True)
 class Config:
     """An FPV table's input: mechanism, streams, pressure, progress variable, flamelets and table options.
 
     store: the flamelet store's path, True for the default next to the table, or False for none.
+    grids: the axes with fixed grids; the others are placed to meet tolerance.
     """
 
     mechanism: str
@@ -98,8 +113,8 @@ class Config:
     progress_variable: dict[str, float] | None = None
     species: list[str] | str = field(default_factory=list)
     precision: str = "float64"
-    n_SZ: int = 11
-    n_LAMBDA: int = 51
+    tolerance: float = 1e-2
+    grids: dict[str, GridInput] = field(default_factory=dict)
     n_Z: int = 201
     chi_start: float = 0.01
     past_extinction: float = 3.0
@@ -109,7 +124,7 @@ class Config:
     text: str = ""
 
 
-def _count(reader: Reader, key: str, default: int, least: int) -> int:
+def _count(reader: Reader, key: str, default: Any, least: int) -> int:
     n = reader.get(key, int, default)
     if n < least:
         raise ConfigError(f"{reader._key(key)} must be at least {least}, not {n}")
@@ -145,7 +160,22 @@ def parse(text: str) -> Config:
     precision = table.get("precision", str, "float64")
     if precision not in ("float64", "float32"):
         raise ConfigError(f'table.precision must be "float64" or "float32", not {precision!r}')
-    nodes = table.section("nodes", required=False)
+    grids = {}
+    grid_section = table.section("grids", required=False)
+    for axis in list(grid_section.data):
+        if axis not in AXES:
+            continue
+        g = grid_section.section(axis)
+        kind = g.get("kind", str, DEFAULT_KINDS[axis])
+        if kind not in PARAMETERS:
+            raise ConfigError(f"table.grids.{axis}.kind must be one of {', '.join(PARAMETERS)}, not {kind!r}")
+        params = {k: g.number(k, positive=False) for k in list(g.data) if k not in ("kind", "nodes")}
+        unknown = [k for k in params if k not in PARAMETERS[kind]]
+        if unknown:
+            raise ConfigError(
+                f"table.grids.{axis}: a {kind} grid takes {list(PARAMETERS[kind])}, not {unknown}"
+            )
+        grids[axis] = GridInput(kind, _count(g, "nodes", ..., 2), params)
     config = Config(
         mechanism=mech.get("file", str),
         fuel=_stream(streams.section("fuel")),
@@ -155,8 +185,8 @@ def parse(text: str) -> Config:
         progress_variable=model.composition("progress_variable", None),
         species=species,
         precision=precision,
-        n_SZ=_count(nodes, "SZ", 11, 2),
-        n_LAMBDA=_count(nodes, "LAMBDA", 51, 2),
+        tolerance=table.number("tolerance", 1e-2),
+        grids=grids,
         n_Z=_count(flamelets, "nodes", 201, 11),
         chi_start=flamelets.number("chi_start", 0.01),
         past_extinction=flamelets.number("past_extinction", 3.0),
@@ -199,7 +229,7 @@ progress_variable = { H2O = 1.0 }   # mass-fraction weights; default from the fu
 [table]
 output = "h2_fpv.h5"
 species = ["OH", "H2O"]             # mass fractions stored for output, or "all"
-nodes = { SZ = 11, LAMBDA = 51 }
+tolerance = 1e-2                    # largest interpolation error of the fields, relative to their range
 """,
     "ch4-air": """# chemtab: an FPV table of a methane flame in air, with FFCM-2
 [mechanism]
@@ -221,6 +251,6 @@ progress_variable = { CO2 = 1.0, CO = 1.0, H2O = 1.0, H2 = 1.0 }
 [table]
 output = "ch4_fpv.h5"
 species = ["OH", "CO", "CO2", "H2O"]
-nodes = { SZ = 11, LAMBDA = 51 }
+tolerance = 1e-2                    # largest interpolation error of the fields, relative to their range
 """,
 }

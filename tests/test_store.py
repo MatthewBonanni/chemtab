@@ -85,10 +85,10 @@ def test_builds_reuse_the_store_and_table_options_keep_its_key(
     with monkeypatch.context() as m:
         no_solving(m)
         again = api.build(parse(SMALL), store)
-        coarser = api.build(parse(SMALL.replace("SZ = 11, LAMBDA = 51", "SZ = 3, LAMBDA = 5")), store)
+        coarser = api.build(parse(SMALL.replace("tolerance = 1e-2", "tolerance = 0.05")), store)
     for name, field in first.table.fields.items():
         assert np.array_equal(field.values, again.table.fields[name].values), name
-    assert coarser.table.fields["T0"].values.shape == (31, 3, 5)
+    assert coarser.table.fields["T0"].values.size < first.table.fields["T0"].values.size
     api.build(parse(SMALL.replace("nodes = 31", "nodes = 31\nmax_dT = 100.0")), store)
     with h5py.File(store, "r") as f:
         assert len([k for k in f if isinstance(f[k], h5py.Group)]) == 2

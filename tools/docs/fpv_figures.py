@@ -28,6 +28,11 @@ BRANCHES = (
 )
 
 
+def nearest(nodes: np.ndarray, values: tuple[float, ...]) -> list[int]:
+    """The indices of the nodes nearest to each value."""
+    return [int(np.argmin(np.abs(nodes - v))) for v in values]
+
+
 def s_curve(P: dict[str, Any]) -> Figure:
     """The table's flamelets: peak temperature and C_st against chi_st, all three branches."""
     curve, r = RESULT.curve, RESULT.report
@@ -60,7 +65,7 @@ def slices(P: dict[str, Any]) -> Figure:
     for k, lam in enumerate((0.0, 0.25, 0.5, 0.75, 1.0)):
         j = int(np.argmin(np.abs(LAMBDA - lam)))
         axes[0].plot(Z, T0[:, 0, j], color=cmap(k / 4), label=rf"$\Lambda$ = {LAMBDA[j]:.2f}")
-    picks = [0, 2, 4, 6, 8, len(SZ) - 1]
+    picks = nearest(SZ, (0.0, 0.01, 0.05, 0.2, 0.5, 1.0))
     for k, i in enumerate(picks):
         axes[1].plot(Z, T0[:, i, -1], color=cmap(k / (len(picks) - 1)), label=f"$S_Z$ = {SZ[i]:.3g}")
     axes[0].set_title(r"$S_Z = 0$")
@@ -78,7 +83,7 @@ def source(P: dict[str, Any]) -> Figure:
     i = int(np.argmin(np.abs(Z - TABLE.stoichiometric_mixture_fraction)))
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     cmap = plt.get_cmap(P["cmap"])
-    picks = [0, 2, 4, 6, 8]
+    picks = nearest(SZ, (0.0, 0.01, 0.05, 0.2, 0.5))
     for k, s in enumerate(picks):
         color = cmap(k / (len(picks) - 1))
         axes[0].plot(LAMBDA, TABLE.fields["OMEGA_C"].values[i, s], color=color, label=f"$S_Z$ = {SZ[s]:.3g}")

@@ -14,6 +14,7 @@ from scipy.integrate import quad
 from scipy.special import betainc
 
 from chemtab import fpv
+from chemtab.grids import Grid
 from chemtab.io import mallard
 from chemtab.library import MIXING, from_s_curve
 from chemtab.mechanism import Stream
@@ -213,7 +214,8 @@ def h2_table() -> tuple[fpv.Table, fpv.Report]:
     problem = ZSpaceProblem(gas, fuel, air, 101325.0, 41)
     library = from_s_curve(s_curve(problem), "h2o2.yaml")
     prov = Provenance("chemtab", "test", "2026-01-01T00:00:00Z", "h2o2.yaml", "0" * 64, {}, "")
-    return fpv.build(gas, library, {"H2O": 1.0}, ["OH"], prov, n_SZ=5, n_LAMBDA=11)
+    grids = {"SZ": Grid("power", 5, {"exponent": 3.0}), "LAMBDA": Grid("uniform", 11)}
+    return fpv.build(gas, library, {"H2O": 1.0}, ["OH"], prov, grids=grids)
 
 
 def test_fpv_table_is_valid_and_consistent(tmp_path: Path, h2_table: tuple[fpv.Table, fpv.Report]) -> None:
@@ -248,6 +250,22 @@ def test_interpolation_error_of_a_field_quadratic_in_lambda() -> None:
     C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1)
     manifold = fpv.Manifold(Zs, {"F": C**2, "G": C + Zs}, C)
     Z, SZ, LAMBDA = np.linspace(0.0, 1.0, 6), np.array([0.0, 0.3, 1.0]), np.linspace(0.0, 1.0, 5)
-    error = fpv.interpolation_error(manifold, Z, SZ, LAMBDA, manifold.evaluate(Z, SZ, LAMBDA))
-    np.testing.assert_allclose(error["F"], 0.25**2 / 4, rtol=1e-3)
-    assert error["G"] < 1e-12 and error["C_MIN"] == 0.0
+    axes = {"Z": Z, "SZ": SZ, "LAMBDA": LAMBDA}
+    error = fpv.interpolation_error(manifold, axes, manifold.evaluate(Z, SZ, LAMBDA), ["F"])
+    np.testing.assert_allclose(error.fields["F"], 0.25**2 / 4, rtol=1e-3)
+    assert error.fields["G"] < 1e-12 and error.fields["C_MIN"] == 0.0
+    np.testing.assert_allclose(error.intervals["LAMBDA"], 0.25**2 / 4, rtol=1e-3)
+    assert np.max(error.intervals["Z"]) < 1e-12 and np.max(error.intervals["SZ"]) < 1e-12
+
+
+def test_placement_meets_the_tolerance_and_refines_where_the_field_turns() -> None:
+    """A field steep in LAMBDA around 0.8 and linear in Z: LAMBDA's nodes crowd there, Z's stay put."""
+    n, Zs = 401, np.linspace(0.0, 1.0, 41)
+    C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1)
+    manifold = fpv.Manifold(Zs, {"F": np.tanh((C - 0.8) / 0.03), "G": C + Zs}, C)
+    placed = fpv.place(manifold, 0.2, 1e-2, ["F", "G"], fixed={"SZ": np.array([0.0, 1.0])})
+    assert placed.errors.largest(["F", "G"]) <= 1e-2
+    assert np.array_equal(placed.axes["SZ"], [0.0, 1.0]) and len(placed.axes["Z"]) == 17
+    h = np.diff(placed.axes["LAMBDA"])
+    mid = 0.5 * (placed.axes["LAMBDA"][1:] + placed.axes["LAMBDA"][:-1])
+    assert h[np.abs(mid - 0.8) < 0.05].max() < 0.2 * h[mid < 0.5].min()

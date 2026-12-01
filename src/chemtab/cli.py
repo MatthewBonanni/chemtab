@@ -33,7 +33,9 @@ def _run(args: argparse.Namespace) -> int:
         store = api.store_path(config, args.output) if not args.no_store else None
         if store is not None:
             print(f"  flamelet store {store}", flush=True)
-        result, problems = api.run(config, args.output, store=not args.no_store)
+        result, problems = api.run(
+            config, args.output, store=not args.no_store, log=lambda m: print(f"  {m}", flush=True)
+        )
     except ConfigError as e:
         print(f"{args.config}: {e}", file=sys.stderr)
         return 1

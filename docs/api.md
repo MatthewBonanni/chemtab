@@ -22,6 +22,8 @@
 
 ::: chemtab.fpv
 
+::: chemtab.grids
+
 ::: chemtab.io
 
 ::: chemtab.io.mallard

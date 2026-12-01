@@ -18,14 +18,14 @@ from chemtab.mechanism import mechanism_path
 from chemtab.sources.zspace import BURNING, EXTINGUISHED
 
 SMALL = PRESETS["h2-air"] + "\n[flamelets]\nnodes = 31\n"
-SMALL = SMALL.replace("nodes = { SZ = 11, LAMBDA = 51 }", "nodes = { SZ = 4, LAMBDA = 81 }")
+SMALL = SMALL.replace("tolerance = 1e-2", "grids = { SZ = { nodes = 4 }, LAMBDA = { nodes = 81 } }")
 
 
 def test_presets_parse() -> None:
     h2, ch4 = parse(PRESETS["h2-air"]), parse(PRESETS["ch4-air"])
     assert h2.mechanism == "h2o2.yaml" and h2.fuel.X == {"H2": 0.5, "N2": 0.5}
     assert ch4.mechanism == "ffcm2.yaml" and ch4.progress_variable == {"CO2": 1, "CO": 1, "H2O": 1, "H2": 1}
-    assert h2.n_SZ == 11 and h2.n_LAMBDA == 51 and h2.n_Z == 201 and h2.precision == "float64"
+    assert h2.tolerance == 1e-2 and h2.grids == {} and h2.n_Z == 201 and h2.precision == "float64"
     assert h2.text == PRESETS["h2-air"]
     # Without progress_variable the table takes the default from the fuel's elements
     assert parse(PRESETS["h2-air"].replace("progress_variable = { H2O = 1.0 }", "")).progress_variable is None
@@ -40,7 +40,10 @@ def test_presets_parse() -> None:
         (("pressure = 101325.0", 'pressure = "1 atm"'), "model.pressure must be a float"),
         (("pressure = 101325.0", "pressure = -1.0"), "model.pressure must be positive"),
         (('species = ["OH", "H2O"]', 'species = "OH"'), "table.species"),
-        (("nodes = { SZ = 11", "nodes = { SZ = 1"), "table.nodes.SZ must be at least 2"),
+        (("tolerance = 1e-2", "grids = { SZ = { nodes = 1 } }"), "table.grids.SZ.nodes must be at least 2"),
+        (("tolerance = 1e-2", 'grids = { SZ = { kind = "cubic", nodes = 5 } }'), "table.grids.SZ.kind"),
+        (("tolerance = 1e-2", "grids = { Q = { nodes = 5 } }"), "unknown keys: table.grids.Q"),
+        (("tolerance = 1e-2", "grids = { SZ = { nodes = 5, break = 0.2 } }"), "a power grid takes"),
         (('type = "fpv"', 'type = "fgm"'), "model.type"),
         (("X = { H2 = 0.5, N2 = 0.5 }", "X = { H2 = -0.5 }"), "streams.fuel.X.H2"),
         (("[table]", '[table]\nprecision = "float16"'), "table.precision"),
@@ -90,7 +93,11 @@ def test_run_writes_a_valid_table_with_its_provenance(run_h2: tuple[Path, api.Re
     assert mallard.check(out) == []
     table = mallard.read(out)
     assert table.provenance.input == SMALL and table.provenance.generator == "chemtab"
-    assert table.species == ["OH", "H2O"] and table.fields["T0"].values.shape == (31, 4, 81)
+    assert table.species == ["OH", "H2O"] and table.fields["T0"].values.shape[1:] == (4, 81)
+    axes = table.axes
+    assert (axes["Z"].grid, axes["Z"].grid_parameters) == ("error-controlled", {"tolerance": 1e-2})
+    assert (axes["SZ"].grid, axes["SZ"].grid_parameters) == ("power", {"exponent": 3.0})
+    assert axes["LAMBDA"].grid == "uniform" and np.array_equal(axes["LAMBDA"].nodes, np.linspace(0, 1, 81))
     assert main(["check", str(out)]) == 0
     assert main(["info", str(out)]) == 0
 
@@ -125,6 +132,7 @@ def test_off_table_check_passes_the_table_and_fails_a_coarse_one(
     assert all(abs(p.chi_st / off.chi_st - 1) > 1e-6 for p in result.curve.points)
     coarse = tmp_path / "c.toml"
     coarse.write_text(
-        SMALL.replace("LAMBDA = 81", "LAMBDA = 9") + f'store = "{out.with_name("h2.flamelets.h5")}"\n'
+        SMALL.replace("LAMBDA = { nodes = 81 }", "LAMBDA = { nodes = 9 }")
+        + f'store = "{out.with_name("h2.flamelets.h5")}"\n'
     )
     assert main(["run", str(coarse), "-o", str(tmp_path / "coarse.h5")]) == 1

@@ -9,13 +9,15 @@ manifold at the midpoints between its nodes.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import cantera as ct
 import numpy as np
 from numpy.typing import NDArray
 
+from chemtab.grids import Grid, split
 from chemtab.library import Library
 from chemtab.manifold import UNITS, library_fields
 from chemtab.pdf import beta_matrix
@@ -53,13 +55,6 @@ class Manifold:
         return remap(mean.pop("C"), {n: mean[n] for n in names}, LAMBDA)
 
 
-def sz_nodes(n: int, exponent: float = 3.0) -> Array:
-    """n normalized variances from 0 to 1, (k / (n - 1))^exponent: dense where the flame is resolved."""
-    if n < 2:
-        raise ValueError("the SZ axis needs at least 2 nodes")
-    return np.asarray(np.linspace(0.0, 1.0, n) ** exponent)
-
-
 def integrate(
     fields: Mapping[str, Array], Z: Array, SZ: Array, means: Array | None = None
 ) -> dict[str, Array]:
@@ -85,19 +80,43 @@ def midpoints(x: Array) -> Array:
     return out
 
 
+AXES = ("Z", "SZ", "LAMBDA")
+EXPONENTS = ("T_A", "A_GAMMA", "A_MU", "A_KAPPA_CP")
+
+
+@dataclass(frozen=True)
+class Errors:
+    """A table's interpolation error: per field, the largest relative to the field's range (fields);
+    per axis, in each of its intervals, the largest over the controlled fields of the error between
+    nodes along that axis alone (intervals)."""
+
+    fields: dict[str, float]
+    intervals: dict[str, Array]
+
+    def largest(self, controlled: Collection[str]) -> float:
+        """The largest error of the controlled fields."""
+        return max(e for name, e in self.fields.items() if name in controlled)
+
+
 def interpolation_error(
-    manifold: Manifold, Z: Array, SZ: Array, LAMBDA: Array, table: Remapped, block: int = 8
-) -> dict[str, float]:
-    """The largest error of the table on (Z, SZ, LAMBDA), multilinear, against the manifold at the
-    midpoints of its intervals, per field, relative to the field's range on the table's nodes.
+    manifold: Manifold,
+    axes: Mapping[str, Array],
+    table: Remapped,
+    controlled: Collection[str] = (),
+    block: int = 8,
+) -> Errors:
+    """The error of the table on axes (Z, SZ, LAMBDA), multilinear, against the manifold at the
+    midpoints of its intervals, relative to each field's range on the table's nodes.
 
     table holds the table's values at the nodes. The bounds C_MIN and C_MAX are interpolated on
     (Z, SZ), every other field on all three axes; the manifold is evaluated `block` Z intervals at a
     time. A field constant on the table has error 0.
     """
+    Z, SZ, LAMBDA = (np.asarray(axes[a]) for a in AXES)
     coarse = {"C_MIN": table.C_MIN, "C_MAX": table.C_MAX, **table.fields}
     scale = {n: float(np.max(v) - np.min(v)) for n, v in coarse.items()}
     worst = dict.fromkeys(coarse, 0.0)
+    intervals = {a: np.zeros(len(axes[a]) - 1) for a in AXES}
     SZ_fine, LAMBDA_fine = midpoints(SZ), midpoints(LAMBDA)
     for i0 in range(0, len(Z) - 1, block):
         i1 = min(i0 + block, len(Z) - 1)
@@ -106,8 +125,109 @@ def interpolation_error(
             interpolated = coarse[name][i0 : i1 + 1]
             for axis in range(v.ndim):
                 interpolated = _refine(interpolated, axis)
-            worst[name] = max(worst[name], float(np.max(np.abs(interpolated - v))))
-    return {n: worst[n] / scale[n] if scale[n] > 0 else 0.0 for n in coarse}
+            error = np.abs(interpolated - v)
+            worst[name] = max(worst[name], float(np.max(error)))
+            if name not in controlled or scale[name] == 0:
+                continue
+            error /= scale[name]
+            for axis in range(v.ndim):
+                along = error[
+                    tuple(slice(1, None, 2) if k == axis else slice(None, None, 2) for k in range(v.ndim))
+                ]
+                per = np.moveaxis(along, axis, 0).reshape(along.shape[axis], -1).max(axis=1)
+                target = intervals[AXES[axis]]
+                if axis == 0:
+                    target[i0:i1] = np.maximum(target[i0:i1], per)
+                else:
+                    np.maximum(target, per, out=target)
+    return Errors({n: worst[n] / scale[n] if scale[n] > 0 else 0.0 for n in coarse}, intervals)
+
+
+@dataclass(frozen=True)
+class Placed:
+    """Error-controlled axes: the nodes, the table's values on them, their error and the iterations."""
+
+    axes: dict[str, Array]
+    table: Remapped
+    errors: Errors
+    iterations: int
+
+
+def place(
+    manifold: Manifold,
+    Z_st: float,
+    tolerance: float,
+    controlled: Collection[str],
+    fixed: Mapping[str, Array] | None = None,
+    max_iterations: int = 30,
+    log: Callable[[str], None] | None = None,
+) -> Placed:
+    """Nodes for every axis not in fixed such that every controlled field's interpolation error is at
+    most tolerance.
+
+    Starts from Z piecewise uniform with half its intervals below 2 Z_st (at the nearest source
+    nodes), SZ as (k / 8)^3 and LAMBDA uniform. Each iteration measures, in each interval of each
+    axis, the error between nodes along that axis alone, and splits each interval whose error exceeds
+    a third of the tolerance into ceil(sqrt(error / (tolerance / 3))) equal ones, as the error of
+    linear interpolation goes as the square of the spacing. New Z nodes are the source's nodes
+    nearest to the split points, as the manifold is linear between them at S_Z = 0.
+
+    Stops when the largest error is within tolerance, or when every placed axis is done: its own
+    error within a third of the tolerance, or Z with no source node inside the intervals to split.
+    Then the rest of the error is the fixed axes' or the source's.
+    """
+    fixed = dict(fixed or {})
+    free = [a for a in AXES if a not in fixed]
+    start = {
+        "Z": Grid("piecewise", 17, {"break": min(2.0 * Z_st, 0.5), "fraction": 0.5}).nodes(),
+        "SZ": Grid("power", 9, {"exponent": 3.0}).nodes(),
+        "LAMBDA": Grid("uniform", 17).nodes(),
+    }
+    if "Z" not in fixed:
+        start["Z"] = manifold.Z[np.unique(np.abs(start["Z"][:, None] - manifold.Z[None, :]).argmin(axis=1))]
+    axes = {a: np.asarray(fixed.get(a, start[a]), dtype=float) for a in AXES}
+    saturated = False
+    for iteration in range(1, max_iterations + 1):
+        table = manifold.evaluate(*(axes[a] for a in AXES))
+        errors = interpolation_error(manifold, axes, table, controlled)
+        if log is not None:
+            worst = max(controlled, key=lambda n: errors.fields[n])
+            sizes = ", ".join(f"{a} {len(axes[a])}" for a in AXES)
+            log(f"grid {iteration}: {sizes} nodes, largest error {errors.fields[worst]:.2g} ({worst})")
+        todo = [
+            a for a in free if np.max(errors.intervals[a]) > tolerance / 3.0 and not (a == "Z" and saturated)
+        ]
+        met = errors.largest(controlled) <= tolerance
+        if met or not todo:
+            if not met and saturated and log is not None:
+                log("Z errs most between neighboring flamelet nodes; more flamelets.nodes refine it")
+            return Placed(axes, table, errors, iteration)
+        for a in todo:
+            ratio = errors.intervals[a] / (tolerance / 3.0)
+            parts = np.where(ratio > 1.0, np.ceil(np.sqrt(ratio)), 1.0).astype(np.int64)
+            if a == "Z":
+                nodes = _split_on(axes["Z"], parts, manifold.Z)
+                saturated = len(nodes) == len(axes["Z"])
+            else:
+                nodes = split(axes[a], parts)
+            axes[a] = nodes
+    raise ValueError(
+        f"the interpolation error is {errors.largest(controlled):.3g} after {max_iterations} iterations, "
+        f"above the tolerance {tolerance:g}"
+    )
+
+
+def _split_on(x: Array, parts: NDArray[np.int64], source: Array) -> Array:
+    """split(x, parts), each new node moved to the nearest source node inside its interval; an
+    interval to split with source nodes inside gains at least one."""
+    out = [x[:1]]
+    for i, k in enumerate(parts):
+        inside = source[(source > x[i]) & (source < x[i + 1])]
+        if k > 1 and len(inside):
+            targets = np.linspace(x[i], x[i + 1], int(k) + 1)[1:-1]
+            out.append(np.unique(inside[np.abs(targets[:, None] - inside[None, :]).argmin(axis=1)]))
+        out.append(x[i + 1 : i + 2])
+    return np.concatenate(out)
 
 
 def _refine(v: Array, axis: int) -> Array:
@@ -129,21 +249,40 @@ def build(
     species: Sequence[str],
     provenance: Provenance,
     *,
-    n_SZ: int = 11,
-    n_LAMBDA: int = 51,
-    SZ_exponent: float = 3.0,
+    grids: Mapping[str, Grid] | None = None,
+    tolerance: float = 1e-2,
+    controlled: Collection[str] | None = None,
+    log: Callable[[str], None] | None = None,
 ) -> tuple[Table, Report]:
-    """The fpv / saghafian2015 table of a library; the progress variable's species join the species block."""
+    """The fpv / saghafian2015 table of a library; the progress variable's species join the species block.
+
+    Each axis in grids takes its nodes from it; the others are placed by place() so that the
+    interpolation error of every controlled field (by default every field but the exponents T_A and
+    A_*) is at most tolerance.
+    """
     block = list(species) + [s for s in progress_weights if s not in species]
     flat = library_fields(gas, library, progress_weights, block)
     C_lab = library.C_st(gas, progress_weights)
     order = np.argsort(C_lab, kind="stable")
     flat = {name: v[order] for name, v in flat.items()}
     manifold = Manifold(library.Z, flat, library.progress(gas, progress_weights)[order])
-    Z = library.Z
-    SZ = sz_nodes(n_SZ, SZ_exponent)
-    LAMBDA = np.linspace(0.0, 1.0, n_LAMBDA)
-    r = manifold.evaluate(Z, SZ, LAMBDA)
+    grids = dict(grids or {})
+    if controlled is None:
+        controlled = ["C_MIN", "C_MAX"] + [n for n in flat if n not in EXPONENTS]
+    fixed = {a: g.nodes() for a, g in grids.items()}
+    if len(fixed) == len(AXES):
+        r = manifold.evaluate(*(fixed[a] for a in AXES))
+        placed = Placed(fixed, r, interpolation_error(manifold, fixed, r, controlled), 0)
+    else:
+        placed = place(manifold, library.Z_st, tolerance, controlled, fixed, log=log)
+    r = placed.table
+    Z, SZ, LAMBDA = (placed.axes[a] for a in AXES)
+
+    def grid(a: str) -> dict[str, Any]:
+        if a in grids:
+            return {"grid": grids[a].kind, "grid_parameters": dict(grids[a].parameters)}
+        return {"grid": "error-controlled", "grid_parameters": {"tolerance": tolerance}}
+
     full = ("Z", "SZ", "LAMBDA")
     fields = {
         "C_MIN": Field(r.C_MIN, ("Z", "SZ"), "1"),
@@ -156,17 +295,9 @@ def build(
         model="fpv",
         thermodynamics="saghafian2015",
         axes={
-            "Z": Axis(Z, "1", "Z", "identity"),
-            "SZ": Axis(
-                SZ,
-                "1",
-                "ZVAR",
-                "normalized-variance",
-                of="Z",
-                grid="power",
-                grid_parameters={"exponent": SZ_exponent},
-            ),
-            "LAMBDA": Axis(LAMBDA, "1", "C", "bounds", grid="uniform"),
+            "Z": Axis(Z, "1", "Z", "identity", **grid("Z")),
+            "SZ": Axis(SZ, "1", "ZVAR", "normalized-variance", of="Z", **grid("SZ")),
+            "LAMBDA": Axis(LAMBDA, "1", "C", "bounds", **grid("LAMBDA")),
         },
         fields=fields,
         species=block,
@@ -183,5 +314,4 @@ def build(
     )
     branch = np.array([library.flamelets[i].branch for i in order], dtype=np.int64)
     chi = np.array([library.flamelets[i].chi_st for i in order])
-    error = interpolation_error(manifold, Z, SZ, LAMBDA, r)
-    return table, Report(np.asarray(C_lab[order]), chi, branch, r.dropped, error)
+    return table, Report(np.asarray(C_lab[order]), chi, branch, r.dropped, placed.errors.fields)
