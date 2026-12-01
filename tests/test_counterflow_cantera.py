@@ -49,6 +49,19 @@ def test_counterflow_traces_all_three_branches(results: tuple[api.Result, api.Re
     np.testing.assert_allclose(states.T[branch == EXTINGUISHED], 300.0, atol=1e-6)
 
 
+def test_the_streams_stay_at_the_inlets() -> None:
+    """The domain widens to Peclet number PECLET at the first flame's inlet flux, so even the least
+    strained flame keeps the streams at its inlets: the burning branch reaches low chi_st."""
+    source = parse(COUNTERFLOW).source
+    gas = source.solution(ct.Solution("h2o2.yaml"))
+    st = source.streams(gas)
+    assert source.domain(gas, st) == pytest.approx(0.397, rel=1e-2)
+    f = source._flame(gas, st)
+    f.solve(loglevel=0, auto=True)
+    first = source._record(gas, f, st, weight_vector(gas, {"H2O": 1.0}))
+    assert first.leak < 1e-6 and first.chi_st < 0.1
+
+
 def test_the_two_sources_tables_agree(tmp_path: Path, results: tuple[api.Result, api.Result]) -> None:
     """Each table looks up the other source's burning and unstable flamelets, within the chi_st both
     cover, to within 1% of their peak temperature."""
