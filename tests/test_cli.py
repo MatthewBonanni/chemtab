@@ -15,7 +15,7 @@ from chemtab.cli import main
 from chemtab.config import PRESETS, ConfigError, parse
 from chemtab.io import mallard
 from chemtab.mechanism import mechanism_path
-from chemtab.sources.zspace import BURNING, EXTINGUISHED
+from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED
 
 SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
 SMALL = SMALL.replace("tolerance = 1e-2", "grids = { SZ = { nodes = 4 }, LAMBDA = { nodes = 81 } }")
@@ -45,7 +45,7 @@ def test_presets_parse() -> None:
         (("tolerance = 1e-2", "grids = { Q = { nodes = 5 } }"), "unknown keys: table.grids.Q"),
         (("tolerance = 1e-2", "grids = { SZ = { nodes = 5, break = 0.2 } }"), "a power grid takes"),
         (('model = "fpv"', 'model = "fgm"'), "table.model"),
-        (('type = "zspace"', 'type = "premixed"'), "source.type"),
+        (('type = "counterflow_zspace"', 'type = "premixed"'), "source.type"),
         (("[source]", "[source]\npast_extinction = 1.0"), "source.past_extinction must exceed 1"),
         (("X = { H2 = 0.5, N2 = 0.5 }", "X = { H2 = -0.5 }"), "streams.fuel.X.H2"),
         (("[table]", '[table]\nprecision = "float16"'), "table.precision"),

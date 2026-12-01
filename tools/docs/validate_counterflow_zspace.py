@@ -1,10 +1,12 @@
 """Data of the validation page: Z-space S-curves against Cantera's counterflow flames.
 
-    uv run python tools/docs/validate_zspace.py counterflow h2 ch4   # Cantera counterflow references
-    uv run python tools/docs/validate_zspace.py zspace h2 ch4        # Z-space S-curves, grid convergence
-    uv run python tools/docs/validate_zspace.py shape h2 ch4  # with the counterflow's chi(Z)
+    uv run python tools/docs/validate_counterflow_zspace.py counterflow_cantera h2 ch4
+    uv run python tools/docs/validate_counterflow_zspace.py counterflow_zspace h2 ch4
+    uv run python tools/docs/validate_counterflow_zspace.py shape h2 ch4
 
-Each step writes tools/docs/data/<step>_<case>.json; tools/docs/zspace_figures.py draws the figures from
+The steps: Cantera's counterflow references; the counterflow Z-space solver's S-curves and grid
+convergence; and the solver with the counterflow's chi(Z). Each writes
+tools/docs/data/<step>_<case>.json; tools/docs/counterflow_zspace_figures.py draws the figures from
 those files alone.
 """
 
@@ -20,11 +22,11 @@ import cantera as ct
 import numpy as np
 
 from chemtab.mechanism import Stream, mechanism_path
-from chemtab.sources.zspace import (
+from chemtab.solvers.counterflow_zspace import (
     EXTINGUISHED,
     UNSTABLE,
     ContinuationSettings,
-    ZSpaceProblem,
+    CounterflowZspaceProblem,
     fold_from_points,
     s_curve,
     solve_fixed,
@@ -82,7 +84,7 @@ def counterflow(name: str) -> dict[str, Any]:
     gas = ct.Solution(mechanism_path(case["mechanism"]))
     gas.transport_model = "unity-Lewis-number"
     fuel = case["fuel"]
-    problem = ZSpaceProblem(gas, fuel, AIR, P, 11)
+    problem = CounterflowZspaceProblem(gas, fuel, AIR, P, 11)
     st, Z_st, wC = problem.streams, problem.Z_st, progress(gas, case["C"])
     gas.TPY = fuel.T, P, st.Y_fuel
     rho_f = gas.density
@@ -208,7 +210,7 @@ def zspace_curve(name: str, n_Z: int, profile: Any = None) -> dict[str, Any]:
     gas = ct.Solution(mechanism_path(case["mechanism"]))
     kwargs = {} if profile is None else dict(profile=profile)
     t0 = time.perf_counter()
-    problem = ZSpaceProblem(gas, case["fuel"], AIR, P, n_Z, **kwargs)
+    problem = CounterflowZspaceProblem(gas, case["fuel"], AIR, P, n_Z, **kwargs)
     sc = s_curve(problem)
     runtime = time.perf_counter() - t0
     wC = progress(gas, case["C"])
@@ -265,7 +267,7 @@ def reproduce(name: str, cf: dict[str, Any], index: int, n_Z: int = N_DEFAULT) -
     def profile(Z: np.ndarray, Z_st: float) -> np.ndarray:
         return np.interp(Z, PROFILE_Z, shape)
 
-    problem = ZSpaceProblem(gas, case["fuel"], AIR, P, n_Z, profile=profile)
+    problem = CounterflowZspaceProblem(gas, case["fuel"], AIR, P, n_Z, profile=profile)
     Zx, Yx = cf["Zx"], cf["Yx"]
     Y0 = np.stack([np.interp(problem.Z[1:-1], Zx, Yx[k]) for k in range(gas.n_species)], axis=1)
     lam = float(np.log(cf["chi_st"]))
@@ -330,8 +332,8 @@ def zspace(name: str) -> dict[str, Any]:
 
 def zspace_shape(name: str) -> dict[str, Any]:
     """The Z-space S-curve again, with the counterflow's chi(Z)/chi_st at its extinction in place of erfc."""
-    out: dict[str, Any] = json.loads((OUT / f"zspace_{name}.json").read_text())
-    cf = json.loads((OUT / f"counterflow_{name}.json").read_text())
+    out: dict[str, Any] = json.loads((OUT / f"counterflow_zspace_{name}.json").read_text())
+    cf = json.loads((OUT / f"counterflow_cantera_{name}.json").read_text())
     ext = next(p for p in cf["profiles"] if p["index"] == cf["extinction"]["index"])
     Zp, shape = np.asarray(cf["Z"]), np.asarray(ext["chi_shape"])
 
@@ -361,15 +363,15 @@ def dump(obj: Any, path: Path) -> None:
 def main(argv: list[str]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     step, names = argv[0], argv[1:] or list(CASES)
-    if step == "counterflow":
+    if step == "counterflow_cantera":
         for name in names:
-            dump(counterflow(name), OUT / f"counterflow_{name}.json")
-    elif step == "zspace":
+            dump(counterflow(name), OUT / f"counterflow_cantera_{name}.json")
+    elif step == "counterflow_zspace":
         for name in names:
-            dump(zspace(name), OUT / f"zspace_{name}.json")
+            dump(zspace(name), OUT / f"counterflow_zspace_{name}.json")
     elif step == "shape":
         for name in names:
-            dump(zspace_shape(name), OUT / f"zspace_{name}.json")
+            dump(zspace_shape(name), OUT / f"counterflow_zspace_{name}.json")
     else:
         raise SystemExit(__doc__)
 

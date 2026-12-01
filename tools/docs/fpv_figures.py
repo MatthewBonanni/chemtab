@@ -14,7 +14,7 @@ from matplotlib.figure import Figure
 
 from chemtab import api
 from chemtab.config import PRESETS, parse
-from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE
+from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 
 RESULT = api.build(parse(PRESETS["h2-air"]))
 TABLE = RESULT.table

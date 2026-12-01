@@ -151,7 +151,7 @@ def parse(text: str) -> Config:
     source = root.section("source")
     table = root.section("table")
     fuel, oxidizer = _stream(streams.section("fuel")), _stream(streams.section("oxidizer"))
-    source_type = source.get("type", str, "zspace")
+    source_type = source.get("type", str, "counterflow_zspace")
     if source_type not in SOURCES:
         raise ConfigError(f"source.type {source_type!r} is not one of {', '.join(map(repr, SOURCES))}")
     model = table.get("model", str, "fpv")
@@ -221,7 +221,7 @@ X = { O2 = 0.21, N2 = 0.79 }
 T = 300.0
 
 [source]
-type = "zspace"                     # steady flamelets in mixture-fraction space
+type = "counterflow_zspace"         # steady flamelets in mixture-fraction space
 pressure = 101325.0                 # Pa
 
 [table]
@@ -244,7 +244,7 @@ X = { O2 = 0.21, N2 = 0.79 }
 T = 300.0
 
 [source]
-type = "zspace"                     # steady flamelets in mixture-fraction space
+type = "counterflow_zspace"         # steady flamelets in mixture-fraction space
 pressure = 101325.0                 # Pa
 
 [table]

@@ -5,13 +5,13 @@ from scipy.interpolate import CubicSpline
 from scipy.optimize import brentq
 
 from chemtab.mechanism import Stream
-from chemtab.sources.zspace import (
+from chemtab.solvers.counterflow_zspace import (
     BURNING,
     EXTINGUISHED,
     UNSTABLE,
     ArclengthContinuation,
+    CounterflowZspaceProblem,
     FlameletOperator,
-    ZSpaceProblem,
     fold_from_points,
     s_curve,
     solve_fixed,
@@ -23,12 +23,12 @@ H2_N2 = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
 
 @pytest.fixture(scope="module")
 def h2_curve():
-    return s_curve(ZSpaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 101))
+    return s_curve(CounterflowZspaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 101))
 
 
 def test_jacobian_matches_finite_differences():
     """dF/dY (Cantera's ddCi, ddT and the chain rule through T(h, Y) and rho) and dF/dlambda."""
-    problem = ZSpaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 9)
+    problem = CounterflowZspaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 9)
     rng = np.random.default_rng(0)
     Y = np.abs(problem.equilibrium() + 1e-3 * rng.random((problem.op.n, problem.gas.n_species)))
     lam = np.log(100.0)
@@ -91,7 +91,7 @@ def test_stored_solutions_hold_on_a_refined_grid(h2_curve):
     problem = h2_curve.problem
     Z = problem.Z
     Zf = np.sort(np.concatenate([Z, 0.5 * (Z[1:] + Z[:-1])]))
-    fine = ZSpaceProblem(problem.gas, H2_N2, AIR, 101325.0, Zf)
+    fine = CounterflowZspaceProblem(problem.gas, H2_N2, AIR, 101325.0, Zf)
     cont = ArclengthContinuation(fine.op)
     pts = [p for p in h2_curve.points if p.branch <= UNSTABLE]
     worst = 0.0

@@ -17,7 +17,7 @@ from typing import Any
 import h5py
 import numpy as np
 
-from chemtab.sources.zspace import ContinuationResult, ContinuationState, Point
+from chemtab.solvers.counterflow_zspace import ContinuationResult, ContinuationState, Point
 
 FORMAT = "chemtab-flamelets"
 VERSION = 1
@@ -56,7 +56,7 @@ class FlameletStore:
 
 
 class CurveCheckpoint:
-    """One S-curve's group in the store; the Checkpoint of chemtab.sources.zspace.s_curve."""
+    """One S-curve's group in the store; the Checkpoint of chemtab.solvers.counterflow_zspace.s_curve."""
 
     def __init__(self, store: FlameletStore, key: str, settings: dict[str, Any]):
         self.store, self.key, self.settings = store, key, settings

@@ -15,16 +15,16 @@ The models and sources below are a first set; more of both are coming.
 
 **Sources** (`[source] type`):
 
-- `zspace`: chemtab's steady flamelet solver in mixture-fraction space. It traces the whole S-curve
+- `counterflow_zspace`: chemtab's steady flamelet solver in mixture-fraction space. It traces the whole S-curve
   (burning, unstable, and extinguished branches) by arc-length continuation.
-- `cantera_counterflow`: Cantera's counterflow diffusion flame solver, traced along the same three
+- `counterflow_cantera`: Cantera's counterflow diffusion flame solver, traced along the same three
   branches.
 
 Every source runs with any Cantera mechanism.
 
 **Compatibility:**
 
-| Model | `zspace` | `cantera_counterflow` |
+| Model | `counterflow_zspace` | `counterflow_cantera` |
 |---|---|---|
 | `fpv` | yes | yes |
 

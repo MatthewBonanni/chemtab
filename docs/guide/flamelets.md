@@ -18,17 +18,17 @@ vertical line at \(Z_{st}\).
 
 ## The problem
 
-`ZSpaceProblem` sets up one mechanism, two streams and a pressure:
+`CounterflowZspaceProblem` sets up one mechanism, two streams and a pressure:
 
 ```python
 import cantera as ct
 from chemtab.mechanism import Stream, mechanism_path
-from chemtab.sources.zspace import ZSpaceProblem
+from chemtab.solvers.counterflow_zspace import CounterflowZspaceProblem
 
 gas = ct.Solution(mechanism_path("ffcm2.yaml"))
 fuel = Stream({"CH4": 1.0}, 300.0)  # mole fractions, temperature in K
 air = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
-problem = ZSpaceProblem(gas, fuel, air, 101325.0, 201)
+problem = CounterflowZspaceProblem(gas, fuel, air, 101325.0, 201)
 ```
 
 | Argument | Meaning | Default |
@@ -50,7 +50,7 @@ The specific enthalpy is linear in \(Z\) between the two streams, and the proble
 ## Tracing the S-curve
 
 ```python
-from chemtab.sources.zspace import s_curve
+from chemtab.solvers.counterflow_zspace import s_curve
 
 curve = s_curve(problem)
 ```
@@ -97,7 +97,7 @@ count.
 - `curve.points`: the converged flamelets, along the burning branch to extinction, down the
   unstable branch, then along the extinguished branch from low to high \(\chi_{st}\). Each `Point`
   has `chi_st`, the interior mass fractions `Y` (nodes by species) and `branch`: `BURNING` (0),
-  `UNSTABLE` (1) or `EXTINGUISHED` (2), constants of `chemtab.sources.zspace`.
+  `UNSTABLE` (1) or `EXTINGUISHED` (2), constants of `chemtab.solvers.counterflow_zspace`.
 - `curve.branch(b)`: the points of one branch.
 - `curve.T`: the temperature of each flamelet on the whole grid, boundaries included.
 - `curve.reason`: why the continuation of the burning and unstable branches stopped.
@@ -122,7 +122,7 @@ def measured(Z, Z_st):
     return np.interp(Z, Z_data, shape_data)
 
 
-problem = ZSpaceProblem(gas, fuel, air, 101325.0, 201, profile=measured)
+problem = CounterflowZspaceProblem(gas, fuel, air, 101325.0, 201, profile=measured)
 ```
 
 The function must return 1 at \(Z_{st}\) for `chi_st` to keep its meaning. The

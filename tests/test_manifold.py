@@ -4,7 +4,7 @@ import pytest
 
 from chemtab.manifold import state_fields
 from chemtab.mechanism import Stream
-from chemtab.sources.zspace import ZSpaceSource
+from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
 
 P = 101325.0
 
@@ -69,5 +69,5 @@ reactions:
 
 def test_zspace_states_mass_fractions_are_never_negative():
     fuel, air = Stream({"H2": 0.5, "N2": 0.5}, 300.0), Stream({"O2": 0.21, "N2": 0.79}, 300.0)
-    states = ZSpaceSource(fuel, air, P, 31).solve(ct.Solution("h2o2.yaml"), "h2o2.yaml", "")
+    states = CounterflowZspaceSource(fuel, air, P, 31).solve(ct.Solution("h2o2.yaml"), "h2o2.yaml", "")
     assert states.Y.min() >= 0.0

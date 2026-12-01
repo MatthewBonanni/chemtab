@@ -13,8 +13,9 @@ import pytest
 from chemtab import api
 from chemtab.config import PRESETS, parse
 from chemtab.mechanism import Stream
-from chemtab.sources import zspace
-from chemtab.sources.zspace import SCurve, ZSpaceProblem, s_curve
+from chemtab.solvers import counterflow_zspace as zspace
+from chemtab.solvers.counterflow_zspace import CounterflowZspaceProblem, SCurve, s_curve, tracing
+from chemtab.sources import counterflow_zspace as source
 from chemtab.store import CurveCheckpoint, FlameletStore
 
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
@@ -22,8 +23,8 @@ H2_N2 = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
 SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
 
 
-def problem() -> ZSpaceProblem:
-    return ZSpaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 31)
+def problem() -> CounterflowZspaceProblem:
+    return CounterflowZspaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 31)
 
 
 def assert_same_curve(a: SCurve, b: SCurve) -> None:
@@ -65,7 +66,8 @@ def no_solving(monkeypatch: pytest.MonkeyPatch, allowed: int = 0) -> None:
             refuse()
         return solve_fixed(*args, **kwargs)
 
-    monkeypatch.setattr(zspace, "solve_fixed", fixed)
+    monkeypatch.setattr(tracing, "solve_fixed", fixed)
+    monkeypatch.setattr(source, "solve_fixed", fixed)
     monkeypatch.setattr(zspace.ArclengthContinuation, "corrector", refuse)
 
 
