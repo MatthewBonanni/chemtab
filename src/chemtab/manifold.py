@@ -14,7 +14,7 @@ import cantera as ct
 import numpy as np
 from numpy.typing import NDArray
 
-from chemtab.library import Library, weight_vector
+from chemtab.states import weight_vector
 
 Array = NDArray[np.float64]
 
@@ -113,12 +113,3 @@ def state_fields(
         same_sign = w_p * w_m > 0.0 and w_p * omega_C > 0.0
         out["T_A"][i] = t * t * np.log(w_p / w_m) / (2 * dT) if same_sign else 0.0
     return {name: v.reshape(shape) for name, v in out.items()}
-
-
-def library_fields(
-    gas: ct.Solution, library: Library, progress_weights: Mapping[str, float], species: Sequence[str]
-) -> dict[str, Array]:
-    """The fields of every flamelet of the library: (n_flamelets, n_Z) each."""
-    T = np.array([f.T for f in library.flamelets])
-    Y = np.array([f.Y for f in library.flamelets])
-    return state_fields(gas, T, Y, library.pressure, progress_weights, species)

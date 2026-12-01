@@ -29,7 +29,7 @@ def _init(args: argparse.Namespace) -> int:
 def _run(args: argparse.Namespace) -> int:
     try:
         config = load(args.config)
-        print(f"solving the S-curve of {config.mechanism} on {config.n_Z} nodes in Z", flush=True)
+        print(f"solving {config.source.describe()} with {config.mechanism}", flush=True)
         store = api.store_path(config, args.output) if not args.no_store else None
         if store is not None:
             print(f"  flamelet store {store}", flush=True)
@@ -39,14 +39,18 @@ def _run(args: argparse.Namespace) -> int:
     except ConfigError as e:
         print(f"{args.config}: {e}", file=sys.stderr)
         return 1
-    curve, report = result.curve, result.report
-    for name, b in (("burning", BURNING), ("unstable", UNSTABLE), ("extinguished", EXTINGUISHED)):
-        chi = [p.chi_st for p in curve.branch(b)]
-        if chi:
-            span = f"chi_st {min(chi):.4g} to {max(chi):.4g} 1/s"
-            print(f"  {name:12s} branch: {len(chi):4d} flamelets, {span}")
-    chi_ext, T_ext = api.extinction(curve)
-    print(f"  extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
+    states, report = result.states, result.report
+    labels = states.labels
+    if "chi_st" in labels and "branch" in labels:
+        for name, b in (("burning", BURNING), ("unstable", UNSTABLE), ("extinguished", EXTINGUISHED)):
+            chi = labels["chi_st"][labels["branch"] == b]
+            if len(chi):
+                span = f"chi_st {chi.min():.4g} to {chi.max():.4g} 1/s"
+                print(f"  {name:12s} branch: {len(chi):4d} flamelets, {span}")
+        chi_ext, T_ext = api.extinction(states)
+        print(f"  extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
+    else:
+        print(f"  {len(states)} states")
     kept = len(report.C_st) - report.dropped
     print(
         f"  the remap keeps {int(np.min(kept))} to {int(np.max(kept))} of {len(report.C_st)} flamelets "
@@ -57,9 +61,10 @@ def _run(args: argparse.Namespace) -> int:
     for k in range(0, len(errors), 6):
         print("    " + ", ".join(f"{name} {e:.2g}" for name, e in errors[k : k + 6]))
     off = result.off_table
+    where = ", ".join(f"{k} = {v:.4g}" for k, v in off.labels.items())
     verdict = "within" if off.passed else "NOT within"
     print(
-        f"  off-table flamelet at chi_st = {off.chi_st:.4g} 1/s: T0 within {100 * off.error:.2f}% of its "
+        f"  off-table state at {where}: T0 within {100 * off.error:.2f}% of its "
         f"peak, {verdict} {100 * api.OFF_TABLE_TOLERANCE:.1f}%"
     )
     path = args.output or config.output

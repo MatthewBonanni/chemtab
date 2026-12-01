@@ -19,7 +19,7 @@ chemtab check h2_fpv.h5        # every check of Mallard's table format
 three branches of the S-curve, the extinction point, the remap and the checks:
 
 ```text
-solving the S-curve of h2o2.yaml on 201 nodes in Z
+solving the S-curve on 201 nodes in Z with h2o2.yaml
   flamelet store h2_fpv.flamelets.h5
   grid 1: Z 17, SZ 9, LAMBDA 17 nodes, largest error 0.21 (Y_OH)
   grid 2: Z 56, SZ 21, LAMBDA 48 nodes, largest error 0.025 (Y_OH)
@@ -35,7 +35,7 @@ solving the S-curve of h2o2.yaml on 201 nodes in Z
     T_A 0.91, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.016, RHO0 0.0078, E0 0.0072
     GAMMA0 0.0069, T0 0.0065, KAPPA 0.0058, MU 0.0058, OMEGA_C 0.0038, Y_OH 0.0038
     HRR 0.0033, CP 0.0026, Y_H2O 0.0022, C_MAX 0.0022, R 0.0013, C_MIN 0
-  off-table flamelet at chi_st = 1497 1/s: T0 within 0.10% of its peak, within 0.5%
+  off-table state at chi_st = 1497, branch = 0: T0 within 0.10% of its peak, within 0.5%
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
@@ -59,7 +59,7 @@ It starts from a coarse grid (17 nodes in \(Z\), clustered below \(2 Z_{st}\), 9
 17 in \(\Lambda\)), measures in each interval of each axis the error between nodes along that axis
 alone, and splits every interval whose error exceeds a third of the tolerance, more where it errs
 more. The \(Z\) nodes are always flamelet nodes: between two of them the flamelets are linear, so
-\(Z\) cannot be refined past `flamelets.nodes`, and `run` says so when that limits the error. The
+\(Z\) cannot be refined past `source.nodes`, and `run` says so when that limits the error. The
 exponents `T_A` and `A_*` are reported but not controlled: they change abruptly where the source
 vanishes and would refine the grid without end.
 
@@ -108,12 +108,13 @@ T = 300.0                           # K
 X = { O2 = 0.21, N2 = 0.79 }
 T = 300.0
 
-[model]
-type = "fpv"
+[source]
+type = "zspace"                     # steady flamelets in mixture-fraction space
 pressure = 101325.0                 # Pa
-progress_variable = { H2O = 1.0 }   # mass-fraction weights; default from the fuel's elements
 
 [table]
+model = "fpv"
+progress_variable = { H2O = 1.0 }   # mass-fraction weights; default from the fuel's elements
 output = "h2_fpv.h5"
 species = ["OH", "H2O"]             # mass fractions stored for output, or "all"
 tolerance = 1e-2                    # largest interpolation error of the fields, relative to their range
@@ -124,20 +125,21 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `mechanism.file` | a Cantera mechanism: bundled with chemtab, shipped with Cantera, or a path ([Mechanisms](mechanisms.md)) | required |
 | `streams.fuel.X`, `streams.oxidizer.X` | mole fractions of each stream | required |
 | `streams.fuel.T`, `streams.oxidizer.T` | temperature of each stream (K) | required |
-| `model.type` | `"fpv"` | `"fpv"` |
-| `model.pressure` | pressure (Pa) | required |
-| `model.progress_variable` | weights of the species' mass fractions in \(C\) | `{ H2O = 1 }` without carbon, `{ CO2 = 1, CO = 1, H2O = 1, H2 = 1 }` with carbon |
+| `source.type` | where the states come from: `"zspace"` ([Sources and models](sources-and-models.md)) | `"zspace"` |
+| `source.pressure` | pressure (Pa) | required |
+| `source.nodes` | nodes in \(Z\) of the flamelets, from which the table's \(Z\) nodes are taken | 201 |
+| `source.chi_start` | the smallest \(\chi_{st}\) of the S-curve (1/s) | 0.01 |
+| `source.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
+| `source.max_angle` | largest turn of the S-curve's tangent in one continuation step (rad); smaller puts more flamelets where the curve bends, at extinction above all | 0.1 |
+| `source.max_dT` | largest temperature change in one continuation step, at any node (K) | 50 |
+| `source.store` | the [flamelet store](#the-flamelet-store)'s path, or `false` for none | next to the table |
+| `table.model` | what the table tabulates: `"fpv"` | `"fpv"` |
+| `table.progress_variable` | weights of the species' mass fractions in \(C\) | `{ H2O = 1 }` without carbon, `{ CO2 = 1, CO = 1, H2O = 1, H2 = 1 }` with carbon |
 | `table.output` | the table's path | required |
 | `table.species` | mass fractions stored for output, a list or `"all"`; the progress variable's species are always stored | `[]` |
 | `table.precision` | `"float64"` or `"float32"` for the fields; axes stay float64 | `"float64"` |
 | `table.tolerance` | largest interpolation error of each field but the exponents, relative to its range ([the table's grid](#the-tables-grid)) | 0.01 |
 | `table.grids.<axis>` | fixed nodes for the axis `Z`, `SZ` or `LAMBDA`: `nodes`, `kind` and its parameters | error-controlled |
-| `flamelets.nodes` | nodes in \(Z\) of the flamelets, from which the table's \(Z\) nodes are taken | 201 |
-| `flamelets.chi_start` | the smallest \(\chi_{st}\) of the S-curve (1/s) | 0.01 |
-| `flamelets.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
-| `flamelets.max_angle` | largest turn of the S-curve's tangent in one continuation step (rad); smaller puts more flamelets where the curve bends, at extinction above all | 0.1 |
-| `flamelets.max_dT` | largest temperature change in one continuation step, at any node (K) | 50 |
-| `flamelets.store` | the [flamelet store](#the-flamelet-store)'s path, or `false` for none | next to the table |
 
 The flamelets are at unity Lewis number, which the table records as its `transport`, and which is
 what Mallard's flamelet gas assumes.
@@ -147,7 +149,7 @@ what Mallard's flamelet gas assumes.
 `chemtab run` writes every flamelet it solves to a store next to the table, `h2_fpv.flamelets.h5`
 for `h2_fpv.h5`, and the next run reads them from it instead of solving them again. A store holds
 any number of S-curves, each under the SHA-256 of what determines it: the mechanism's checksum,
-Cantera's version, the streams, the pressure, the \(Z\) grid, and the `flamelets` keys. Changing a
+Cantera's version, the streams, the pressure, the \(Z\) grid, and the other `source` keys. Changing a
 `table` key reuses the S-curve; changing anything that determines it solves a new one beside it.
 Each continuation step is written as it is taken, so an interrupted run resumes from its last
 flamelet and takes the same steps it would have taken. Builds from the same store give bitwise
@@ -155,7 +157,7 @@ equal tables.
 
 A flamelet takes \(8 (n_Z - 2) K\) bytes for \(K\) species: the `h2-air` preset's 144 flamelets
 of 10 species on 201 nodes take 2.3 MB, and 100 FFCM-2 flamelets (96 species) on 201 nodes take
-15 MB. `flamelets.store` moves the store or turns it off (`store = false`),
+15 MB. `source.store` moves the store or turns it off (`store = false`),
 `chemtab run --no-store` neither reads nor writes it, and `api.build(config, store)` takes its path
 (`None` for none). Delete the file to solve everything again.
 
@@ -206,7 +208,7 @@ mallard.write(table, "h2_fpv.h5")
 assert mallard.check("h2_fpv.h5") == []
 ```
 
-`result.curve` is the S-curve the table came from, `result.report` lists the flamelets in the
-order of their label, how many each \((Z, S_Z)\) column dropped, and each field's interpolation
-error, and `result.off_table` is the off-table check. `table.lookup("T0", Z, SZ, C)` looks a field
-up as Mallard does.
+`result.states` are the flamelets the table came from (a `StateSet`, labeled by `chi_st` and
+`branch`), `result.report` lists them in the order of their label, how many each \((Z, S_Z)\)
+column dropped, and each field's interpolation error, and `result.off_table` is the off-table
+check. `table.lookup("T0", Z, SZ, C)` looks a field up as Mallard does.

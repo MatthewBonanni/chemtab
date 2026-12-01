@@ -2,10 +2,9 @@ import cantera as ct
 import numpy as np
 import pytest
 
-from chemtab.library import from_s_curve
 from chemtab.manifold import state_fields
 from chemtab.mechanism import Stream
-from chemtab.sources.zspace import ZSpaceProblem, s_curve
+from chemtab.sources.zspace import ZSpaceSource
 
 P = 101325.0
 
@@ -68,8 +67,7 @@ reactions:
     assert f["OMEGA_C"][0] > 0
 
 
-def test_library_mass_fractions_are_never_negative():
+def test_zspace_states_mass_fractions_are_never_negative():
     fuel, air = Stream({"H2": 0.5, "N2": 0.5}, 300.0), Stream({"O2": 0.21, "N2": 0.79}, 300.0)
-    problem = ZSpaceProblem(ct.Solution("h2o2.yaml"), fuel, air, P, 31)
-    library = from_s_curve(s_curve(problem), "h2o2.yaml")
-    assert min(float(f.Y.min()) for f in library.flamelets) >= 0.0
+    states = ZSpaceSource(fuel, air, P, 31).solve(ct.Solution("h2o2.yaml"), "h2o2.yaml", "")
+    assert states.Y.min() >= 0.0

@@ -99,32 +99,31 @@ DEFAULT_KINDS = {"Z": "piecewise", "SZ": "power", "LAMBDA": "uniform"}
 
 @dataclass(frozen=True)
 class Config:
-    """An FPV table's input: mechanism, streams, pressure, progress variable, flamelets and table options.
+    """A table's input: mechanism, streams, the source, and the table's model and options.
 
-    store: the flamelet store's path, True for the default next to the table, or False for none.
-    grids: the axes with fixed grids; the others are placed to meet tolerance.
+    source: the parsed [source] section, an instance of the source class its type names
+    (chemtab.sources.SOURCES). store: the source's store path, True for the default next to the
+    table, or False for none. grids: the axes with fixed grids; the others are placed to meet
+    tolerance.
     """
 
     mechanism: str
     fuel: Stream
     oxidizer: Stream
-    pressure: float
+    source: Any
     output: str
+    model: str = "fpv"
     progress_variable: dict[str, float] | None = None
     species: list[str] | str = field(default_factory=list)
     precision: str = "float64"
     tolerance: float = 1e-2
     grids: dict[str, GridInput] = field(default_factory=dict)
-    n_Z: int = 201
-    chi_start: float = 0.01
-    past_extinction: float = 3.0
-    max_angle: float = 0.1
-    max_dT: float = 50.0
     store: str | bool = True
     text: str = ""
 
 
-def _count(reader: Reader, key: str, default: Any, least: int) -> int:
+def count(reader: Reader, key: str, default: Any, least: int) -> int:
+    """The integer at key, default when it is absent; raises ConfigError below least."""
     n = reader.get(key, int, default)
     if n < least:
         raise ConfigError(f"{reader._key(key)} must be at least {least}, not {n}")
@@ -144,14 +143,20 @@ def parse(text: str) -> Config:
         root = Reader(tomllib.loads(text))
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"not valid TOML: {e}") from e
+    from chemtab.models import MODELS
+    from chemtab.sources import SOURCES
+
     mech = root.section("mechanism")
     streams = root.section("streams")
-    model = root.section("model")
+    source = root.section("source")
     table = root.section("table")
-    flamelets = root.section("flamelets", required=False)
-    model_type = model.get("type", str, "fpv")
-    if model_type != "fpv":
-        raise ConfigError(f"model.type {model_type!r} is not supported; supported: 'fpv'")
+    fuel, oxidizer = _stream(streams.section("fuel")), _stream(streams.section("oxidizer"))
+    source_type = source.get("type", str, "zspace")
+    if source_type not in SOURCES:
+        raise ConfigError(f"source.type {source_type!r} is not one of {', '.join(map(repr, SOURCES))}")
+    model = table.get("model", str, "fpv")
+    if model not in MODELS:
+        raise ConfigError(f"table.model {model!r} is not one of {', '.join(map(repr, MODELS))}")
     species = table.get("species", (list, str), [])
     if isinstance(species, str) and species != "all":
         raise ConfigError('table.species must be a list of species names or "all"')
@@ -175,28 +180,22 @@ def parse(text: str) -> Config:
             raise ConfigError(
                 f"table.grids.{axis}: a {kind} grid takes {list(PARAMETERS[kind])}, not {unknown}"
             )
-        grids[axis] = GridInput(kind, _count(g, "nodes", ..., 2), params)
+        grids[axis] = GridInput(kind, count(g, "nodes", ..., 2), params)
     config = Config(
         mechanism=mech.get("file", str),
-        fuel=_stream(streams.section("fuel")),
-        oxidizer=_stream(streams.section("oxidizer")),
-        pressure=model.number("pressure"),
+        fuel=fuel,
+        oxidizer=oxidizer,
+        source=SOURCES[source_type].parse(source, fuel, oxidizer),
         output=table.get("output", str),
-        progress_variable=model.composition("progress_variable", None),
+        model=model,
+        progress_variable=table.composition("progress_variable", None),
         species=species,
         precision=precision,
         tolerance=table.number("tolerance", 1e-2),
         grids=grids,
-        n_Z=_count(flamelets, "nodes", 201, 11),
-        chi_start=flamelets.number("chi_start", 0.01),
-        past_extinction=flamelets.number("past_extinction", 3.0),
-        max_angle=flamelets.number("max_angle", 0.1),
-        max_dT=flamelets.number("max_dT", 50.0),
-        store=flamelets.get("store", (bool, str), True),
+        store=source.get("store", (bool, str), True),
         text=text,
     )
-    if config.past_extinction <= 1.0:
-        raise ConfigError("flamelets.past_extinction must exceed 1")
     unused = root.unused()
     if unused:
         raise ConfigError(f"unknown keys: {', '.join(unused)}")
@@ -221,12 +220,13 @@ T = 300.0                           # K
 X = { O2 = 0.21, N2 = 0.79 }
 T = 300.0
 
-[model]
-type = "fpv"
+[source]
+type = "zspace"                     # steady flamelets in mixture-fraction space
 pressure = 101325.0                 # Pa
-progress_variable = { H2O = 1.0 }   # mass-fraction weights; default from the fuel's elements
 
 [table]
+model = "fpv"
+progress_variable = { H2O = 1.0 }   # mass-fraction weights; default from the fuel's elements
 output = "h2_fpv.h5"
 species = ["OH", "H2O"]             # mass fractions stored for output, or "all"
 tolerance = 1e-2                    # largest interpolation error of the fields, relative to their range
@@ -243,12 +243,13 @@ T = 300.0                           # K
 X = { O2 = 0.21, N2 = 0.79 }
 T = 300.0
 
-[model]
-type = "fpv"
+[source]
+type = "zspace"                     # steady flamelets in mixture-fraction space
 pressure = 101325.0                 # Pa
-progress_variable = { CO2 = 1.0, CO = 1.0, H2O = 1.0, H2 = 1.0 }
 
 [table]
+model = "fpv"
+progress_variable = { CO2 = 1.0, CO = 1.0, H2O = 1.0, H2 = 1.0 }
 output = "ch4_fpv.h5"
 species = ["OH", "CO", "CO2", "H2O"]
 tolerance = 1e-2                    # largest interpolation error of the fields, relative to their range

@@ -10,7 +10,9 @@
 
 ::: chemtab.mechanism
 
-::: chemtab.library
+::: chemtab.states
+
+::: chemtab.models
 
 ::: chemtab.manifold
 

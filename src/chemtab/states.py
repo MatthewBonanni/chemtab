@@ -1,0 +1,97 @@
+"""Thermochemical states: what a source solves and a table model tabulates.
+
+A StateSet holds states (T, Y) at one pressure on one coordinate's nodes, with named labels per state
+(for flamelets chi_st and branch) and what the model needs to know of the source: the mechanism, the
+streams of a non-premixed source and the source's settings. Nothing in it is specific to one source.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+import cantera as ct
+import numpy as np
+from numpy.typing import NDArray
+
+from chemtab.mechanism import Stream, StreamStates
+
+Array = NDArray[np.float64]
+
+
+@dataclass(frozen=True)
+class Streams:
+    """The two streams of a non-premixed source, their mass fractions and enthalpies, and Z_st."""
+
+    fuel: Stream
+    oxidizer: Stream
+    states: StreamStates
+
+    @property
+    def Z_st(self) -> float:
+        """The stoichiometric mixture fraction."""
+        return self.states.Z_st
+
+
+@dataclass(frozen=True)
+class StateSet:
+    """n states on n_points nodes of a coordinate: T (n, n_points), Y (n, n_points, n_species), and
+    each label an array (n,).
+
+    coordinate: the name of the coordinate ("Z" for flamelets), nodes: its nodes. settings: the
+    source's settings, which determine the states.
+    """
+
+    mechanism: str
+    pressure: float
+    coordinate: str
+    nodes: Array
+    T: Array
+    Y: Array
+    labels: dict[str, NDArray[Any]]
+    streams: Streams | None = None
+    settings: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        n, m = self.T.shape
+        if m != len(self.nodes) or self.Y.shape[:2] != (n, m):
+            raise ValueError(f"T {self.T.shape} and Y {self.Y.shape} do not match {len(self.nodes)} nodes")
+        for name, values in self.labels.items():
+            if values.shape != (n,):
+                raise ValueError(f"label {name}: shape {values.shape}, not ({n},)")
+
+    def __len__(self) -> int:
+        return len(self.T)
+
+    def select(self, keep: NDArray[Any]) -> StateSet:
+        """The states at the indices or mask keep, in that order."""
+        return StateSet(
+            self.mechanism,
+            self.pressure,
+            self.coordinate,
+            self.nodes,
+            self.T[keep],
+            self.Y[keep],
+            {k: v[keep] for k, v in self.labels.items()},
+            self.streams,
+            self.settings,
+        )
+
+    def progress(self, gas: ct.Solution, weights: Mapping[str, float]) -> Array:
+        """The progress variable C = sum_k w_k Y_k at every node of every state: (n, n_points)."""
+        return np.asarray(self.Y @ weight_vector(gas, weights))
+
+
+def weight_vector(gas: ct.Solution, weights: Mapping[str, float]) -> Array:
+    """Progress-variable weights by species name as a vector over the mechanism's species."""
+    w = np.zeros(gas.n_species)
+    for name, value in weights.items():
+        w[gas.species_index(name)] = value
+    return w
+
+
+def default_progress_variable(gas: ct.Solution) -> dict[str, float]:
+    """Y_H2O for hydrogen; Y_CO2 + Y_CO + Y_H2O + Y_H2 when the mechanism has carbon (Ihme & Pitsch)."""
+    names = ["CO2", "CO", "H2O", "H2"] if "C" in gas.element_names else ["H2O"]
+    return {name: 1.0 for name in names if name in gas.species_names}

@@ -35,18 +35,17 @@ def nearest(nodes: np.ndarray, values: tuple[float, ...]) -> list[int]:
 
 def s_curve(P: dict[str, Any]) -> Figure:
     """The table's flamelets: peak temperature and C_st against chi_st, all three branches."""
-    curve, r = RESULT.curve, RESULT.report
+    states, r = RESULT.states, RESULT.report
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
     colors = {BURNING: P["flame"], UNSTABLE: P["blue"], EXTINGUISHED: P["muted"]}
-    T_max = np.array([float(T.max()) for T in curve.T])
-    chi = np.array([p.chi_st for p in curve.points])
-    branch = np.array([p.branch for p in curve.points])
+    T_max = states.T.max(axis=1)
+    chi, branch = states.labels["chi_st"], states.labels["branch"]
     for b, ls, marker, name in BRANCHES:
         style = dict(ls=ls, lw=0.8, marker=marker, ms=3.0, mew=0, color=colors[b])
         m = branch == b
         axes[0].plot(chi[m], T_max[m], label=f"chemtab flamelets, {name} branch", **style)
-        m2 = r.branch == b
-        axes[1].plot(r.chi_st[m2], r.C_st[m2], **style)
+        m2 = r.labels["branch"] == b
+        axes[1].plot(r.labels["chi_st"][m2], r.C_st[m2], **style)
     for ax in axes:
         ax.set_xscale("log")
         ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
