@@ -258,6 +258,22 @@ def test_interpolation_error_of_a_field_quadratic_in_lambda() -> None:
     assert np.max(error.intervals["Z"]) < 1e-12 and np.max(error.intervals["SZ"]) < 1e-12
 
 
+def test_interpolation_error_sees_flamelets_closer_than_the_nodes() -> None:
+    """Two flamelets 1e-3 apart in C, the second hotter, both inside one LAMBDA interval and away from
+    its midpoint: the midpoints see no error, the flamelets the whole jump. Like the rich side of a
+    hydrogen flame at low pressure, where Y_H2O barely changes along the burning branch while T does."""
+    Zs = np.linspace(0.0, 1.0, 3)
+    c = np.array([0.0, 0.5, 0.995, 0.996, 1.0])
+    C = np.repeat(c[:, None], len(Zs), axis=1)
+    F = np.repeat(np.array([0.0, 0.5, 0.995, 2.0, 1.0])[:, None], len(Zs), axis=1)
+    manifold = fpv.Manifold(Zs, {"F": F}, C)
+    Z, SZ, LAMBDA = Zs, np.array([0.0, 1.0]), np.array([0.0, 0.5, 1.0])
+    axes = {"Z": Z, "SZ": SZ, "LAMBDA": LAMBDA}
+    error = fpv.interpolation_error(manifold, axes, manifold.evaluate(Z, SZ, LAMBDA), ["F"])
+    np.testing.assert_allclose(error.fields["F"], 2.0 - 0.996, rtol=1e-9)
+    np.testing.assert_allclose(error.intervals["LAMBDA"], [0.0, 2.0 - 0.996], atol=1e-9)
+
+
 def test_placement_meets_the_tolerance_and_refines_where_the_field_turns() -> None:
     """A field steep in LAMBDA around 0.8 and linear in Z: LAMBDA's nodes crowd there, Z's stay put."""
     n, Zs = 401, np.linspace(0.0, 1.0, 41)

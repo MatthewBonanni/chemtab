@@ -7,7 +7,7 @@ mean C.
 Flamelets at several pressures (labeled P) give a leading axis P, logarithmic, on whose nodes the
 tables share the other axes' nodes.
 The report gives each field's interpolation error: the table's multilinear lookup against the
-manifold at the midpoints between its nodes.
+manifold at the midpoints between its nodes and at the flamelets along LAMBDA.
 """
 
 from __future__ import annotations
@@ -112,7 +112,8 @@ def interpolation_error(
     block: int = 8,
 ) -> Errors:
     """The error of the table on axes (Z, SZ, LAMBDA), multilinear, against the manifold at the
-    midpoints of its intervals, relative to each field's range on the table's nodes.
+    midpoints of its intervals and, along LAMBDA, at the flamelets (_at_flamelets), relative to each
+    field's range on the table's nodes.
 
     table holds the table's values at the nodes. The bounds C_MIN and C_MAX are interpolated on
     (Z, SZ), every other field on all three axes; the manifold is evaluated `block` Z intervals at a
@@ -146,7 +147,47 @@ def interpolation_error(
                     target[i0:i1] = np.maximum(target[i0:i1], per)
                 else:
                     np.maximum(target, per, out=target)
+    flamelets = _at_flamelets(manifold, Z, SZ, LAMBDA, table)
+    for name, (error, per) in flamelets.items():
+        worst[name] = max(worst[name], error)
+        if name in controlled and scale[name] > 0:
+            np.maximum(intervals["LAMBDA"], per / scale[name], out=intervals["LAMBDA"])
     return Errors({n: worst[n] / scale[n] if scale[n] > 0 else 0.0 for n in coarse}, intervals)
+
+
+def _at_flamelets(
+    manifold: Manifold, Z: Array, SZ: Array, LAMBDA: Array, table: Remapped
+) -> dict[str, tuple[float, Array]]:
+    """Each field's largest error along LAMBDA at the table's (Z, SZ) nodes, at the flamelets the
+    remap keeps, and per LAMBDA interval. The manifold is piecewise linear in C between them and the
+    table piecewise linear between its LAMBDA nodes, so the largest error along LAMBDA is at one of
+    them, however narrow the C range of neighboring flamelets, which midpoints can miss."""
+    names = list(manifold.fields)
+    mean = integrate({"C": manifold.C, **manifold.fields}, manifold.Z, SZ, Z)
+    n_fl = manifold.C.shape[0]
+    C = mean.pop("C").reshape(n_fl, -1)
+    values = np.stack([mean[n].reshape(n_fl, -1) for n in names])
+    tabulated = np.stack([table.fields[n].reshape(-1, len(LAMBDA)) for n in names])
+    worst = np.zeros(len(names))
+    per = np.zeros((len(names), len(LAMBDA) - 1))
+    for j in range(C.shape[1]):
+        c = C[:, j]
+        keep = [0]
+        for i in range(1, n_fl):
+            if c[i] > c[keep[-1]]:
+                keep.append(i)
+        if len(keep) < 2:
+            continue
+        ck = c[keep]
+        lam = (ck - ck[0]) / (ck[-1] - ck[0])
+        k = np.clip(np.searchsorted(LAMBDA, lam, side="right") - 1, 0, len(LAMBDA) - 2)
+        t = (lam - LAMBDA[k]) / (LAMBDA[k + 1] - LAMBDA[k])
+        looked_up = tabulated[:, j, k] * (1.0 - t) + tabulated[:, j, k + 1] * t
+        error = np.abs(looked_up - values[:, keep, j])
+        worst = np.maximum(worst, error.max(axis=1))
+        for m in range(len(names)):
+            np.maximum.at(per[m], k, error[m])
+    return {n: (float(worst[m]), per[m]) for m, n in enumerate(names)}
 
 
 def measure(

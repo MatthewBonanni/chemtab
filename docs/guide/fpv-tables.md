@@ -44,9 +44,13 @@ before it. The extinguished branch and the mixing solution all sit at \(C = 0\) 
 streams, so they collapse to one; at \(S_Z = 1\) every flamelet has the same mean and one is kept.
 
 Two numbers say how accurate the table is. The **interpolation error** of each field is the
-largest difference, at the midpoints between the table's nodes, between Mallard's multilinear
-lookup in \((Z, S_Z, \Lambda)\) and the manifold the table samples, relative to the field's range;
-it is the error the grid adds to the flamelets'. The **off-table check** solves a burning flamelet
+largest difference between Mallard's multilinear lookup in \((Z, S_Z, \Lambda)\) and the
+manifold the table samples, relative to the field's range. It is measured at the midpoints between
+the table's nodes, and along \(\Lambda\) also at every flamelet the remap keeps. Between those
+flamelets, the manifold is linear in \(C\). Neighboring flamelets can lie much closer in \(C\)
+than the nodes of \(\Lambda\), as they do on the rich side of a hydrogen flame at low pressure,
+where \(Y_{H_2O}\) barely changes along the burning branch while \(T\) does. Midpoints alone then
+miss the error. This is the error the grid adds to the flamelets'. The **off-table check** solves a burning flamelet
 that the table was not built from, halfway across the widest step in peak temperature along the
 burning branch, and looks up its temperature in the table at its own \(Z\) and \(C\), \(S_Z = 0\);
 `run` fails if it errs by more than 0.5% of the flamelet's peak temperature.
