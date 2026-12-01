@@ -1,8 +1,9 @@
 """Sources from Cantera's one-dimensional flames, mapped onto a coordinate of the table's model.
 
-CanteraSource holds what every such source shares: the streams and pressure, a unity-Lewis copy of
-the mechanism (what the table's thermodynamics and Mallard's flamelet gas assume), and the mapping
-of a flame's states, on its own grid in x, onto mixture fraction. A source on another Cantera solver
+CanteraSource holds what every such source shares: the streams and pressure, a copy of the
+mechanism with the source's transport (unity Lewis number by default, what Mallard's flamelet gas
+assumes; mixture-averaged or multicomponent for differential diffusion), and the mapping of a
+flame's states, on its own grid in x, onto Bilger's mixture fraction. A source on another Cantera solver
 (a free or burner-stabilized premixed flame, a reactor) subclasses it with its own trace.
 
 CounterflowSource ("cantera_counterflow") traces the S-curve of a counterflow diffusion flame: the
@@ -29,6 +30,13 @@ from chemtab.states import StateSet, Streams, default_progress_variable, weight_
 
 Array = NDArray[np.float64]
 
+TRANSPORTS = {
+    "unity-lewis": "unity-Lewis-number",
+    "mixture-averaged": "mixture-averaged",
+    "multicomponent": "multicomponent",
+}
+"""The table's transport tags and Cantera's names of them."""
+
 
 @dataclass(frozen=True)
 class CanteraSource:
@@ -39,10 +47,15 @@ class CanteraSource:
     oxidizer: Stream
     pressure: float
     nodes: int = 201
+    transport: str = "unity-lewis"
+
+    def __post_init__(self) -> None:
+        if self.transport not in TRANSPORTS:
+            raise ConfigError(f"source.transport must be one of {', '.join(map(repr, TRANSPORTS))}")
 
     def solution(self, gas: ct.Solution) -> ct.Solution:
-        """The mechanism of gas with unity-Lewis-number transport."""
-        return ct.Solution(gas.source, gas.name, transport_model="unity-Lewis-number")
+        """The mechanism of gas with the source's transport model."""
+        return ct.Solution(gas.source, gas.name, transport_model=TRANSPORTS[self.transport])
 
     def streams(self, gas: ct.Solution) -> StreamStates:
         """The streams' mass fractions, enthalpies and Z_st."""
@@ -90,7 +103,7 @@ class _Flame:
 
 @dataclass(frozen=True)
 class CounterflowSource(CanteraSource):
-    """The "cantera_counterflow" source: unity-Lewis counterflow diffusion flames over the S-curve.
+    """The "cantera_counterflow" source: counterflow diffusion flames over the S-curve.
 
     width: the domain (m); mdot: the fuel inlet's mass flux (kg/(m^2 s)) of the first flame, the
     oxidizer's set for equal momentum; strain_factor: the inlet fluxes' factor per step of the
@@ -115,6 +128,7 @@ class CounterflowSource(CanteraSource):
             oxidizer,
             section.number("pressure"),
             count(section, "nodes", 201, 11),
+            section.get("transport", str, "unity-lewis"),
             section.number("width", 0.1),
             section.number("mdot", 0.01),
             section.number("strain_factor", 1.4),
@@ -139,6 +153,7 @@ class CounterflowSource(CanteraSource):
             "oxidizer": {"X": dict(self.oxidizer.X), "T": self.oxidizer.T},
             "pressure": self.pressure,
             "nodes": self.nodes,
+            "transport": self.transport,
             "width": self.width,
             "mdot": self.mdot,
             "strain_factor": self.strain_factor,
@@ -307,6 +322,7 @@ class CounterflowSource(CanteraSource):
             },
             Streams(self.fuel, self.oxidizer, st),
             self.settings(mechanism_sha256),
+            self.transport,
         )
 
     def off_table(self, gas: ct.Solution, states: StateSet) -> StateSet:
@@ -337,4 +353,5 @@ class CounterflowSource(CanteraSource):
             {"chi_st": np.array([flame.chi_st]), "branch": np.array([BURNING], dtype=np.int64)},
             states.streams,
             states.settings,
+            self.transport,
         )

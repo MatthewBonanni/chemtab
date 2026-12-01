@@ -34,8 +34,8 @@ non-premixed, and the settings that determine it, which are its store's key.
 
 ### The counterflow source
 
-`type = "cantera_counterflow"` solves Cantera's `CounterflowDiffusionFlame` in physical space with
-unity-Lewis-number transport. It traces the S-curve in three steps:
+`type = "cantera_counterflow"` solves Cantera's `CounterflowDiffusionFlame` in physical space,
+with unity-Lewis-number transport unless `transport` says otherwise. It traces the S-curve in three steps:
 
 1. The burning branch, by strain scaling: the inlet mass fluxes and the velocity profiles are scaled
    by `strain_factor` per step, until a step lowers the peak temperature by 100 K.
@@ -53,6 +53,7 @@ states just as it takes the Z-space source's.
 |---|---|---|
 | `source.pressure` | pressure (Pa) | required |
 | `source.nodes` | nodes in \(Z\) the flames are mapped onto | 201 |
+| `source.transport` | `"unity-lewis"`, `"mixture-averaged"` or `"multicomponent"` | `"unity-lewis"` |
 | `source.width` | the domain (m) | 0.1 |
 | `source.mdot` | the fuel inlet's mass flux of the first flame (kg/(m² s)); the oxidizer's is set for equal momentum | 0.01 |
 | `source.strain_factor` | the inlet fluxes' factor per step of the burning branch | 1.4 |
@@ -62,6 +63,16 @@ states just as it takes the Z-space source's.
 The counterflow source keeps no store, and its `width` and `mdot` must suit the flame: the first
 flame must burn and fit in the domain. The `h2-air` preset's streams work with the defaults. For
 methane in air, the [validation](../validation.md) cases use `width = 0.02` and `mdot = 0.2`.
+
+### Differential diffusion
+
+With `transport = "mixture-averaged"` or `"multicomponent"`, each species diffuses at its own rate,
+which the Z-space equations at unity Lewis number cannot represent. Enthalpy is then no longer
+linear in \(Z\), and the table records the transport model in its `transport` tag. For the
+diluted hydrogen flame, whose fuel's Lewis number is well below 1, the flames burn hotter and
+extinguish at a larger \(\chi_{st}\) (`tests/test_cantera.py`). Mallard reads such a table but
+warns, because its flamelet gas transports \(Z\), \(C\) and enthalpy at unity Lewis number
+(`W-TABLE-TRANSPORT`).
 
 ### Coverage and cost
 

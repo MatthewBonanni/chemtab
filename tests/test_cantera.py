@@ -73,3 +73,19 @@ def test_counterflow_input() -> None:
         parse(COUNTERFLOW.replace("[source]\n", "[source]\nstrain_factor = 1.0\n"))
     with pytest.raises(ConfigError, match="source.chi_start"):
         parse(COUNTERFLOW.replace("[source]\n", "[source]\nchi_start = 0.1\n"))
+
+
+def test_differential_diffusion(tmp_path: Path, results: tuple[api.Result, api.Result]) -> None:
+    """Mixture-averaged transport: the table records it and passes the format's checks, and the
+    diluted hydrogen flame, its fuel's Lewis number well below 1, burns hotter and extinguishes at a
+    larger chi_st than at unity Lewis number."""
+    _, unity = results
+    result = api.build(parse(COUNTERFLOW.replace("[source]\n", '[source]\ntransport = "mixture-averaged"\n')))
+    assert result.table.transport == "mixture-averaged"
+    mallard.write(result.table, tmp_path / "dd.h5")
+    assert mallard.check(tmp_path / "dd.h5") == []
+    assert result.off_table.passed
+    assert api.extinction(result.states)[0] > 1.1 * api.extinction(unity.states)[0]
+    assert result.states.T.max() > unity.states.T.max() + 50.0
+    with pytest.raises(ConfigError, match="source.transport"):
+        parse(COUNTERFLOW.replace("[source]\n", '[source]\ntransport = "unity-Lewis-number"\n'))
