@@ -27,6 +27,8 @@ def test_presets_parse() -> None:
     assert ch4.mechanism == "ffcm2.yaml" and ch4.progress_variable == {"CO2": 1, "CO": 1, "H2O": 1, "H2": 1}
     assert h2.n_SZ == 11 and h2.n_LAMBDA == 51 and h2.n_Z == 201 and h2.precision == "float64"
     assert h2.text == PRESETS["h2-air"]
+    # Without progress_variable the table takes the default from the fuel's elements
+    assert parse(PRESETS["h2-air"].replace("progress_variable = { H2O = 1.0 }", "")).progress_variable is None
 
 
 @pytest.mark.parametrize(
