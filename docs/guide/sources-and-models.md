@@ -30,7 +30,7 @@ model = "fpv"         # chemtab.models.MODELS
 
 A source returns a `StateSet` (`chemtab.states`): \(n\) states on the nodes of one coordinate,
 their temperature \((n, n_\mathrm{nodes})\) and full mass fractions
-\((n, n_\mathrm{nodes}, K)\), one pressure, named labels per state, the two streams when it is
+\((n, n_\mathrm{nodes}, K)\), one pressure (or a label `P` per state), named labels per state, the two streams when it is
 non-premixed, and the settings that determine it, which are its store's key.
 
 ### The counterflow source
@@ -52,7 +52,7 @@ states just as it takes those of `counterflow_zspace`.
 
 | Key | Meaning | Default |
 |---|---|---|
-| `source.pressure` | pressure (Pa) | required |
+| `source.pressure` | pressure (Pa), or a list of pressures for a [pressure axis](fpv-tables.md#several-pressures) | required |
 | `source.nodes` | nodes in \(Z\) the flames are mapped onto | 201 |
 | `source.width` | the domain (m) | 0.1 |
 | `source.mdot` | the fuel inlet's mass flux of the first flame (kg/(m² s)); the oxidizer's is set for equal momentum | 0.01 |

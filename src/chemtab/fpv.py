@@ -4,6 +4,8 @@ The flamelets, closed by the mixing solution, are ordered by C_st = C(Z_st). Eve
 flamelet is integrated over a beta PDF in Z at each node Z and normalized variance SZ of the table,
 and each (Z, SZ) column is remapped from that label to LAMBDA between the column's least and largest
 mean C.
+Flamelets at several pressures (labeled P) give a leading axis P, logarithmic, on whose nodes the
+tables share the other axes' nodes.
 The report gives each field's interpolation error: the table's multilinear lookup against the
 manifold at the midpoints between its nodes.
 """
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import cantera as ct
@@ -33,7 +36,8 @@ Array = NDArray[np.float64]
 class Report:
     """What the build did: the flamelets in the order of C_st with the source's labels (chi_st and
     branch for chemtab's flamelets, MIXING for the mixing solution), the flamelets dropped per (Z, SZ)
-    column, and the table's interpolation error per field (interpolation_error)."""
+    column, and the table's interpolation error per field (interpolation_error). On a P axis, the
+    flamelets of each pressure in turn, labeled P, and the dropped per (P, Z, SZ)."""
 
     C_st: Array
     labels: dict[str, Array]
@@ -145,12 +149,26 @@ def interpolation_error(
     return Errors({n: worst[n] / scale[n] if scale[n] > 0 else 0.0 for n in coarse}, intervals)
 
 
+def measure(
+    manifolds: Sequence[Manifold], axes: Mapping[str, Array], controlled: Collection[str]
+) -> tuple[list[Remapped], Errors]:
+    """The table of each manifold on axes, and their interpolation error: the largest over them."""
+    tables = [m.evaluate(*(axes[a] for a in AXES)) for m in manifolds]
+    each = [interpolation_error(m, axes, t, controlled) for m, t in zip(manifolds, tables, strict=True)]
+    errors = Errors(
+        {n: max(e.fields[n] for e in each) for n in each[0].fields},
+        {a: np.asarray(np.max([e.intervals[a] for e in each], axis=0), dtype=float) for a in AXES},
+    )
+    return tables, errors
+
+
 @dataclass(frozen=True)
 class Placed:
-    """Error-controlled axes: the nodes, the table's values on them, their error and the iterations."""
+    """Error-controlled axes: the nodes, each manifold's table on them, their error and the
+    iterations."""
 
     axes: dict[str, Array]
-    table: Remapped
+    tables: list[Remapped]
     errors: Errors
     iterations: int
 
@@ -159,7 +177,7 @@ STALL = 4
 
 
 def place(
-    manifold: Manifold,
+    manifolds: Sequence[Manifold],
     Z_st: float,
     tolerance: float,
     controlled: Collection[str],
@@ -168,7 +186,7 @@ def place(
     log: Callable[[str], None] | None = None,
 ) -> Placed:
     """Nodes for every axis not in fixed such that every controlled field's interpolation error is at
-    most tolerance.
+    most tolerance in every manifold (one per pressure, on the same Z nodes).
 
     Starts from Z piecewise uniform with half its intervals below 2 Z_st (at the nearest source
     nodes), SZ as (k / 8)^3 and LAMBDA uniform. Each iteration measures, in each interval of each
@@ -185,19 +203,19 @@ def place(
     """
     fixed = dict(fixed or {})
     free = [a for a in AXES if a not in fixed]
+    source_Z = manifolds[0].Z
     start = {
         "Z": Grid("piecewise", 17, {"break": min(2.0 * Z_st, 0.5), "fraction": 0.5}).nodes(),
         "SZ": Grid("power", 9, {"exponent": 3.0}).nodes(),
         "LAMBDA": Grid("uniform", 17).nodes(),
     }
     if "Z" not in fixed:
-        start["Z"] = manifold.Z[np.unique(np.abs(start["Z"][:, None] - manifold.Z[None, :]).argmin(axis=1))]
+        start["Z"] = source_Z[np.unique(np.abs(start["Z"][:, None] - source_Z[None, :]).argmin(axis=1))]
     axes = {a: np.asarray(fixed.get(a, start[a]), dtype=float) for a in AXES}
     saturated = False
     history: list[float] = []
     for iteration in range(1, max_iterations + 1):
-        table = manifold.evaluate(*(axes[a] for a in AXES))
-        errors = interpolation_error(manifold, axes, table, controlled)
+        tables, errors = measure(manifolds, axes, controlled)
         if log is not None:
             worst = max(controlled, key=lambda n: errors.fields[n])
             sizes = ", ".join(f"{a} {len(axes[a])}" for a in AXES)
@@ -215,12 +233,12 @@ def place(
                     log(f"the error stalls at {largest:.2g}: a jump of the remap that refining cannot remove")
                 elif saturated:
                     log("Z errs most between neighboring flamelet nodes; more source.nodes refine it")
-            return Placed(axes, table, errors, iteration)
+            return Placed(axes, tables, errors, iteration)
         for a in todo:
             ratio = errors.intervals[a] / (tolerance / 3.0)
             parts = np.where(ratio > 1.0, np.ceil(np.sqrt(ratio)), 1.0).astype(np.int64)
             if a == "Z":
-                nodes = _split_on(axes["Z"], parts, manifold.Z)
+                nodes = _split_on(axes["Z"], parts, source_Z)
                 saturated = len(nodes) == len(axes["Z"])
             else:
                 nodes = split(axes[a], parts)
@@ -281,6 +299,10 @@ def with_mixing(gas: ct.Solution, states: StateSet) -> StateSet:
     )
 
 
+def _field(name: str, table: Remapped) -> Array:
+    return table.fields[name]
+
+
 def _stream(gas: ct.Solution, Y: Array, T: float) -> Stream:
     return Stream(T, {gas.species_names[k]: float(y) for k, y in enumerate(Y) if y > 0.0})
 
@@ -324,56 +346,68 @@ def build(
     interpolation error of every controlled field (by default every field but the exponents T_A and
     A_*) is at most tolerance.
     """
-    missing = coverage(states)
-    if missing:
-        raise ValueError("the fpv model needs more flamelets: " + "; ".join(missing))
+    groups = states.pressures()
+    for p, group in groups:
+        missing = coverage(group)
+        if missing:
+            at = f" at {p:g} Pa" if len(groups) > 1 else ""
+            raise ValueError(f"the fpv model needs more flamelets{at}: " + "; ".join(missing))
     block = list(species) + [s for s in progress_weights if s not in species]
     streams = states.streams
     if streams is None:
         raise ValueError("the fpv model needs flamelets in Z with their streams")
-    states = with_mixing(gas, states)
     Z_st = streams.Z_st
-    C = states.progress(gas, progress_weights)
-    C_lab = np.array([np.interp(Z_st, states.nodes, c) for c in C])
-    order = np.argsort(C_lab, kind="stable")
-    states = states.select(order)
-    flat = state_fields(gas, states.T, states.Y, states.pressure, progress_weights, block)
-    manifold = Manifold(states.nodes, flat, C[order])
+    manifolds, C_st, labels = [], [], []
+    for p, group in groups:
+        group = with_mixing(gas, group)
+        C = group.progress(gas, progress_weights)
+        C_lab = np.array([np.interp(Z_st, group.nodes, c) for c in C])
+        order = np.argsort(C_lab, kind="stable")
+        group = group.select(order)
+        flat = state_fields(gas, group.T, group.Y, p, progress_weights, block)
+        manifolds.append(Manifold(group.nodes, flat, C[order]))
+        C_st.append(C_lab[order])
+        labels.append({**group.labels, "P": np.full(len(group), p)} if len(groups) > 1 else group.labels)
     grids = dict(grids or {})
     if controlled is None:
-        controlled = ["C_MIN", "C_MAX"] + [n for n in flat if n not in EXPONENTS]
+        controlled = ["C_MIN", "C_MAX"] + [n for n in manifolds[0].fields if n not in EXPONENTS]
     fixed = {a: g.nodes() for a, g in grids.items()}
     if len(fixed) == len(AXES):
-        r = manifold.evaluate(*(fixed[a] for a in AXES))
-        placed = Placed(fixed, r, interpolation_error(manifold, fixed, r, controlled), 0)
+        placed = Placed(fixed, *measure(manifolds, fixed, controlled), 0)
     else:
-        placed = place(manifold, Z_st, tolerance, controlled, fixed, log=log)
-    r = placed.table
+        placed = place(manifolds, Z_st, tolerance, controlled, fixed, log=log)
     Z, SZ, LAMBDA = (placed.axes[a] for a in AXES)
+    lead: tuple[str, ...] = ("P",) if len(groups) > 1 else ()
+
+    def stacked(values: Callable[[Remapped], NDArray[Any]]) -> NDArray[Any]:
+        v = [values(t) for t in placed.tables]
+        return np.stack(v) if lead else v[0]
 
     def grid(a: str) -> dict[str, Any]:
         if a in grids:
             return {"grid": grids[a].kind, "grid_parameters": dict(grids[a].parameters)}
         return {"grid": "error-controlled", "grid_parameters": {"tolerance": tolerance}}
 
-    full = ("Z", "SZ", "LAMBDA")
     fields = {
-        "C_MIN": Field(r.C_MIN, ("Z", "SZ"), "1"),
-        "C_MAX": Field(r.C_MAX, ("Z", "SZ"), "1"),
+        "C_MIN": Field(stacked(lambda t: t.C_MIN), (*lead, "Z", "SZ"), "1"),
+        "C_MAX": Field(stacked(lambda t: t.C_MAX), (*lead, "Z", "SZ"), "1"),
     }
-    for name, values in r.fields.items():
-        fields[name] = Field(values, full, UNITS.get(name, "1"))
+    for name in placed.tables[0].fields:
+        fields[name] = Field(stacked(partial(_field, name)), (*lead, *AXES), UNITS.get(name, "1"))
+    pressures = np.array([p for p, _ in groups])
+    axes = {"P": Axis(pressures, "Pa", "P", "log")} if lead else {}
     table = Table(
         model="fpv",
         thermodynamics="saghafian2015",
         axes={
+            **axes,
             "Z": Axis(Z, "1", "Z", "identity", **grid("Z")),
             "SZ": Axis(SZ, "1", "ZVAR", "normalized-variance", of="Z", **grid("SZ")),
             "LAMBDA": Axis(LAMBDA, "1", "C", "bounds", **grid("LAMBDA")),
         },
         fields=fields,
         species=block,
-        pressure=states.pressure,
+        pressure=None if lead else states.pressure,
         transport="unity-lewis",
         stoichiometric_mixture_fraction=Z_st,
         progress_variable=dict(progress_weights),
@@ -384,4 +418,10 @@ def build(
         provenance=provenance,
         pdf={"Z": "beta", "SZ": "none", "LAMBDA": "delta"},
     )
-    return table, Report(np.asarray(C_lab[order]), dict(states.labels), r.dropped, placed.errors.fields)
+    report = Report(
+        np.concatenate(C_st),
+        {k: np.concatenate([lab[k] for lab in labels]) for k in labels[0]},
+        stacked(lambda t: t.dropped),
+        placed.errors.fields,
+    )
+    return table, report

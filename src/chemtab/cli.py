@@ -40,20 +40,29 @@ def _run(args: argparse.Namespace) -> int:
         print(f"{args.config}: {e}", file=sys.stderr)
         return 1
     states, report = result.states, result.report
-    labels = states.labels
-    if "chi_st" in labels and "branch" in labels:
-        for name, b in (("burning", BURNING), ("unstable", UNSTABLE), ("extinguished", EXTINGUISHED)):
-            chi = labels["chi_st"][labels["branch"] == b]
-            if len(chi):
-                span = f"chi_st {chi.min():.4g} to {chi.max():.4g} 1/s"
-                print(f"  {name:12s} branch: {len(chi):4d} flamelets, {span}")
-        chi_ext, T_ext = api.extinction(states)
-        print(f"  extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
+    for p, group in states.pressures():
+        if "P" in states.labels:
+            print(f"  at {p:g} Pa:")
+        labels = group.labels
+        if "chi_st" in labels and "branch" in labels:
+            for name, b in (("burning", BURNING), ("unstable", UNSTABLE), ("extinguished", EXTINGUISHED)):
+                chi = labels["chi_st"][labels["branch"] == b]
+                if len(chi):
+                    span = f"chi_st {chi.min():.4g} to {chi.max():.4g} 1/s"
+                    print(f"  {name:12s} branch: {len(chi):4d} flamelets, {span}")
+            chi_ext, T_ext = api.extinction(group)
+            print(f"  extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
+        else:
+            print(f"  {len(group)} states")
+    if "P" in report.labels:
+        n = np.unique(report.labels["P"], return_counts=True)[1]
+        kept = n[:, None, None] - report.dropped
     else:
-        print(f"  {len(states)} states")
-    kept = len(report.C_st) - report.dropped
+        n = np.array([len(report.C_st)])
+        kept = n[0] - report.dropped
+    total = f"{n[0]}" if len(set(n.tolist())) == 1 else f"{n.min()} to {n.max()}"
     print(
-        f"  the remap keeps {int(np.min(kept))} to {int(np.max(kept))} of {len(report.C_st)} flamelets "
+        f"  the remap keeps {int(np.min(kept))} to {int(np.max(kept))} of {total} flamelets "
         f"per (Z, SZ) column, median {int(np.median(kept))}"
     )
     errors = sorted(report.interpolation_error.items(), key=lambda kv: -kv[1])
@@ -73,10 +82,15 @@ def _run(args: argparse.Namespace) -> int:
         return 1
     if problems:
         print(f"{path} fails the table format's checks:", file=sys.stderr)
-        for p in problems:
-            print(f"  {p}", file=sys.stderr)
+        for problem in problems:
+            print(f"  {problem}", file=sys.stderr)
         return 1
-    print(f"wrote {path}; it passes every check of Mallard's table format")
+    unread = mallard.unread(path)
+    if unread:
+        print(f"wrote {path}; it passes every check of the table format, but Mallard does not read yet")
+        print(f"  {', '.join(unread)}")
+    else:
+        print(f"wrote {path}; it passes every check of Mallard's table format")
     return 0
 
 
@@ -90,7 +104,8 @@ def _check(args: argparse.Namespace) -> int:
             for p in problems:
                 print(f"  {p}", file=sys.stderr)
         else:
-            print(f"{path}: valid")
+            unread = mallard.unread(path)
+            print(f"{path}: valid" + (f"; Mallard does not read yet: {', '.join(unread)}" if unread else ""))
     return status
 
 
@@ -99,7 +114,8 @@ def _info(args: argparse.Namespace) -> int:
         a = f.attrs
         print(
             f"{args.table}: {a.get('format')} version {a.get('version')}, model {a.get('model')}, "
-            f"thermodynamics {a.get('thermodynamics')}, pressure {a.get('pressure')} Pa"
+            f"thermodynamics {a.get('thermodynamics')}"
+            + (f", pressure {a.get('pressure')} Pa" if "pressure" in a else "")
         )
         for name in f.get("axes", {}):
             d = f["axes"][name]

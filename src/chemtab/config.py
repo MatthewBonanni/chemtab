@@ -118,6 +118,7 @@ class Config:
     precision: str = "float64"
     tolerance: float = 1e-2
     grids: dict[str, GridInput] = field(default_factory=dict)
+    pressures: tuple[float, ...] | None = None
     store: str | bool = True
     text: str = ""
 
@@ -137,6 +138,18 @@ def _stream(reader: Reader) -> Stream:
     return Stream(X, reader.number("T"))
 
 
+def _pressures(source: Reader) -> tuple[float, ...] | None:
+    """The pressures source.pressure lists, after which the source reads the first; None for one."""
+    if not isinstance(source.data.get("pressure"), list):
+        return None
+    values = source.get("pressure", list)
+    numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values)
+    if len(values) < 2 or not numbers or not all(0 < a < b for a, b in zip(values, values[1:], strict=False)):
+        raise ConfigError("source.pressure must be a number or at least 2 increasing positive numbers")
+    source.data = {**source.data, "pressure": float(values[0])}
+    return tuple(float(v) for v in values)
+
+
 def parse(text: str) -> Config:
     """A Config from TOML text; raises ConfigError on a missing, mistyped or unused key."""
     try:
@@ -151,10 +164,13 @@ def parse(text: str) -> Config:
     source = root.section("source")
     table = root.section("table")
     fuel, oxidizer = _stream(streams.section("fuel")), _stream(streams.section("oxidizer"))
+    pressures = _pressures(source)
     source_type = source.get("type", str, "counterflow_zspace")
     if source_type not in SOURCES:
         raise ConfigError(f"source.type {source_type!r} is not one of {', '.join(map(repr, SOURCES))}")
     model = table.get("model", str, "fpv")
+    if pressures is not None and not SOURCES[source_type].any_pressure:
+        raise ConfigError(f"source.pressure: a {source_type} source takes one pressure")
     if model not in MODELS:
         raise ConfigError(f"table.model {model!r} is not one of {', '.join(map(repr, MODELS))}")
     species = table.get("species", (list, str), [])
@@ -193,6 +209,7 @@ def parse(text: str) -> Config:
         precision=precision,
         tolerance=table.number("tolerance", 1e-2),
         grids=grids,
+        pressures=pressures,
         store=source.get("store", (bool, str), True),
         text=text,
     )

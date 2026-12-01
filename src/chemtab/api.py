@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -20,7 +20,7 @@ from chemtab.io import mallard
 from chemtab.mechanism import mechanism_path
 from chemtab.models import MODELS
 from chemtab.solvers.counterflow_zspace import fold
-from chemtab.states import StateSet, default_progress_variable
+from chemtab.states import StateSet, at_pressures, default_progress_variable
 from chemtab.table import Provenance, Table
 
 OFF_TABLE_TOLERANCE = 0.005
@@ -42,7 +42,9 @@ class OffTable:
 
 @dataclass(frozen=True)
 class Result:
-    """A built table with the states it came from, the build's report and the off-table check."""
+    """A built table with the states it came from (labeled P on a P axis), the build's report and the
+    off-table check: on a P axis the worst of each pressure's and one at the geometric mean of the
+    widest interval of P, whose states the source solves for it."""
 
     table: Table
     states: StateSet
@@ -138,28 +140,42 @@ def build(
         if unknown:
             raise ConfigError(f"table.species {unknown} are not in {config.mechanism}")
     prov = provenance(config)
-    states = config.source.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store))
+    sources = [replace(config.source, pressure=p) for p in config.pressures or (config.source.pressure,)]
+    solved = [s.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store)) for s in sources]
+    states = solved[0] if len(solved) == 1 else at_pressures(solved)
     Z_st = states.streams.Z_st if states.streams is not None else 0.5
     grids = {a: grid(a, g, Z_st) for a, g in config.grids.items()}
     table, report = MODELS[config.model](
         gas, states, weights, species, prov, grids=grids, tolerance=config.tolerance, log=log
     )
-    return Result(table, states, report, off_table(config.source.off_table(gas, states), gas, table))
+    checks = [
+        off_table(source.off_table(gas, s), gas, table) for source, s in zip(sources, solved, strict=True)
+    ]
+    if len(sources) > 1:
+        lnP = np.log([s.pressure for s in sources])
+        k = int(np.argmax(np.diff(lnP)))
+        between = replace(config.source, pressure=float(np.exp(0.5 * (lnP[k] + lnP[k + 1]))))
+        middle = between.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store))
+        checks.append(off_table(between.off_table(gas, middle), gas, table))
+    return Result(table, states, report, max(checks, key=lambda c: c.error))
 
 
 def off_table(extra: StateSet, gas: ct.Solution, table: Table) -> OffTable:
     """Compare the temperature of a state the table did not see with the table's T0 at its own Z and
-    C, S_Z = 0."""
+    C, S_Z = 0, and its pressure on a P axis (then a label P)."""
     T = extra.T[0]
     C = extra.progress(gas, table.progress_variable)[0]
-    looked_up = table.lookup("T0", extra.nodes, np.zeros_like(extra.nodes), C)
+    P = extra.pressure if "P" in table.axes else None
+    looked_up = table.lookup("T0", extra.nodes, np.zeros_like(extra.nodes), C, P)
     labels = {k: float(v[0]) for k, v in extra.labels.items()}
+    if P is not None:
+        labels["P"] = P
     return OffTable(labels, float(np.max(np.abs(looked_up - T)) / np.max(T)))
 
 
 def extinction(states: StateSet) -> tuple[float, float]:
     """chi_st (1/s) and peak temperature (K) at the extinction turning point of flamelets labeled by
-    chi_st and branch, in the order of the S-curve."""
+    chi_st and branch, in the order of the S-curve, at one pressure."""
     lam, T = fold(np.log(states.labels["chi_st"]), states.labels["branch"], states.T.max(axis=1))
     return float(np.exp(lam)), T
 

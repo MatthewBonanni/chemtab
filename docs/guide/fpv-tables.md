@@ -128,7 +128,7 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `streams.fuel.X`, `streams.oxidizer.X` | mole fractions of each stream | required |
 | `streams.fuel.T`, `streams.oxidizer.T` | temperature of each stream (K) | required |
 | `source.type` | where the states come from: `"counterflow_zspace"` ([Sources and models](sources-and-models.md)) | `"counterflow_zspace"` |
-| `source.pressure` | pressure (Pa) | required |
+| `source.pressure` | pressure (Pa), or a list of pressures for a [pressure axis](#several-pressures) | required |
 | `source.nodes` | nodes in \(Z\) of the flamelets, from which the table's \(Z\) nodes are taken | 201 |
 | `source.chi_start` | the smallest \(\chi_{st}\) of the S-curve (1/s) | 0.01 |
 | `source.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
@@ -145,6 +145,23 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 
 The flamelets are at unity Lewis number, which the table records as its `transport`, and which is
 what Mallard's flamelet gas assumes.
+
+## Several pressures
+
+A list of increasing pressures, `pressure = [50000.0, 101325.0, 200000.0]`, solves the source at each
+and adds a leading axis `P` to the table: `P`, `Z`, `SZ`, `LAMBDA`, logarithmic in \(P\), with
+`C_MIN` and `C_MAX` on `(P, Z, SZ)` and no root `pressure`. The \(Z\), \(S_Z\) and
+\(\Lambda\) nodes are shared: they are placed so that every pressure's table meets the tolerance.
+The off-table check runs at every pressure, and once more between pressures. That check solves
+the source at the geometric mean of the widest interval of \(P\) and compares the table's lookup,
+linear in \(\ln P\), with it. When this check fails, the pressures are too far apart.
+
+For the `h2-air` preset on 61 nodes at 0.5, 1 and 2 atm, the worst off-table error is 0.45% of the
+peak temperature, at 0.5 atm, and 0.25% between pressures.
+
+The `counterflow_zspace` and `counterflow_cantera` sources take a list; `precomputed` takes one
+pressure. The pressure axis is an extension of the table format that Mallard does not read yet.
+`chemtab check` and `chemtab run` say so.
 
 ## The flamelet store
 

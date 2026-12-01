@@ -3,7 +3,8 @@
 The specification is Mallard's docs/design/table_format.md; check() implements its section 7 for the
 fpv model with saghafian2015 thermodynamics, plus the consistency checks of mallard#1533 (progress
 variable species in the block, C from the bounds equal to sum_k w_k Y_k, stream mass fractions summing
-to one).
+to one), and the extensions its section 5.3 reserves as chemtab writes them: a leading pressure axis
+P. unread() names the extensions a table uses that Mallard does not read yet.
 """
 
 from __future__ import annotations
@@ -72,7 +73,8 @@ def write(table: Table, path: str | Path, precision: str = "float64") -> None:
         f.attrs["thermodynamics"] = table.thermodynamics
         f.attrs["species"] = _string_array(table.species)
         f.attrs["axes"] = _string_array(list(table.axes))
-        f.attrs["pressure"] = float(table.pressure)
+        if table.pressure is not None:
+            f.attrs["pressure"] = float(table.pressure)
         scales = {}
         for name, axis in table.axes.items():
             d = f.create_dataset(f"axes/{name}", data=np.asarray(axis.nodes, dtype=np.float64))
@@ -177,7 +179,7 @@ def read(path: str | Path) -> Table:
             axes,
             fields,
             _strings(f.attrs["species"]) if len(f.attrs["species"]) else [],
-            float(f.attrs["pressure"]),
+            float(f.attrs["pressure"]) if "pressure" in f.attrs else None,
             str(md.attrs["transport"]),
             float(md.attrs["stoichiometric_mixture_fraction"]),
             {k: float(v) for k, v in md["progress_variable"].attrs.items()},
@@ -204,8 +206,16 @@ def _is_string(x: Any) -> bool:
     return isinstance(x, (str, bytes))
 
 
+def unread(path: str | Path) -> list[str]:
+    """The extensions of the format the table uses that Mallard does not read yet."""
+    with h5py.File(path, "r") as f:
+        names = _strings(f.attrs.get("axes", []))
+    return ["a pressure axis P"] if "P" in names else []
+
+
 def check(path: str | Path) -> list[str]:
-    """Every reason Mallard would refuse the table (empty when it reads it), independently of Mallard."""
+    """Every way the table breaks the format (empty when it conforms), independently of Mallard;
+    Mallard also refuses the extensions unread() names."""
     p = _Problems()
     try:
         f = h5py.File(path, "r")
@@ -246,6 +256,8 @@ def _check(f: h5py.File, p: _Problems) -> None:
             _is_number(a.get("pressure")) and float(a["pressure"]) > 0,
             "root attribute pressure is not positive",
         )
+    else:
+        p.need("pressure" not in a, "root attribute pressure must be absent on a P axis")
     axes = _check_axes(f, axis_names, p)
     weights = _check_model_data(f, p)
     _check_provenance(f, p)
@@ -278,10 +290,17 @@ def _check_axes(f: h5py.File, names: list[str], p: _Problems) -> dict[str, np.nd
                 d.attrs.get("of") in names[:i],
                 f"{where}: normalized-variance must name an earlier axis in of",
             )
-    if names[:3] == [n for n, *_ in FPV_AXES] and len(names) == 3:
-        for (name, quantity, transform, of), nodes in zip(
-            FPV_AXES, (axes.get(n) for n in names), strict=True
-        ):
+    lead = names[:1] == ["P"]
+    if lead and "P" in axes:
+        d = f["axes/P"]
+        p.need(d.attrs.get("units") == "Pa", "/axes/P: units must be 'Pa'")
+        p.need(d.attrs.get("quantity") == "P", "/axes/P: quantity must be 'P'")
+        p.need(d.attrs.get("transform") == "log", "/axes/P: transform must be 'log'")
+        p.need(bool(axes["P"][0] > 0), "/axes/P: nodes must be positive")
+    rest = names[1:] if lead else names
+    p.need("P" not in rest, "a P axis must come first")
+    if rest == [n for n, *_ in FPV_AXES]:
+        for (name, quantity, transform, of), nodes in zip(FPV_AXES, (axes.get(n) for n in rest), strict=True):
             d = f[f"axes/{name}"]
             where = f"/axes/{name}"
             p.need(d.attrs.get("units") == "1", f"{where}: units must be '1'")
@@ -297,7 +316,7 @@ def _check_axes(f: h5py.File, names: list[str], p: _Problems) -> dict[str, np.nd
             else:
                 p.need(nodes[-1] == 1.0, f"{where}: last node must be exactly 1")
     elif f.attrs.get("model") == "fpv":
-        p.append("fpv axes must be Z, SZ, LAMBDA in this order")
+        p.append("fpv axes must be Z, SZ, LAMBDA in this order, optionally after P")
     return axes
 
 

@@ -1,14 +1,15 @@
 """Thermochemical states: what a source solves and a table model tabulates.
 
-A StateSet holds states (T, Y) at one pressure on one coordinate's nodes, with named labels per state
-(for flamelets chi_st and branch) and what the model needs to know of the source: the mechanism, the
-streams of a non-premixed source and the source's settings. Nothing in it is specific to one source.
+A StateSet holds states (T, Y) on one coordinate's nodes, with named labels per state (for
+flamelets chi_st and branch), all at one pressure or each at its label P, and what the model needs to
+know of the source: the mechanism, the streams of a non-premixed source and the source's settings.
+Nothing in it is specific to one source.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import cantera as ct
@@ -39,8 +40,9 @@ class StateSet:
     """n states on n_points nodes of a coordinate: T (n, n_points), Y (n, n_points, n_species), and
     each label an array (n,).
 
-    coordinate: the name of the coordinate ("Z" for flamelets), nodes: its nodes. settings: the
-    source's settings, which determine the states.
+    coordinate: the name of the coordinate ("Z" for flamelets), nodes: its nodes. pressure (Pa): of
+    every state, unless a label P gives each state's own. settings: the source's settings, which
+    determine the states.
     """
 
     mechanism: str
@@ -66,21 +68,42 @@ class StateSet:
 
     def select(self, keep: NDArray[Any]) -> StateSet:
         """The states at the indices or mask keep, in that order."""
-        return StateSet(
-            self.mechanism,
-            self.pressure,
-            self.coordinate,
-            self.nodes,
-            self.T[keep],
-            self.Y[keep],
-            {k: v[keep] for k, v in self.labels.items()},
-            self.streams,
-            self.settings,
+        return replace(
+            self, T=self.T[keep], Y=self.Y[keep], labels={k: v[keep] for k, v in self.labels.items()}
         )
+
+    def pressures(self) -> list[tuple[float, StateSet]]:
+        """The states by pressure, ascending: each pressure with its states at it, without the P label."""
+        if "P" not in self.labels:
+            return [(self.pressure, self)]
+        out = []
+        for p in np.unique(self.labels["P"]):
+            group = self.select(np.flatnonzero(self.labels["P"] == p))
+            labels = {k: v for k, v in group.labels.items() if k != "P"}
+            out.append((float(p), replace(group, pressure=float(p), labels=labels)))
+        return out
 
     def progress(self, gas: ct.Solution, weights: Mapping[str, float]) -> Array:
         """The progress variable C = sum_k w_k Y_k at every node of every state: (n, n_points)."""
         return np.asarray(self.Y @ weight_vector(gas, weights))
+
+
+def at_pressures(sets: Sequence[StateSet]) -> StateSet:
+    """States at several pressures as one StateSet, each labeled by its pressure P; on the same nodes,
+    with the same labels, streams and settings but for the pressure (the first set's are kept)."""
+    first = sets[0]
+    for s in sets[1:]:
+        if not np.array_equal(s.nodes, first.nodes) or s.labels.keys() != first.labels.keys():
+            raise ValueError("states at different pressures must share their nodes and labels")
+    labels = {k: np.concatenate([s.labels[k] for s in sets]) for k in first.labels}
+    labels["P"] = np.concatenate([np.full(len(s), s.pressure) for s in sets])
+    return replace(
+        first,
+        T=np.concatenate([s.T for s in sets]),
+        Y=np.concatenate([s.Y for s in sets]),
+        labels=labels,
+        settings={**first.settings, "pressure": [s.pressure for s in sets]},
+    )
 
 
 def onto_z(streams: Streams, Z: Array, T: Array, Y: Array, nodes: Array) -> tuple[Array, Array]:
