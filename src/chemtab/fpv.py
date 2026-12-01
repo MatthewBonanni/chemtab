@@ -1,8 +1,9 @@
-"""The fpv model: a flamelet library -> a table on (Z, SZ, LAMBDA) in Mallard's format.
+"""The fpv model: flamelets in Z (a StateSet) -> a table on (Z, SZ, LAMBDA) in Mallard's format.
 
-Every field of every flamelet is integrated over a beta PDF in Z at each node of the library's Z grid
-(the table's Z axis) and each normalized variance SZ; the flamelets are ordered by C_st, and each
-(Z, SZ) column is remapped from that label to LAMBDA between the column's least and largest mean C.
+The flamelets, closed by the mixing solution, are ordered by C_st = C(Z_st). Every field of every
+flamelet is integrated over a beta PDF in Z at each node Z and normalized variance SZ of the table,
+and each (Z, SZ) column is remapped from that label to LAMBDA between the column's least and largest
+mean C.
 The report gives each field's interpolation error: the table's multilinear lookup against the
 manifold at the midpoints between its nodes.
 """
@@ -18,10 +19,10 @@ import numpy as np
 from numpy.typing import NDArray
 
 from chemtab.grids import Grid, split
-from chemtab.library import Library
-from chemtab.manifold import UNITS, library_fields
+from chemtab.manifold import UNITS, state_fields
 from chemtab.pdf import beta_matrix
 from chemtab.remap import Remapped, remap
+from chemtab.states import StateSet
 from chemtab.table import Axis, Field, Provenance, Stream, Table
 
 Array = NDArray[np.float64]
@@ -29,12 +30,12 @@ Array = NDArray[np.float64]
 
 @dataclass(frozen=True)
 class Report:
-    """What the build did: the flamelets in label order (C_st, chi_st, branch), the flamelets
-    dropped per (Z, SZ) column, and the table's interpolation error per field (interpolation_error)."""
+    """What the build did: the flamelets in the order of C_st with the source's labels (chi_st and
+    branch for chemtab's flamelets, MIXING for the mixing solution), the flamelets dropped per (Z, SZ)
+    column, and the table's interpolation error per field (interpolation_error)."""
 
     C_st: Array
-    chi_st: Array
-    branch: NDArray[np.int64]
+    labels: dict[str, Array]
     dropped: NDArray[np.int64]
     interpolation_error: dict[str, float]
 
@@ -200,7 +201,7 @@ def place(
         met = errors.largest(controlled) <= tolerance
         if met or not todo:
             if not met and saturated and log is not None:
-                log("Z errs most between neighboring flamelet nodes; more flamelets.nodes refine it")
+                log("Z errs most between neighboring flamelet nodes; more source.nodes refine it")
             return Placed(axes, table, errors, iteration)
         for a in todo:
             ratio = errors.intervals[a] / (tolerance / 3.0)
@@ -238,13 +239,42 @@ def _refine(v: Array, axis: int) -> Array:
     return np.moveaxis(out, 0, axis)
 
 
+MIXING = -1
+
+
+def with_mixing(gas: ct.Solution, states: StateSet) -> StateSet:
+    """The states and the mixing solution, the streams mixed without reacting (Y and h linear in Z),
+    labeled branch MIXING and chi_st 0, which closes the table at the least C."""
+    if states.coordinate != "Z" or states.streams is None:
+        raise ValueError("the fpv model needs flamelets in Z with their streams")
+    st, Z = states.streams.states, states.nodes
+    Y = (1.0 - Z)[:, None] * st.Y_oxidizer + Z[:, None] * st.Y_fuel
+    h = (1.0 - Z) * st.h_oxidizer + Z * st.h_fuel
+    T = np.empty(len(Z))
+    for j in range(len(Z)):
+        gas.HPY = h[j], states.pressure, Y[j]
+        T[j] = gas.T
+    labels = {"chi_st": 0.0, "branch": MIXING}
+    return StateSet(
+        states.mechanism,
+        states.pressure,
+        "Z",
+        Z,
+        np.vstack([states.T, T[None]]),
+        np.concatenate([states.Y, Y[None]]),
+        {k: np.append(v, labels.get(k, 0)).astype(v.dtype) for k, v in states.labels.items()},
+        states.streams,
+        states.settings,
+    )
+
+
 def _stream(gas: ct.Solution, Y: Array, T: float) -> Stream:
     return Stream(T, {gas.species_names[k]: float(y) for k, y in enumerate(Y) if y > 0.0})
 
 
 def build(
     gas: ct.Solution,
-    library: Library,
+    states: StateSet,
     progress_weights: Mapping[str, float],
     species: Sequence[str],
     provenance: Provenance,
@@ -254,18 +284,25 @@ def build(
     controlled: Collection[str] | None = None,
     log: Callable[[str], None] | None = None,
 ) -> tuple[Table, Report]:
-    """The fpv / saghafian2015 table of a library; the progress variable's species join the species block.
+    """The fpv / saghafian2015 table of flamelets in Z; the progress variable's species join the
+    species block.
 
     Each axis in grids takes its nodes from it; the others are placed by place() so that the
     interpolation error of every controlled field (by default every field but the exponents T_A and
     A_*) is at most tolerance.
     """
     block = list(species) + [s for s in progress_weights if s not in species]
-    flat = library_fields(gas, library, progress_weights, block)
-    C_lab = library.C_st(gas, progress_weights)
+    streams = states.streams
+    if streams is None:
+        raise ValueError("the fpv model needs flamelets in Z with their streams")
+    states = with_mixing(gas, states)
+    Z_st = streams.Z_st
+    C = states.progress(gas, progress_weights)
+    C_lab = np.array([np.interp(Z_st, states.nodes, c) for c in C])
     order = np.argsort(C_lab, kind="stable")
-    flat = {name: v[order] for name, v in flat.items()}
-    manifold = Manifold(library.Z, flat, library.progress(gas, progress_weights)[order])
+    states = states.select(order)
+    flat = state_fields(gas, states.T, states.Y, states.pressure, progress_weights, block)
+    manifold = Manifold(states.nodes, flat, C[order])
     grids = dict(grids or {})
     if controlled is None:
         controlled = ["C_MIN", "C_MAX"] + [n for n in flat if n not in EXPONENTS]
@@ -274,7 +311,7 @@ def build(
         r = manifold.evaluate(*(fixed[a] for a in AXES))
         placed = Placed(fixed, r, interpolation_error(manifold, fixed, r, controlled), 0)
     else:
-        placed = place(manifold, library.Z_st, tolerance, controlled, fixed, log=log)
+        placed = place(manifold, Z_st, tolerance, controlled, fixed, log=log)
     r = placed.table
     Z, SZ, LAMBDA = (placed.axes[a] for a in AXES)
 
@@ -290,7 +327,6 @@ def build(
     }
     for name, values in r.fields.items():
         fields[name] = Field(values, full, UNITS.get(name, "1"))
-    streams = library.streams
     table = Table(
         model="fpv",
         thermodynamics="saghafian2015",
@@ -301,17 +337,15 @@ def build(
         },
         fields=fields,
         species=block,
-        pressure=library.pressure,
+        pressure=states.pressure,
         transport="unity-lewis",
-        stoichiometric_mixture_fraction=library.Z_st,
+        stoichiometric_mixture_fraction=Z_st,
         progress_variable=dict(progress_weights),
         streams={
-            "fuel": _stream(gas, streams.Y_fuel, library.fuel.T),
-            "oxidizer": _stream(gas, streams.Y_oxidizer, library.oxidizer.T),
+            "fuel": _stream(gas, streams.states.Y_fuel, streams.fuel.T),
+            "oxidizer": _stream(gas, streams.states.Y_oxidizer, streams.oxidizer.T),
         },
         provenance=provenance,
         pdf={"Z": "beta", "SZ": "none", "LAMBDA": "delta"},
     )
-    branch = np.array([library.flamelets[i].branch for i in order], dtype=np.int64)
-    chi = np.array([library.flamelets[i].chi_st for i in order])
-    return table, Report(np.asarray(C_lab[order]), chi, branch, r.dropped, placed.errors.fields)
+    return table, Report(np.asarray(C_lab[order]), dict(states.labels), r.dropped, placed.errors.fields)

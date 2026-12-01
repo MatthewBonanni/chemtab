@@ -1,10 +1,11 @@
-"""chemtab as a library: a Config -> its S-curve, its table, and the table written and checked."""
+"""chemtab as a library: a Config -> its source's states, its model's table, and the table written and
+checked."""
 
 from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -16,18 +17,10 @@ from chemtab import fpv
 from chemtab.config import Config, ConfigError, GridInput
 from chemtab.grids import PARAMETERS, Grid
 from chemtab.io import mallard
-from chemtab.library import default_progress_variable, from_s_curve, weight_vector
 from chemtab.mechanism import mechanism_path
-from chemtab.sources.zspace import (
-    BURNING,
-    ContinuationSettings,
-    SCurve,
-    ZSpaceProblem,
-    fold_from_points,
-    s_curve,
-    solve_fixed,
-)
-from chemtab.store import FlameletStore
+from chemtab.models import MODELS
+from chemtab.sources.zspace import fold
+from chemtab.states import StateSet, default_progress_variable
 from chemtab.table import Provenance, Table
 
 OFF_TABLE_TOLERANCE = 0.005
@@ -35,10 +28,10 @@ OFF_TABLE_TOLERANCE = 0.005
 
 @dataclass(frozen=True)
 class OffTable:
-    """A flamelet solved between two of the table's and compared with the table's lookup at S_Z = 0:
-    its chi_st (1/s) and the largest temperature error relative to its peak temperature."""
+    """A state the source solved between two of the table's, compared with the table's lookup at
+    S_Z = 0: its labels and the largest temperature error relative to its peak temperature."""
 
-    chi_st: float
+    labels: dict[str, float]
     error: float
 
     @property
@@ -49,10 +42,10 @@ class OffTable:
 
 @dataclass(frozen=True)
 class Result:
-    """A built table with the S-curve it came from, the build's report and the off-table check."""
+    """A built table with the states it came from, the build's report and the off-table check."""
 
     table: Table
-    curve: SCurve
+    states: StateSet
     report: fpv.Report
     off_table: OffTable
 
@@ -90,24 +83,6 @@ def provenance(config: Config) -> Provenance:
     )
 
 
-def source_settings(
-    config: Config, problem: ZSpaceProblem, settings: ContinuationSettings, mechanism_sha256: str
-) -> dict[str, object]:
-    """Everything that determines the S-curve: the flamelet store's key."""
-    return {
-        "source": "zspace",
-        "mechanism_sha256": mechanism_sha256,
-        "cantera": _version("cantera"),
-        "fuel": {"X": dict(config.fuel.X), "T": config.fuel.T},
-        "oxidizer": {"X": dict(config.oxidizer.X), "T": config.oxidizer.T},
-        "pressure": config.pressure,
-        "Z_sha256": hashlib.sha256(problem.Z.tobytes()).hexdigest(),
-        "chi_start": config.chi_start,
-        "past_extinction": config.past_extinction,
-        "continuation": asdict(settings),
-    }
-
-
 def store_path(config: Config, output: str | Path | None = None) -> Path | None:
     """The flamelet store of a run: config.store's path, next to the table by default, or None."""
     if config.store is False:
@@ -140,11 +115,11 @@ def grid(axis: str, given: GridInput, Z_st: float) -> Grid:
 def build(
     config: Config, store: str | Path | None = None, log: Callable[[str], None] | None = None
 ) -> Result:
-    """Solve the S-curve, all three branches, and build the fpv table; only the store is written.
+    """Solve the source's states and build the model's table; only the store is written.
 
-    With a store, the S-curve is read from it when it is there, resumed when it was interrupted, and
-    written to it as it is solved; the table is the same as without a store. log, if given, gets a
-    line per iteration of the grid's placement.
+    With a store, the source reads its states from it when they are there, resumes them when they
+    were interrupted, and writes them as it solves; the table is the same as without a store. log,
+    if given, gets a line per iteration of the grid's placement.
     """
     gas = ct.Solution(str(mechanism_file(config.mechanism)))
     for stream in (config.fuel, config.oxidizer):
@@ -162,49 +137,30 @@ def build(
         unknown = [s for s in species if s not in gas.species_names]
         if unknown:
             raise ConfigError(f"table.species {unknown} are not in {config.mechanism}")
-    problem = ZSpaceProblem(gas, config.fuel, config.oxidizer, config.pressure, config.n_Z)
-    settings = ContinuationSettings(max_angle=config.max_angle, max_dT=config.max_dT)
     prov = provenance(config)
-    checkpoint = None
-    if store is not None:
-        checkpoint = FlameletStore(store).curve(
-            source_settings(config, problem, settings, prov.mechanism_sha256)
-        )
-    curve = s_curve(
-        problem,
-        chi_start=config.chi_start,
-        past_extinction=config.past_extinction,
-        settings=settings,
-        checkpoint=checkpoint,
+    states = config.source.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store))
+    Z_st = states.streams.Z_st if states.streams is not None else 0.5
+    grids = {a: grid(a, g, Z_st) for a, g in config.grids.items()}
+    table, report = MODELS[config.model](
+        gas, states, weights, species, prov, grids=grids, tolerance=config.tolerance, log=log
     )
-    library = from_s_curve(curve, config.mechanism)
-    grids = {a: grid(a, g, problem.Z_st) for a, g in config.grids.items()}
-    table, report = fpv.build(
-        gas, library, weights, species, prov, grids=grids, tolerance=config.tolerance, log=log
-    )
-    return Result(table, curve, report, off_table(curve, table))
+    return Result(table, states, report, off_table(config.source.off_table(gas, states), gas, table))
 
 
-def off_table(curve: SCurve, table: Table) -> OffTable:
-    """Solve the burning flamelet halfway in ln(chi_st) across the widest gap in peak temperature
-    between neighbors on the burning branch, and compare its temperature with the table's T0 at its
-    own Z and C, S_Z = 0."""
-    problem = curve.problem
-    burning = [(p, T) for p, T in zip(curve.points, curve.T, strict=True) if p.branch == BURNING]
-    gaps = [abs(float(np.max(b[1]) - np.max(a[1]))) for a, b in zip(burning, burning[1:], strict=False)]
-    k = int(np.argmax(gaps))
-    (a, _), (b, _) = burning[k], burning[k + 1]
-    lam = 0.5 * (a.lam + b.lam)
-    Y, _ = solve_fixed(problem.op, a.Y, lam)
-    T = problem.temperature(Y)
-    C = problem.op.full(Y) @ weight_vector(problem.gas, table.progress_variable)
-    looked_up = table.lookup("T0", problem.Z, np.zeros_like(problem.Z), C)
-    return OffTable(float(np.exp(lam)), float(np.max(np.abs(looked_up - T)) / np.max(T)))
+def off_table(extra: StateSet, gas: ct.Solution, table: Table) -> OffTable:
+    """Compare the temperature of a state the table did not see with the table's T0 at its own Z and
+    C, S_Z = 0."""
+    T = extra.T[0]
+    C = extra.progress(gas, table.progress_variable)[0]
+    looked_up = table.lookup("T0", extra.nodes, np.zeros_like(extra.nodes), C)
+    labels = {k: float(v[0]) for k, v in extra.labels.items()}
+    return OffTable(labels, float(np.max(np.abs(looked_up - T)) / np.max(T)))
 
 
-def extinction(curve: SCurve) -> tuple[float, float]:
-    """chi_st (1/s) and peak temperature (K) at the extinction turning point."""
-    lam, T = fold_from_points(curve.points, [float(np.max(T)) for T in curve.T])
+def extinction(states: StateSet) -> tuple[float, float]:
+    """chi_st (1/s) and peak temperature (K) at the extinction turning point of flamelets labeled by
+    chi_st and branch, in the order of the S-curve."""
+    lam, T = fold(np.log(states.labels["chi_st"]), states.labels["branch"], states.T.max(axis=1))
     return float(np.exp(lam)), T
 
 

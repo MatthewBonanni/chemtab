@@ -16,11 +16,10 @@ from scipy.special import betainc
 from chemtab import fpv
 from chemtab.grids import Grid
 from chemtab.io import mallard
-from chemtab.library import MIXING, from_s_curve
 from chemtab.mechanism import Stream
 from chemtab.pdf import beta_weights
 from chemtab.remap import remap
-from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE, ZSpaceProblem, s_curve
+from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE, ZSpaceSource
 from chemtab.table import Provenance
 
 FIXTURES = Path(__file__).parent / "data" / "mallard"
@@ -211,18 +210,18 @@ def test_check_refuses(tmp_path: Path, mutation: str) -> None:
 def h2_table() -> tuple[fpv.Table, fpv.Report]:
     gas = ct.Solution("h2o2.yaml")
     fuel, air = Stream({"H2": 0.5, "N2": 0.5}, 300.0), Stream({"O2": 0.21, "N2": 0.79}, 300.0)
-    problem = ZSpaceProblem(gas, fuel, air, 101325.0, 41)
-    library = from_s_curve(s_curve(problem), "h2o2.yaml")
+    states = ZSpaceSource(fuel, air, 101325.0, 41).solve(gas, "h2o2.yaml", "0" * 64)
     prov = Provenance("chemtab", "test", "2026-01-01T00:00:00Z", "h2o2.yaml", "0" * 64, {}, "")
     grids = {"SZ": Grid("power", 5, {"exponent": 3.0}), "LAMBDA": Grid("uniform", 11)}
-    return fpv.build(gas, library, {"H2O": 1.0}, ["OH"], prov, grids=grids)
+    return fpv.build(gas, states, {"H2O": 1.0}, ["OH"], prov, grids=grids)
 
 
 def test_fpv_table_is_valid_and_consistent(tmp_path: Path, h2_table: tuple[fpv.Table, fpv.Report]) -> None:
     table, report = h2_table
     assert table.species == ["OH", "H2O"]
-    assert set(report.branch) == {MIXING, BURNING, UNSTABLE, EXTINGUISHED}
-    frozen = np.isin(report.branch, [MIXING, EXTINGUISHED])
+    branch = report.labels["branch"]
+    assert set(branch) == {fpv.MIXING, BURNING, UNSTABLE, EXTINGUISHED}
+    frozen = np.isin(branch, [fpv.MIXING, EXTINGUISHED])
     assert np.all(np.abs(report.C_st[frozen]) < 1e-12) and np.all(report.C_st[~frozen] > 0.01)
     assert np.all(np.diff(report.C_st) >= 0)
     path = tmp_path / "h2.h5"

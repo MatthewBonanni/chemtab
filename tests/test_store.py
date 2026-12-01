@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import cantera as ct
 import h5py
@@ -18,7 +19,7 @@ from chemtab.store import CurveCheckpoint, FlameletStore
 
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
 H2_N2 = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
-SMALL = PRESETS["h2-air"] + "\n[flamelets]\nnodes = 31\n"
+SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
 
 
 def problem() -> ZSpaceProblem:
@@ -50,11 +51,21 @@ class Interrupting(CurveCheckpoint):
             raise Interrupted
 
 
-def no_solving(monkeypatch: pytest.MonkeyPatch) -> None:
+def no_solving(monkeypatch: pytest.MonkeyPatch, allowed: int = 0) -> None:
+    """Refuse to solve flamelets beyond the allowed fixed-chi_st solves (the off-table flamelet's)."""
+    solve_fixed = zspace.solve_fixed
+
     def refuse(*args: object, **kwargs: object) -> None:
         raise AssertionError("solved a flamelet the store has")
 
-    monkeypatch.setattr(zspace, "solve_fixed", refuse)
+    def fixed(*args: Any, **kwargs: Any) -> Any:
+        nonlocal allowed
+        allowed -= 1
+        if allowed < 0:
+            refuse()
+        return solve_fixed(*args, **kwargs)
+
+    monkeypatch.setattr(zspace, "solve_fixed", fixed)
     monkeypatch.setattr(zspace.ArclengthContinuation, "corrector", refuse)
 
 
@@ -83,8 +94,10 @@ def test_builds_reuse_the_store_and_table_options_keep_its_key(
     store = tmp_path / "f.h5"
     first = api.build(parse(SMALL), store)
     with monkeypatch.context() as m:
-        no_solving(m)
+        no_solving(m, allowed=1)
         again = api.build(parse(SMALL), store)
+    with monkeypatch.context() as m:
+        no_solving(m, allowed=1)
         coarser = api.build(parse(SMALL.replace("tolerance = 1e-2", "tolerance = 0.05")), store)
     for name, field in first.table.fields.items():
         assert np.array_equal(field.values, again.table.fields[name].values), name
@@ -98,7 +111,8 @@ def test_run_stores_next_to_the_table_unless_told_otherwise(tmp_path: Path) -> N
     config = parse(SMALL)
     out = tmp_path / "h2.h5"
     assert api.store_path(config, out) == tmp_path / "h2.flamelets.h5"
-    assert api.store_path(parse(SMALL + 'store = "elsewhere.h5"\n'), out) == Path("elsewhere.h5")
-    assert api.store_path(parse(SMALL + "store = false\n"), out) is None
+    with_store = lambda value: parse(SMALL.replace("[source]\n", f"[source]\nstore = {value}\n"))  # noqa: E731
+    assert api.store_path(with_store('"elsewhere.h5"'), out) == Path("elsewhere.h5")
+    assert api.store_path(with_store("false"), out) is None
     api.run(config, out, store=False)
     assert not (tmp_path / "h2.flamelets.h5").exists()

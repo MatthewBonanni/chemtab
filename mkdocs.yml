@@ -94,6 +94,7 @@ nav:
   - User guide:
       - Mechanisms: guide/mechanisms.md
       - Flamelets and S-curves: guide/flamelets.md
+      - Sources and models: guide/sources-and-models.md
       - FPV tables: guide/fpv-tables.md
   - Theory:
       - Steady flamelets in mixture-fraction space: theory/flamelets.md

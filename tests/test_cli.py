@@ -17,7 +17,7 @@ from chemtab.io import mallard
 from chemtab.mechanism import mechanism_path
 from chemtab.sources.zspace import BURNING, EXTINGUISHED
 
-SMALL = PRESETS["h2-air"] + "\n[flamelets]\nnodes = 31\n"
+SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
 SMALL = SMALL.replace("tolerance = 1e-2", "grids = { SZ = { nodes = 4 }, LAMBDA = { nodes = 81 } }")
 
 
@@ -25,7 +25,7 @@ def test_presets_parse() -> None:
     h2, ch4 = parse(PRESETS["h2-air"]), parse(PRESETS["ch4-air"])
     assert h2.mechanism == "h2o2.yaml" and h2.fuel.X == {"H2": 0.5, "N2": 0.5}
     assert ch4.mechanism == "ffcm2.yaml" and ch4.progress_variable == {"CO2": 1, "CO": 1, "H2O": 1, "H2": 1}
-    assert h2.tolerance == 1e-2 and h2.grids == {} and h2.n_Z == 201 and h2.precision == "float64"
+    assert h2.tolerance == 1e-2 and h2.grids == {} and h2.source.nodes == 201 and h2.precision == "float64"
     assert h2.text == PRESETS["h2-air"]
     # Without progress_variable the table takes the default from the fuel's elements
     assert parse(PRESETS["h2-air"].replace("progress_variable = { H2O = 1.0 }", "")).progress_variable is None
@@ -35,16 +35,18 @@ def test_presets_parse() -> None:
     "change, message",
     [
         (("[table]", "[table]\ntolerence = 1e-3"), "table.tolerence"),
-        (("[table]", "[model.extra]\nx = 1\n\n[table]"), "unknown keys: model.extra"),
+        (("[table]", "[source.extra]\nx = 1\n\n[table]"), "unknown keys: source.extra"),
         (('file = "h2o2.yaml"', ""), "mechanism.file is required"),
-        (("pressure = 101325.0", 'pressure = "1 atm"'), "model.pressure must be a float"),
-        (("pressure = 101325.0", "pressure = -1.0"), "model.pressure must be positive"),
+        (("pressure = 101325.0", 'pressure = "1 atm"'), "source.pressure must be a float"),
+        (("pressure = 101325.0", "pressure = -1.0"), "source.pressure must be positive"),
         (('species = ["OH", "H2O"]', 'species = "OH"'), "table.species"),
         (("tolerance = 1e-2", "grids = { SZ = { nodes = 1 } }"), "table.grids.SZ.nodes must be at least 2"),
         (("tolerance = 1e-2", 'grids = { SZ = { kind = "cubic", nodes = 5 } }'), "table.grids.SZ.kind"),
         (("tolerance = 1e-2", "grids = { Q = { nodes = 5 } }"), "unknown keys: table.grids.Q"),
         (("tolerance = 1e-2", "grids = { SZ = { nodes = 5, break = 0.2 } }"), "a power grid takes"),
-        (('type = "fpv"', 'type = "fgm"'), "model.type"),
+        (('model = "fpv"', 'model = "fgm"'), "table.model"),
+        (('type = "zspace"', 'type = "premixed"'), "source.type"),
+        (("[source]", "[source]\npast_extinction = 1.0"), "source.past_extinction must exceed 1"),
         (("X = { H2 = 0.5, N2 = 0.5 }", "X = { H2 = -0.5 }"), "streams.fuel.X.H2"),
         (("[table]", '[table]\nprecision = "float16"'), "table.precision"),
     ],
@@ -107,9 +109,9 @@ def test_table_spans_all_three_branches(run_h2: tuple[Path, api.Result]) -> None
     extinction, and LAMBDA = 0 of the laminar column is that branch's state: the streams mixed."""
     out, result = run_h2
     report, table = result.report, result.table
-    chi_ext, _ = api.extinction(result.curve)
-    burning = report.chi_st[report.branch == BURNING]
-    lower = report.chi_st[report.branch == EXTINGUISHED]
+    chi_ext, _ = api.extinction(result.states)
+    chi_st, branch = report.labels["chi_st"], report.labels["branch"]
+    burning, lower = chi_st[branch == BURNING], chi_st[branch == EXTINGUISHED]
     assert lower.min() <= burning.min() * (1 + 1e-12) and lower.max() >= 3.0 * chi_ext
     np.testing.assert_allclose(table.fields["T0"].values[:, 0, 0], 300.0, atol=1e-6)
     assert table.fields["T0"].values[:, 0, -1].max() > 1900.0
@@ -129,10 +131,12 @@ def test_off_table_check_passes_the_table_and_fails_a_coarse_one(
     out, result = run_h2
     off = result.off_table
     assert off.passed and off.error > 0
-    assert all(abs(p.chi_st / off.chi_st - 1) > 1e-6 for p in result.curve.points)
+    assert np.all(np.abs(result.states.labels["chi_st"] / off.labels["chi_st"] - 1) > 1e-6)
+    store = out.with_name("h2.flamelets.h5")
     coarse = tmp_path / "c.toml"
     coarse.write_text(
-        SMALL.replace("LAMBDA = { nodes = 81 }", "LAMBDA = { nodes = 9 }")
-        + f'store = "{out.with_name("h2.flamelets.h5")}"\n'
+        SMALL.replace("LAMBDA = { nodes = 81 }", "LAMBDA = { nodes = 9 }").replace(
+            "[source]\n", f'[source]\nstore = "{store}"\n'
+        )
     )
     assert main(["run", str(coarse), "-o", str(tmp_path / "coarse.h5")]) == 1

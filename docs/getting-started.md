@@ -76,7 +76,7 @@ uv run chemtab run chemtab.toml
 In about ten seconds it solves the S-curve, builds the table and checks it:
 
 ```text
-solving the S-curve of h2o2.yaml on 201 nodes in Z
+solving the S-curve on 201 nodes in Z with h2o2.yaml
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
   unstable     branch:   62 flamelets, chi_st 0.007896 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
