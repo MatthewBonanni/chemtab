@@ -59,7 +59,12 @@ def test_the_two_sources_tables_agree(tmp_path: Path, results: tuple[api.Result,
     z = zspace.states
     inside = (z.labels["branch"] != EXTINGUISHED) & (z.labels["chi_st"] >= chi.min())
     assert lookup_error(counterflow.table, z.select(inside)) < 0.01
-    assert counterflow.off_table.passed
+    off = counterflow.off_table
+    assert off.passed and np.all(
+        np.abs(counterflow.states.labels["chi_st"] / off.labels["chi_st"] - 1) > 1e-6
+    )
+    chi = counterflow.states.labels["chi_st"][counterflow.states.labels["branch"] == BURNING]
+    assert np.sort(chi)[1] < off.labels["chi_st"] < chi.max()
     mallard.write(counterflow.table, tmp_path / "cf.h5")
     assert mallard.check(tmp_path / "cf.h5") == []
 
@@ -73,3 +78,19 @@ def test_counterflow_input() -> None:
         parse(COUNTERFLOW.replace("[source]\n", "[source]\nstrain_factor = 1.0\n"))
     with pytest.raises(ConfigError, match="source.chi_start"):
         parse(COUNTERFLOW.replace("[source]\n", "[source]\nchi_start = 0.1\n"))
+
+
+def test_differential_diffusion(tmp_path: Path, results: tuple[api.Result, api.Result]) -> None:
+    """Mixture-averaged transport: the table records it and passes the format's checks, and the
+    diluted hydrogen flame, its fuel's Lewis number well below 1, survives to a hotter extinction
+    turning point, reached at a smaller chi_st than at unity Lewis number."""
+    _, unity = results
+    result = api.build(parse(COUNTERFLOW.replace("[source]\n", '[source]\ntransport = "mixture-averaged"\n')))
+    assert result.table.transport == "mixture-averaged"
+    mallard.write(result.table, tmp_path / "dd.h5")
+    assert mallard.check(tmp_path / "dd.h5") == []
+    assert result.off_table.passed
+    (chi, T), (chi_unity, T_unity) = api.extinction(result.states), api.extinction(unity.states)
+    assert chi < 0.95 * chi_unity and T > T_unity + 40.0
+    with pytest.raises(ConfigError, match="source.transport"):
+        parse(COUNTERFLOW.replace("[source]\n", '[source]\ntransport = "unity-Lewis-number"\n'))

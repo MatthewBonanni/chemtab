@@ -144,7 +144,8 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `table.grids.<axis>` | fixed nodes for the axis `Z`, `SZ` or `LAMBDA`: `nodes`, `kind` and its parameters | error-controlled |
 
 The flamelets are at unity Lewis number, which the table records as its `transport`, and which is
-what Mallard's flamelet gas assumes.
+what Mallard's flamelet gas assumes; the counterflow source can instead solve them with
+[differential diffusion](sources-and-models.md#differential-diffusion).
 
 ## The flamelet store
 
