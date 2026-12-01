@@ -19,7 +19,8 @@ from chemtab.io import mallard
 from chemtab.mechanism import Stream
 from chemtab.pdf import beta_weights
 from chemtab.remap import remap
-from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE, ZSpaceSource
+from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
+from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
 from chemtab.table import Provenance
 
 FIXTURES = Path(__file__).parent / "data" / "mallard"
@@ -210,7 +211,7 @@ def test_check_refuses(tmp_path: Path, mutation: str) -> None:
 def h2_table() -> tuple[fpv.Table, fpv.Report]:
     gas = ct.Solution("h2o2.yaml")
     fuel, air = Stream({"H2": 0.5, "N2": 0.5}, 300.0), Stream({"O2": 0.21, "N2": 0.79}, 300.0)
-    states = ZSpaceSource(fuel, air, 101325.0, 41).solve(gas, "h2o2.yaml", "0" * 64)
+    states = CounterflowZspaceSource(fuel, air, 101325.0, 41).solve(gas, "h2o2.yaml", "0" * 64)
     prov = Provenance("chemtab", "test", "2026-01-01T00:00:00Z", "h2o2.yaml", "0" * 64, {}, "")
     grids = {"SZ": Grid("power", 5, {"exponent": 3.0}), "LAMBDA": Grid("uniform", 11)}
     return fpv.build(gas, states, {"H2O": 1.0}, ["OH"], prov, grids=grids)

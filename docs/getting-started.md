@@ -23,12 +23,12 @@ import cantera as ct
 import numpy as np
 
 from chemtab.mechanism import Stream
-from chemtab.sources.zspace import ZSpaceProblem, fold_from_points, s_curve
+from chemtab.solvers.counterflow_zspace import CounterflowZspaceProblem, fold_from_points, s_curve
 
 gas = ct.Solution("h2o2.yaml")
 fuel = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
 air = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
-problem = ZSpaceProblem(gas, fuel, air, 101325.0, 101)
+problem = CounterflowZspaceProblem(gas, fuel, air, 101325.0, 101)
 
 curve = s_curve(problem)
 T_max = [float(T.max()) for T in curve.T]

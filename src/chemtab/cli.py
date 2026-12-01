@@ -13,7 +13,7 @@ import numpy as np
 from chemtab import api
 from chemtab.config import PRESETS, ConfigError, load
 from chemtab.io import mallard
-from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE
+from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 
 
 def _init(args: argparse.Namespace) -> int:

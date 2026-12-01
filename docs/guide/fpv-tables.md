@@ -111,7 +111,7 @@ X = { O2 = 0.21, N2 = 0.79 }
 T = 300.0
 
 [source]
-type = "zspace"                     # steady flamelets in mixture-fraction space
+type = "counterflow_zspace"         # steady flamelets in mixture-fraction space
 pressure = 101325.0                 # Pa
 
 [table]

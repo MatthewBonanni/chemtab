@@ -12,7 +12,7 @@ from chemtab import api
 from chemtab.config import PRESETS, ConfigError, parse
 from chemtab.io import mallard
 from chemtab.sources.cantera import CounterflowSource
-from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE
+from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.states import StateSet, weight_vector
 from chemtab.table import Table
 

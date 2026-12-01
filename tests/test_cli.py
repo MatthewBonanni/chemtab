@@ -15,7 +15,7 @@ from chemtab.cli import main
 from chemtab.config import PRESETS, ConfigError, parse
 from chemtab.io import mallard
 from chemtab.mechanism import mechanism_path
-from chemtab.sources.zspace import BURNING, EXTINGUISHED
+from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED
 
 SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
 SMALL = SMALL.replace("tolerance = 1e-2", "grids = { SZ = { nodes = 4 }, LAMBDA = { nodes = 81 } }")

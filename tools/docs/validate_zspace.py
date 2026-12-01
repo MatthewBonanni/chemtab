@@ -20,11 +20,11 @@ import cantera as ct
 import numpy as np
 
 from chemtab.mechanism import Stream, mechanism_path
-from chemtab.sources.zspace import (
+from chemtab.solvers.counterflow_zspace import (
     EXTINGUISHED,
     UNSTABLE,
     ContinuationSettings,
-    ZSpaceProblem,
+    CounterflowZspaceProblem,
     fold_from_points,
     s_curve,
     solve_fixed,
@@ -82,7 +82,7 @@ def counterflow(name: str) -> dict[str, Any]:
     gas = ct.Solution(mechanism_path(case["mechanism"]))
     gas.transport_model = "unity-Lewis-number"
     fuel = case["fuel"]
-    problem = ZSpaceProblem(gas, fuel, AIR, P, 11)
+    problem = CounterflowZspaceProblem(gas, fuel, AIR, P, 11)
     st, Z_st, wC = problem.streams, problem.Z_st, progress(gas, case["C"])
     gas.TPY = fuel.T, P, st.Y_fuel
     rho_f = gas.density
@@ -208,7 +208,7 @@ def zspace_curve(name: str, n_Z: int, profile: Any = None) -> dict[str, Any]:
     gas = ct.Solution(mechanism_path(case["mechanism"]))
     kwargs = {} if profile is None else dict(profile=profile)
     t0 = time.perf_counter()
-    problem = ZSpaceProblem(gas, case["fuel"], AIR, P, n_Z, **kwargs)
+    problem = CounterflowZspaceProblem(gas, case["fuel"], AIR, P, n_Z, **kwargs)
     sc = s_curve(problem)
     runtime = time.perf_counter() - t0
     wC = progress(gas, case["C"])
@@ -265,7 +265,7 @@ def reproduce(name: str, cf: dict[str, Any], index: int, n_Z: int = N_DEFAULT) -
     def profile(Z: np.ndarray, Z_st: float) -> np.ndarray:
         return np.interp(Z, PROFILE_Z, shape)
 
-    problem = ZSpaceProblem(gas, case["fuel"], AIR, P, n_Z, profile=profile)
+    problem = CounterflowZspaceProblem(gas, case["fuel"], AIR, P, n_Z, profile=profile)
     Zx, Yx = cf["Zx"], cf["Yx"]
     Y0 = np.stack([np.interp(problem.Z[1:-1], Zx, Yx[k]) for k in range(gas.n_species)], axis=1)
     lam = float(np.log(cf["chi_st"]))

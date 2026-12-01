@@ -19,7 +19,7 @@ from chemtab.grids import PARAMETERS, Grid
 from chemtab.io import mallard
 from chemtab.mechanism import mechanism_path
 from chemtab.models import MODELS
-from chemtab.sources.zspace import fold
+from chemtab.solvers.counterflow_zspace import fold
 from chemtab.states import StateSet, default_progress_variable
 from chemtab.table import Provenance, Table
 
