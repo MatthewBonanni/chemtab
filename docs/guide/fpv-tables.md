@@ -97,10 +97,10 @@ flamelet and takes the same steps it would have taken. Builds from the same stor
 equal tables.
 
 A flamelet takes \(8 (n_Z - 2) K\) bytes for \(K\) species: the `h2-air` preset's 144 flamelets
-of 10 species on 201 nodes take 2.3 MB, and 100 FFCM-2 flamelets (96 species) on 201 nodes
-15 MB. `flamelets.store` moves the store or turns it off (`store = false`), `chemtab run
---no-store` neither reads nor writes it, and `api.build(config, store)` takes its path (`None` for
-none). Delete the file to solve everything again.
+of 10 species on 201 nodes take 2.3 MB, and 100 FFCM-2 flamelets (96 species) on 201 nodes take
+15 MB. `flamelets.store` moves the store or turns it off (`store = false`),
+`chemtab run --no-store` neither reads nor writes it, and `api.build(config, store)` takes its path
+(`None` for none). Delete the file to solve everything again.
 
 ## What the table holds
 
