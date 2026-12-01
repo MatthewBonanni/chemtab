@@ -268,3 +268,21 @@ def test_placement_meets_the_tolerance_and_refines_where_the_field_turns() -> No
     h = np.diff(placed.axes["LAMBDA"])
     mid = 0.5 * (placed.axes["LAMBDA"][1:] + placed.axes["LAMBDA"][:-1])
     assert h[np.abs(mid - 0.8) < 0.05].max() < 0.2 * h[mid < 0.5].min()
+
+
+def test_placement_stops_when_the_error_stalls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A jump that refining cannot remove ends the placement after fpv.STALL iterations instead of
+    raising after max_iterations."""
+    n, Zs = 11, np.linspace(0.0, 1.0, 11)
+    C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1)
+    manifold = fpv.Manifold(Zs, {"F": C**2}, C)
+    real = fpv.interpolation_error
+
+    def stuck(*args: object, **kwargs: object) -> fpv.Errors:
+        e = real(*args, **kwargs)  # type: ignore[arg-type]
+        return fpv.Errors({**e.fields, "F": 0.05}, {a: np.maximum(v, 0.05) for a, v in e.intervals.items()})
+
+    monkeypatch.setattr(fpv, "interpolation_error", stuck)
+    lines: list[str] = []
+    placed = fpv.place(manifold, 0.3, 1e-2, ["F"], log=lines.append)
+    assert placed.iterations == fpv.STALL + 1 and "stalls" in lines[-1]

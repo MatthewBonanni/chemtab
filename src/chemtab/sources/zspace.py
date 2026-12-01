@@ -669,6 +669,7 @@ class ZSpaceSource:
     """
 
     name: ClassVar[str] = "zspace"
+    stores: ClassVar[bool] = True
     fuel: Stream
     oxidizer: Stream
     pressure: float

@@ -154,6 +154,9 @@ class Placed:
     iterations: int
 
 
+STALL = 4
+
+
 def place(
     manifold: Manifold,
     Z_st: float,
@@ -175,7 +178,9 @@ def place(
 
     Stops when the largest error is within tolerance, or when every placed axis is done: its own
     error within a third of the tolerance, or Z with no source node inside the intervals to split.
-    Then the rest of the error is the fixed axes' or the source's.
+    Then the rest of the error is the fixed axes' or the source's. Also stops when STALL iterations
+    have not lowered the largest error by a tenth: refining cannot remove a jump, where the remap
+    drops a flamelet in a column and keeps it in the next.
     """
     fixed = dict(fixed or {})
     free = [a for a in AXES if a not in fixed]
@@ -188,6 +193,7 @@ def place(
         start["Z"] = manifold.Z[np.unique(np.abs(start["Z"][:, None] - manifold.Z[None, :]).argmin(axis=1))]
     axes = {a: np.asarray(fixed.get(a, start[a]), dtype=float) for a in AXES}
     saturated = False
+    history: list[float] = []
     for iteration in range(1, max_iterations + 1):
         table = manifold.evaluate(*(axes[a] for a in AXES))
         errors = interpolation_error(manifold, axes, table, controlled)
@@ -198,10 +204,16 @@ def place(
         todo = [
             a for a in free if np.max(errors.intervals[a]) > tolerance / 3.0 and not (a == "Z" and saturated)
         ]
-        met = errors.largest(controlled) <= tolerance
-        if met or not todo:
-            if not met and saturated and log is not None:
-                log("Z errs most between neighboring flamelet nodes; more source.nodes refine it")
+        largest = errors.largest(controlled)
+        met = largest <= tolerance
+        history.append(largest)
+        stalled = len(history) > STALL and largest > 0.9 * history[-1 - STALL]
+        if met or not todo or stalled:
+            if not met and log is not None:
+                if stalled:
+                    log(f"the error stalls at {largest:.2g}: a jump of the remap that refining cannot remove")
+                elif saturated:
+                    log("Z errs most between neighboring flamelet nodes; more source.nodes refine it")
             return Placed(axes, table, errors, iteration)
         for a in todo:
             ratio = errors.intervals[a] / (tolerance / 3.0)

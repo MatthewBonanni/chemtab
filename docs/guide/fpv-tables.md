@@ -59,8 +59,10 @@ It starts from a coarse grid (17 nodes in \(Z\), clustered below \(2 Z_{st}\), 9
 17 in \(\Lambda\)), measures in each interval of each axis the error between nodes along that axis
 alone, and splits every interval whose error exceeds a third of the tolerance, more where it errs
 more. The \(Z\) nodes are always flamelet nodes: between two of them the flamelets are linear, so
-\(Z\) cannot be refined past `source.nodes`, and `run` says so when that limits the error. The
-exponents `T_A` and `A_*` are reported but not controlled: they change abruptly where the source
+\(Z\) cannot be refined past `source.nodes`, and `run` says so when that limits the error. Nor
+can refining remove a jump: where the remap drops a flamelet in one \((Z, S_Z)\) column and keeps
+it in the next, the fields jump in between, and when 4 iterations have not lowered the error by a
+tenth, `run` stops and says the error stalls. The exponents `T_A` and `A_*` are reported but not controlled: they change abruptly where the source
 vanishes and would refine the grid without end.
 
 The manifold itself is piecewise linear, between the flamelets in \(C\) and between their nodes

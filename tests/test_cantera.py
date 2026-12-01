@@ -1,0 +1,75 @@
+"""The Cantera counterflow source: its S-curve, and its table against the Z-space source's."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import cantera as ct
+import numpy as np
+import pytest
+
+from chemtab import api
+from chemtab.config import PRESETS, ConfigError, parse
+from chemtab.io import mallard
+from chemtab.sources.cantera import CounterflowSource
+from chemtab.sources.zspace import BURNING, EXTINGUISHED, UNSTABLE
+from chemtab.states import StateSet, weight_vector
+from chemtab.table import Table
+
+ZSPACE = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 101\n")
+COUNTERFLOW = ZSPACE.replace('type = "zspace" ', 'type = "cantera_counterflow"')
+
+
+@pytest.fixture(scope="module")
+def results() -> tuple[api.Result, api.Result]:
+    return api.build(parse(ZSPACE)), api.build(parse(COUNTERFLOW))
+
+
+def lookup_error(table: Table, states: StateSet) -> float:
+    """The largest error of the table's T0 at the states' own Z and C, S_Z = 0, relative to each
+    state's peak temperature."""
+    w = weight_vector(ct.Solution("h2o2.yaml"), table.progress_variable)
+    errors = []
+    for T, Y in zip(states.T, states.Y, strict=True):
+        looked_up = table.lookup("T0", states.nodes, np.zeros_like(states.nodes), Y @ w)
+        errors.append(float(np.max(np.abs(looked_up - T)) / T.max()))
+    return max(errors)
+
+
+def test_counterflow_traces_all_three_branches(results: tuple[api.Result, api.Result]) -> None:
+    zspace, counterflow = results
+    states = counterflow.states
+    chi_st, branch = states.labels["chi_st"], states.labels["branch"]
+    assert {BURNING, UNSTABLE, EXTINGUISHED} == set(branch)
+    chi_ext, _ = api.extinction(states)
+    assert chi_ext == pytest.approx(api.extinction(zspace.states)[0], rel=0.02)
+    burning, lower = chi_st[branch == BURNING], chi_st[branch == EXTINGUISHED]
+    assert lower.min() <= burning.min() * (1 + 1e-9) and lower.max() >= 3.0 * chi_ext
+    assert states.Y.min() >= 0.0
+    np.testing.assert_allclose(states.T[branch == EXTINGUISHED], 300.0, atol=1e-6)
+
+
+def test_the_two_sources_tables_agree(tmp_path: Path, results: tuple[api.Result, api.Result]) -> None:
+    """Each table looks up the other source's burning and unstable flamelets, within the chi_st both
+    cover, to within 1% of their peak temperature."""
+    zspace, counterflow = results
+    reacting = counterflow.states.select(counterflow.states.labels["branch"] != EXTINGUISHED)
+    assert lookup_error(zspace.table, reacting) < 0.01
+    chi = reacting.labels["chi_st"]
+    z = zspace.states
+    inside = (z.labels["branch"] != EXTINGUISHED) & (z.labels["chi_st"] >= chi.min())
+    assert lookup_error(counterflow.table, z.select(inside)) < 0.01
+    assert counterflow.off_table.passed
+    mallard.write(counterflow.table, tmp_path / "cf.h5")
+    assert mallard.check(tmp_path / "cf.h5") == []
+
+
+def test_counterflow_input() -> None:
+    config = parse(COUNTERFLOW.replace("[source]\n", "[source]\nstrain_factor = 2.0\nwidth = 0.05\n"))
+    assert isinstance(config.source, CounterflowSource)
+    assert (config.source.strain_factor, config.source.width, config.source.nodes) == (2.0, 0.05, 101)
+    assert api.store_path(config, "t.h5") is None
+    with pytest.raises(ConfigError, match="strain_factor"):
+        parse(COUNTERFLOW.replace("[source]\n", "[source]\nstrain_factor = 1.0\n"))
+    with pytest.raises(ConfigError, match="source.chi_start"):
+        parse(COUNTERFLOW.replace("[source]\n", "[source]\nchi_start = 0.1\n"))

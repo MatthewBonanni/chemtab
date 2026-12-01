@@ -34,4 +34,6 @@
 
 ::: chemtab.sources.zspace
 
+::: chemtab.sources.cantera
+
 ::: chemtab.store
