@@ -55,23 +55,34 @@ states just as it takes those of `counterflow_zspace`.
 | `source.pressure` | pressure (Pa) | required |
 | `source.nodes` | nodes in \(Z\) the flames are mapped onto | 201 |
 | `source.transport` | `"unity-lewis"`, `"mixture-averaged"` or `"multicomponent"` | `"unity-lewis"` |
-| `source.width` | the domain (m) | 0.1 |
+| `source.width` | the least domain (m); wider where the Péclet number needs it | 0.1 |
 | `source.mdot` | the fuel inlet's mass flux of the first flame (kg/(m² s)); the oxidizer's is set for equal momentum | 0.01 |
 | `source.strain_factor` | the inlet fluxes' factor per step of the burning branch | 1.4 |
 | `source.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
 | `source.max_flames` | of the burning and unstable branches | 400 |
 
-The counterflow source keeps no store, and its `width` and `mdot` must suit the flame: the first
-flame must burn and fit in the domain. The `h2-air` preset's streams work with the defaults. For
-methane in air, the [validation](../validation.md) cases use `width = 0.02` and `mdot = 0.2`.
+The counterflow source keeps no store. The first flame must burn: `mdot` sets its strain, and the
+lower it is, the lower the burning branch's \(\chi_{st}\) reaches. The domain follows the strain.
+Its Péclet number, \(\dot m L / (\rho D)\) with the largest \(\rho D\) of the streams' species, is
+kept at least 100:
+
+- The first flame's domain is widened to it.
+- Along the burning branch, the domain is cut back to it whenever it is twice as wide.
+- Down the unstable branch, the domain is widened to twice it whenever it falls short.
+
+The mixing layer is about \(L / \sqrt{Pe}\) thick. Below \(Pe \approx 25\) it reaches the inlets,
+the streams diffuse out through them, and \(Z\) at the inlets misses 0 and 1. A flame whose \(Z\)
+misses 0 or 1 at its inlets by more than \(10^{-3}\) is an error. The `h2-air` preset's streams work
+with the defaults. For methane in air, the
+[validation](../validation.md) cases use `width = 0.02` and `mdot = 0.2`.
 
 ### Differential diffusion
 
 With `transport = "mixture-averaged"` or `"multicomponent"`, each species diffuses at its own rate,
 which the Z-space equations at unity Lewis number cannot represent. Enthalpy is then no longer
 linear in \(Z\), and the table records the transport model in its `transport` tag. For the
-diluted hydrogen flame, whose fuel's Lewis number is well below 1, the flames burn hotter and
-extinguish at a larger \(\chi_{st}\) (`tests/test_counterflow_cantera.py`). Mallard reads such a table but
+diluted hydrogen flame, whose fuel's Lewis number is well below 1, the extinction turning point is
+hotter and comes at a smaller \(\chi_{st}\) (`tests/test_counterflow_cantera.py`). Mallard reads such a table but
 warns, because its flamelet gas transports \(Z\), \(C\) and enthalpy at unity Lewis number
 (`W-TABLE-TRANSPORT`).
 
@@ -81,15 +92,15 @@ For the `h2-air` preset on 201 nodes in \(Z\), on 2 threads:
 
 | | `counterflow_zspace` | `counterflow_cantera` |
 |---|---|---|
-| burning branch, \(\chi_{st}\) (1/s) | 0.01 to 2754 | 0.428 to 2774 |
-| unstable branch, \(\chi_{st}\) (1/s) | down to 0.0079, where \(C\) reaches 0 | down to 0.45, where two-point control stops |
-| extinguished branch, \(\chi_{st}\) (1/s) | 0.01 to 9970 | 0.10 to 14870 |
-| flamelets | 143 | 74 |
-| `chemtab run` | 11 s | 38 s |
+| burning branch, \(\chi_{st}\) (1/s) | 0.01 to 2754 | 0.070 to 2773 |
+| unstable branch, \(\chi_{st}\) (1/s) | down to 0.0079, where \(C\) reaches 0 | down to 0.53, where two-point control stops |
+| extinguished branch, \(\chi_{st}\) (1/s) | 0.01 to 9970 | 0.028 to 15120 |
+| flamelets | 143 | 82 |
+| `chemtab run` | 11 s | 42 s |
 
 The two disagree in two ways. First, the counterflow's \(\chi(Z)\) is its own rather than the
-erfc profile. Second, its burning branch starts at the smallest strain its domain holds, so its
-largest \(C\) is lower. Within the \(\chi_{st}\) both cover, each table looks up the other's
+erfc profile. Second, its burning branch starts at the strain `mdot` sets, so its largest \(C\) is
+lower. Within the \(\chi_{st}\) both cover, each table looks up the other's
 burning and unstable flamelets to within 1% of their peak temperature (`tests/test_counterflow_cantera.py`).
 For methane, FFCM-2's 96 species make every counterflow solve costly: the validation's counterflow
 S-curve takes about an hour, against minutes in \(Z\). The counterflow Z-space solver is the default for

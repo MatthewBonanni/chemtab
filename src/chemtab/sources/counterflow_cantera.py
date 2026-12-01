@@ -25,17 +25,31 @@ Array = NDArray[np.float64]
 
 LEAK = 1e-3
 """The largest distance of Bilger's mixture fraction at an inlet from the stream's (0 or 1): a flame
-whose stream diffuses out through its inlet, at a small inlet velocity, is not one of these streams'."""
+whose stream diffuses out through its inlet is not one of these streams'."""
+
+PECLET = 100.0
+"""The least Peclet number mdot width / (rho D) of a flame's domain, with the largest rho D of the
+streams' species in the source's transport model (lambda / c_p at unity Lewis number). The mixing
+layer is about width / sqrt(Pe) thick: below Pe = 25 it reaches the inlets, and the streams diffuse
+out through them (Z misses 0 or 1 by 1.5e-3 at Pe = 25 for diluted hydrogen in air, 1e-8 at
+Pe = 100)."""
+
+NARROW = 2.0
+"""The domain follows the strain: along the burning branch it is cut back to Peclet number PECLET
+whenever it is NARROW times wider, so that its grid stays fine where the flame is thin, and down
+the unstable branch it is widened to NARROW times that width whenever its Peclet number falls below
+PECLET."""
 
 
 @dataclass(frozen=True)
 class CounterflowCanteraSource(CanteraSource):
     """The "counterflow_cantera" source: counterflow diffusion flames over the S-curve.
 
-    width: the domain (m); mdot: the fuel inlet's mass flux (kg/(m^2 s)) of the first flame, the
-    oxidizer's set for equal momentum; strain_factor: the inlet fluxes' factor per step of the
-    burning branch; past_extinction: the extinguished branch reaches this multiple of the extinction
-    chi_st; max_flames: of the burning and unstable branches. chi_st = 2 D |dZ/dx|^2 at Z_st, with
+    width: the least domain (m), wider where Peclet number PECLET needs it (NARROW); mdot: the fuel
+    inlet's mass flux (kg/(m^2 s)) of the first flame, the oxidizer's set for equal momentum;
+    strain_factor: the inlet fluxes' factor per step of the burning branch; past_extinction: the
+    extinguished branch reaches this multiple of the extinction chi_st; max_flames: of the burning
+    and unstable branches. chi_st = 2 D |dZ/dx|^2 at Z_st, with
     D = lambda/(rho c_p).
     """
 
@@ -88,12 +102,27 @@ class CounterflowCanteraSource(CanteraSource):
             "max_flames": self.max_flames,
         }
 
-    def _flame(self, gas: ct.Solution, st: StreamStates) -> ct.CounterflowDiffusionFlame:
+    def domain(self, gas: ct.Solution, st: StreamStates, mdot: float | None = None) -> float:
+        """The domain's width (m) at the fuel inlet's mass flux mdot (the first flame's by default):
+        width, or wider for Peclet number PECLET."""
+        rho_D = []
+        for T, Y in ((self.fuel.T, st.Y_fuel), (self.oxidizer.T, st.Y_oxidizer)):
+            gas.TPY = T, self.pressure, Y
+            rho_D.append(gas.density * float(np.max(gas.mix_diff_coeffs_mass[Y > 0.0])))
+        return max(self.width, PECLET * max(rho_D) / (mdot or self.mdot))
+
+    def _flame(
+        self, gas: ct.Solution, st: StreamStates, grid: Array | None = None
+    ) -> ct.CounterflowDiffusionFlame:
+        width = self.domain(gas, st)
         gas.TPY = self.fuel.T, self.pressure, st.Y_fuel
         rho_f = gas.density
         gas.TPY = self.oxidizer.T, self.pressure, st.Y_oxidizer
         rho_o = gas.density
-        f = ct.CounterflowDiffusionFlame(gas, width=self.width)
+        if grid is None:
+            f = ct.CounterflowDiffusionFlame(gas, width=width)
+        else:
+            f = ct.CounterflowDiffusionFlame(gas, grid=grid)
         f.P = self.pressure
         f.fuel_inlet.X, f.fuel_inlet.T = self.fuel.composition(), self.fuel.T
         f.oxidizer_inlet.X, f.oxidizer_inlet.T = self.oxidizer.composition(), self.oxidizer.T
@@ -125,6 +154,31 @@ class CounterflowCanteraSource(CanteraSource):
         f.flame.set_profile("spreadRate", x, (f.spread_rate * k).tolist())
         f.flame.set_profile("Lambda", x, (f.L * k**2).tolist())
 
+    def _resize(
+        self, gas: ct.Solution, st: StreamStates, f: ct.CounterflowDiffusionFlame, width: float
+    ) -> ct.CounterflowDiffusionFlame:
+        """The flame on a domain of that width about its stagnation plane, each side scaled in
+        proportion: cut from f, or extended by the inlets' state at f's spacing there. The new inlets
+        take the mass fluxes of the flow where they are."""
+        x, u = f.grid, f.velocity
+        k = int(np.flatnonzero(u <= 0.0)[0])
+        x_s = x[k - 1] - u[k - 1] * (x[k] - x[k - 1]) / (u[k] - u[k - 1])
+        r = width / x[-1]
+        lo, hi = x_s * (1.0 - r), x_s + (x[-1] - x_s) * r
+        left = np.arange(min(lo, x[0]), x[0], x[1] - x[0])
+        right = np.arange(x[-1], max(hi, x[-1]), x[-1] - x[-2])[1:]
+        inside = np.concatenate([left, x, right])
+        cut = np.concatenate([[lo], inside[(inside > lo) & (inside < hi)], [hi]])
+        n = self._flame(gas, st, cut - lo)
+        n.fuel_inlet.mdot = float(np.interp(lo, x, f.density * u))
+        n.oxidizer_inlet.mdot = -float(np.interp(hi, x, f.density * u))
+        position = (cut - lo) / (hi - lo)
+        position[-1] = 1.0
+        for name in ["velocity", "spreadRate", "T", "Lambda", *gas.species_names]:
+            n.flame.set_profile(name, position, np.interp(cut, x, f.flame.values(name)).tolist())
+        n.solve(loglevel=0)
+        return n
+
     def _burning(self, gas: ct.Solution, st: StreamStates, w: Array) -> tuple[ct.FlameBase, list[_Flame]]:
         f = self._flame(gas, st)
         f.solve(loglevel=0, auto=True)
@@ -145,6 +199,9 @@ class CounterflowCanteraSource(CanteraSource):
             flames.append(self._record(gas, f, st, w))
             if flames[-2].T_max - flames[-1].T_max > 100.0:
                 break
+            width = self.domain(gas, st, float(f.fuel_inlet.mdot))
+            if f.grid[-1] > NARROW * width:
+                f = self._resize(gas, st, f, width)
         f.two_point_control_enabled = True
         sign, dT = 1.0, 10.0
         while len(flames) < self.max_flames:
@@ -163,6 +220,10 @@ class CounterflowCanteraSource(CanteraSource):
             if ok:
                 flames.append(flame)
                 dT = min(1.3 * dT, 20.0)
+                width = self.domain(gas, st, float(f.fuel_inlet.mdot))
+                if f.grid[-1] < width:
+                    f = self._resize(gas, st, f, NARROW * width)
+                    f.two_point_control_enabled = True
             else:
                 f.from_array(saved)
                 dT /= 2.0
@@ -228,20 +289,19 @@ class CounterflowCanteraSource(CanteraSource):
         g = self.solution(gas)
         st = self.streams(g)
         w = weight_vector(g, default_progress_variable(g))
-        f, traced = self._burning(g, st, w)
-        upper = [fl for fl in traced if fl.leak <= LEAK]
-        if len(upper) < 3:
-            raise ValueError(
-                f"the inlets of {len(traced) - len(upper)} of {len(traced)} flames are not at the streams' "
-                "composition; a larger source.mdot or source.width keeps the streams at the inlets"
-            )
+        f, upper = self._burning(g, st, w)
         ext = int(np.argmax([fl.chi_st for fl in upper]))
         chi = [fl.chi_st for fl in upper]
         T_in = max(self.fuel.T, self.oxidizer.T)
         lit = T_in + 0.25 * (upper[0].T_max - T_in)
         lower = self._extinguished(g, st, w, (min(chi), self.past_extinction * chi[ext]), lit)
-        lower = [fl for fl in lower if fl.leak <= LEAK] or lower[-1:]
         flames = upper + lower
+        leaks = [fl for fl in flames if fl.leak > LEAK]
+        if leaks:
+            raise RuntimeError(
+                f"{len(leaks)} flames, the first at chi_st {leaks[0].chi_st:.4g} 1/s, miss the streams at "
+                f"their inlets by up to {max(fl.leak for fl in leaks):.2g} in Z, more than {LEAK:g}"
+            )
         branch = [BURNING if i <= ext else UNSTABLE for i in range(len(upper))] + [EXTINGUISHED] * len(lower)
         nodes = z_grid(self.nodes, st.Z_st)
         T, Y = self._states(g, st, flames, nodes)
