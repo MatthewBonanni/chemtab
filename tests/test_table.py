@@ -263,7 +263,7 @@ def test_placement_meets_the_tolerance_and_refines_where_the_field_turns() -> No
     n, Zs = 401, np.linspace(0.0, 1.0, 41)
     C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1)
     manifold = fpv.Manifold(Zs, {"F": np.tanh((C - 0.8) / 0.03), "G": C + Zs}, C)
-    placed = fpv.place(manifold, 0.2, 1e-2, ["F", "G"], fixed={"SZ": np.array([0.0, 1.0])})
+    placed = fpv.place([manifold], 0.2, 1e-2, ["F", "G"], fixed={"SZ": np.array([0.0, 1.0])})
     assert placed.errors.largest(["F", "G"]) <= 1e-2
     assert np.array_equal(placed.axes["SZ"], [0.0, 1.0]) and len(placed.axes["Z"]) == 17
     h = np.diff(placed.axes["LAMBDA"])
@@ -285,5 +285,5 @@ def test_placement_stops_when_the_error_stalls(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(fpv, "interpolation_error", stuck)
     lines: list[str] = []
-    placed = fpv.place(manifold, 0.3, 1e-2, ["F"], log=lines.append)
+    placed = fpv.place([manifold], 0.3, 1e-2, ["F"], log=lines.append)
     assert placed.iterations == fpv.STALL + 1 and "stalls" in lines[-1]

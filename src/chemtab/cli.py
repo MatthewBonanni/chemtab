@@ -60,7 +60,7 @@ def _run(args: argparse.Namespace) -> int:
     else:
         n = np.array([len(report.C_st)])
         kept = n[0] - report.dropped
-    total = f"{n[0]}" if len(set(n.tolist())) == 1 else f"{n.min()} to {n.max()}"
+    total = f"{n[0]}" if len(set(n.tolist())) == 1 else f"{int(np.min(n))} to {int(np.max(n))}"
     print(
         f"  the remap keeps {int(np.min(kept))} to {int(np.max(kept))} of {total} flamelets "
         f"per (Z, SZ) column, median {int(np.median(kept))}"
