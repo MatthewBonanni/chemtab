@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -11,17 +11,18 @@ import cantera as ct
 import numpy as np
 from numpy.typing import NDArray
 
-from chemtab.config import ConfigError, Reader, count
+from chemtab.config import ConfigError, Reader, count, heat_loss_levels
 from chemtab.mechanism import Stream
 from chemtab.solvers.counterflow_zspace import (
     BURNING,
     ContinuationSettings,
+    ConvergenceError,
     CounterflowZspaceProblem,
     SCurve,
     s_curve,
     solve_fixed,
 )
-from chemtab.states import StateSet, Streams
+from chemtab.states import StateSet, Streams, join
 
 Array = NDArray[np.float64]
 
@@ -32,14 +33,17 @@ class CounterflowZspaceSource:
     mixture-fraction space by the counterflow Z-space solver.
 
     nodes: of the Z grid (z_grid); chi_start, past_extinction: s_curve's range; max_angle, max_dT:
-    the continuation's (ContinuationSettings). Its states are the S-curve's flamelets on the whole Z
-    grid, labeled by chi_st and branch, with negative mass fractions (Newton's round-off, about
-    -1e-40) set to zero.
+    the continuation's (ContinuationSettings). heat_loss: the levels of heat loss, an S-curve
+    each (CounterflowZspaceProblem), None for the adiabatic one alone; heat_loss_method: how a level
+    lowers the enthalpy ("prescribed", the only one). Its states are the S-curves' flamelets on the
+    whole Z grid, labeled by chi_st and branch, and heat_loss with levels, with negative mass
+    fractions (Newton's round-off, about -1e-40) set to zero.
     """
 
     name: ClassVar[str] = "counterflow_zspace"
     stores: ClassVar[bool] = True
     any_pressure: ClassVar[bool] = True
+    heat_losses: ClassVar[bool] = True
     fuel: Stream
     oxidizer: Stream
     pressure: float
@@ -48,6 +52,8 @@ class CounterflowZspaceSource:
     past_extinction: float = 3.0
     max_angle: float = 0.1
     max_dT: float = 50.0
+    heat_loss: tuple[float, ...] | None = None
+    heat_loss_method: str = "prescribed"
 
     @classmethod
     def parse(cls, section: Reader, fuel: Stream, oxidizer: Stream) -> CounterflowZspaceSource:
@@ -61,18 +67,30 @@ class CounterflowZspaceSource:
             section.number("past_extinction", 3.0),
             section.number("max_angle", 0.1),
             section.number("max_dT", 50.0),
+            heat_loss_levels(section),
+            section.get("heat_loss_method", str, "prescribed"),
         )
         if source.past_extinction <= 1.0:
             raise ConfigError("source.past_extinction must exceed 1")
+        if source.heat_loss_method != "prescribed":
+            raise ConfigError(
+                f'source.heat_loss_method must be "prescribed", not {source.heat_loss_method!r}'
+            )
         return source
+
+    def levels(self) -> tuple[float, ...]:
+        """The heat-loss levels solved: heat_loss, or the adiabatic one alone."""
+        return self.heat_loss or (0.0,)
 
     def describe(self) -> str:
         """What the source solves, for the command's output."""
         return f"the S-curve on {self.nodes} nodes in Z"
 
-    def problem(self, gas: ct.Solution) -> CounterflowZspaceProblem:
-        """The flamelet problem of these streams, pressure and nodes."""
-        return CounterflowZspaceProblem(gas, self.fuel, self.oxidizer, self.pressure, self.nodes)
+    def problem(self, gas: ct.Solution, heat_loss: float = 0.0) -> CounterflowZspaceProblem:
+        """The flamelet problem of these streams, pressure and nodes, at that heat loss."""
+        return CounterflowZspaceProblem(
+            gas, self.fuel, self.oxidizer, self.pressure, self.nodes, heat_loss=heat_loss
+        )
 
     def continuation(self) -> ContinuationSettings:
         """The continuation's settings."""
@@ -80,7 +98,7 @@ class CounterflowZspaceSource:
 
     def settings(self, problem: CounterflowZspaceProblem, mechanism_sha256: str) -> dict[str, Any]:
         """Everything that determines the S-curve: the flamelet store's key."""
-        return {
+        settings = {
             "source": "counterflow_zspace",
             "mechanism_sha256": mechanism_sha256,
             "cantera": ct.__version__,
@@ -92,28 +110,36 @@ class CounterflowZspaceSource:
             "past_extinction": self.past_extinction,
             "continuation": asdict(self.continuation()),
         }
+        if problem.heat_loss != 0.0:
+            settings["heat_loss"] = {"level": problem.heat_loss, "method": self.heat_loss_method}
+        return settings
 
-    def curve(self, gas: ct.Solution, mechanism_sha256: str = "", store: Path | None = None) -> SCurve:
-        """The S-curve, from and to the flamelet store at that path if one is given."""
+    def curve(
+        self, gas: ct.Solution, mechanism_sha256: str = "", store: Path | None = None, heat_loss: float = 0.0
+    ) -> SCurve:
+        """The S-curve at that heat loss, from and to the flamelet store at that path if one is given."""
         from chemtab.store import FlameletStore
 
-        problem = self.problem(gas)
+        problem = self.problem(gas, heat_loss)
         checkpoint = None
         if store is not None:
             checkpoint = FlameletStore(store).curve(self.settings(problem, mechanism_sha256))
-        return s_curve(
-            problem,
-            chi_start=self.chi_start,
-            past_extinction=self.past_extinction,
-            settings=self.continuation(),
-            checkpoint=checkpoint,
-        )
+        try:
+            return s_curve(
+                problem,
+                chi_start=self.chi_start,
+                past_extinction=self.past_extinction,
+                settings=self.continuation(),
+                checkpoint=checkpoint,
+            )
+        except ConvergenceError as e:
+            if heat_loss == 0.0:
+                raise
+            raise ValueError(
+                f"no flamelet at heat loss {heat_loss:g} and chi_st {self.chi_start:g} 1/s: {e}"
+            ) from e
 
-    def solve(
-        self, gas: ct.Solution, mechanism: str, mechanism_sha256: str, store: Path | None = None
-    ) -> StateSet:
-        """The S-curve's flamelets, labeled by chi_st and branch."""
-        curve = self.curve(gas, mechanism_sha256, store)
+    def _states(self, curve: SCurve, mechanism: str, mechanism_sha256: str) -> StateSet:
         problem = curve.problem
         Y = np.array([np.maximum(problem.op.full(p.Y), 0.0) for p in curve.points])
         return StateSet(
@@ -131,24 +157,57 @@ class CounterflowZspaceSource:
             self.settings(problem, mechanism_sha256),
         )
 
-    def off_table(self, gas: ct.Solution, states: StateSet) -> StateSet:
+    def solve(
+        self, gas: ct.Solution, mechanism: str, mechanism_sha256: str, store: Path | None = None
+    ) -> StateSet:
+        """The S-curves' flamelets, labeled by chi_st and branch, and by heat_loss with levels."""
+        sets = [
+            self._states(self.curve(gas, mechanism_sha256, store, f), mechanism, mechanism_sha256)
+            for f in self.levels()
+        ]
+        if self.heat_loss is None:
+            return sets[0]
+        return replace(join(sets, "heat_loss", self.levels()), settings=sets[0].settings)
+
+    def _off_table(self, gas: ct.Solution, states: StateSet, heat_loss: float) -> StateSet:
         """The burning flamelet halfway in ln(chi_st) across the widest step in peak temperature between
-        neighbors on the burning branch."""
-        problem = self.problem(gas)
+        neighbors on the burning branch of states at one heat loss."""
+        problem = self.problem(gas, heat_loss)
         burning = np.flatnonzero(states.labels["branch"] == BURNING)
         peak = states.T[burning].max(axis=1)
         k = int(np.argmax(np.abs(np.diff(peak))))
         a, b = burning[k], burning[k + 1]
         lam = 0.5 * float(np.log(states.labels["chi_st"][a]) + np.log(states.labels["chi_st"][b]))
         Y, _ = solve_fixed(problem.op, states.Y[a, 1:-1], lam, self.continuation())
-        return StateSet(
-            states.mechanism,
-            self.pressure,
-            "Z",
-            problem.Z.copy(),
-            problem.temperature(Y)[None],
-            np.maximum(problem.op.full(Y), 0.0)[None],
-            {"chi_st": np.array([np.exp(lam)]), "branch": np.array([BURNING], dtype=np.int64)},
-            states.streams,
-            states.settings,
+        labels = {"chi_st": np.array([np.exp(lam)]), "branch": np.array([BURNING], dtype=np.int64)}
+        if self.heat_loss is not None:
+            labels["heat_loss"] = np.array([heat_loss])
+        return replace(
+            states,
+            T=problem.temperature(Y)[None],
+            Y=np.maximum(problem.op.full(Y), 0.0)[None],
+            labels=labels,
         )
+
+    def off_table(self, gas: ct.Solution, states: StateSet) -> StateSet:
+        """At every heat-loss level, the burning flamelet halfway in ln(chi_st) across the widest step in
+        peak temperature between neighbors on its burning branch; with levels, also that of the S-curve
+        solved halfway across the widest interval between them."""
+        extra = [
+            self._off_table(gas, group, f)
+            for f, group in zip(self.levels(), [g for _, g in states.split("heat_loss")], strict=True)
+        ]
+        if self.heat_loss is not None:
+            k = int(np.argmax(np.diff(self.levels())))
+            f = 0.5 * (self.levels()[k] + self.levels()[k + 1])
+            middle = self._states(self.curve(gas, heat_loss=f), states.mechanism, "")
+            extra.append(self._off_table(gas, middle, f))
+        out = extra[0]
+        for e in extra[1:]:
+            out = replace(
+                out,
+                T=np.concatenate([out.T, e.T]),
+                Y=np.concatenate([out.Y, e.Y]),
+                labels={k: np.concatenate([out.labels[k], e.labels[k]]) for k in out.labels},
+            )
+        return out

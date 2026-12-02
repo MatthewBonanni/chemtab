@@ -6,10 +6,11 @@ type, and that solves for a StateSet:
 - parse(section, fuel, oxidizer): the source from its input section (classmethod);
 - solve(gas, mechanism, mechanism_sha256, store): the states, with labels and settings;
 - describe(): what it solves, in a few words;
-- off_table(gas, states): one state between two of the states, not among them, to check a table.
+- off_table(gas, states): states between those of states, not among them, to check a table.
 
 stores says whether it keeps its states in a store, any_pressure whether it solves at any pressure,
-for a P axis. SOURCES maps each type to its class.
+for a P axis, and heat_losses (when present and true) whether it solves the heat-loss levels of the
+fpv-h model, labeled heat_loss. SOURCES maps each type to its class.
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ class Source(Protocol):
         ...
 
     def off_table(self, gas: ct.Solution, states: StateSet) -> StateSet:
-        """One state between two of states and not among them."""
+        """States between those of states and not among them: at least one, with their labels."""
         ...
 
 

@@ -34,7 +34,12 @@ Array = NDArray[np.float64]
 
 
 class CounterflowZspaceProblem:
-    """Streams, grid, chi(Z) shape and the flamelet operator for one mechanism and pressure."""
+    """Streams, grid, chi(Z) shape and the flamelet operator for one mechanism and pressure.
+
+    The specific enthalpy is h_ad(Z) - heat_loss h_s(Z): h_ad linear in Z, and h_s the sensible
+    enthalpy of the adiabatic equilibrium, h_ad - h(T_mix, Y_eq) with T_mix the streams' mixed
+    temperature. A heat loss of 1 would cool the equilibrium to T_mix at every Z.
+    """
 
     def __init__(
         self,
@@ -44,6 +49,7 @@ class CounterflowZspaceProblem:
         pressure: float,
         Z: Array | int = 101,
         profile: Callable[[Array, float], Array] = erfc_profile,
+        heat_loss: float = 0.0,
     ):
         self.gas, self.P = gas, pressure
         self.fuel, self.oxidizer = fuel, oxidizer
@@ -51,7 +57,10 @@ class CounterflowZspaceProblem:
         self.Z_st = self.streams.Z_st
         self.Z = z_grid(Z, self.Z_st) if isinstance(Z, int) else np.asarray(Z, dtype=float)
         st = self.streams
+        self.heat_loss = heat_loss
         self.h = (1 - self.Z) * st.h_oxidizer + self.Z * st.h_fuel
+        if heat_loss != 0.0:
+            self.h = self.h - heat_loss * self.sensible_enthalpy()
         self.source = CanteraSource(gas, self.h[1:-1], pressure)
         self.op = FlameletOperator(self.Z, profile(self.Z, self.Z_st), self.source, st.Y_oxidizer, st.Y_fuel)
 
@@ -59,12 +68,31 @@ class CounterflowZspaceProblem:
         """Mass fractions of the unreacted mixture at mixture fraction z."""
         return np.asarray((1 - z) * self.streams.Y_oxidizer + z * self.streams.Y_fuel)
 
-    def equilibrium(self) -> Array:
-        """Equilibrium mass fractions at constant h and P at the interior nodes."""
-        Y = np.empty((self.op.n, self.gas.n_species))
-        for j, z in enumerate(self.Z[1:-1]):
-            self.gas.HPY = self.h[j + 1], self.P, self.mixed(z)
+    def sensible_enthalpy(self) -> Array:
+        """h_s on the whole grid (J/kg): the adiabatic equilibrium's enthalpy above that of its own
+        composition at the streams' mixed temperature, 0 at the streams."""
+        st = self.streams
+        out = np.zeros(len(self.Z))
+        for j, z in enumerate(self.Z[1:-1], start=1):
+            h = (1 - z) * st.h_oxidizer + z * st.h_fuel
+            self.gas.HPY = h, self.P, self.mixed(z)
+            T_mix = self.gas.T
             self.gas.equilibrate("HP")
+            self.gas.TPY = T_mix, self.P, self.gas.Y
+            out[j] = h - self.gas.enthalpy_mass
+        return out
+
+    def equilibrium(self) -> Array:
+        """Equilibrium mass fractions at constant h and P at the interior nodes; with a heat loss, from
+        the adiabatic equilibrium, which holds the lower enthalpy where the mixture cannot."""
+        Y = np.empty((self.op.n, self.gas.n_species))
+        st = self.streams
+        for j, z in enumerate(self.Z[1:-1]):
+            self.gas.HPY = (1 - z) * st.h_oxidizer + z * st.h_fuel, self.P, self.mixed(z)
+            self.gas.equilibrate("HP")
+            if self.heat_loss != 0.0:
+                self.gas.HPY = self.h[j + 1], self.P, self.gas.Y
+                self.gas.equilibrate("HP")
             Y[j] = self.gas.Y
         return Y
 
@@ -157,6 +185,11 @@ def s_curve(
     branch makes on its way back below chi_start stay part of the unstable branch. Either way the
     extinguished branch is continued up to past_extinction times the extinction chi_st.
 
+    With a heat loss, no extinguished flamelet nor the mixing solution holds that enthalpy
+    above the mechanism's least temperature (gas.min_temp): the S-curve is the burning branch and
+    the unstable branch down to chi_start, to where a node falls below that temperature, or to the
+    unstable branch's lower turning point, past which the continuation retraces it.
+
     With a checkpoint, each continuation is kept as it goes and resumed from where it stopped, and the
     S-curve is the same as without one.
     """
@@ -165,8 +198,13 @@ def s_curve(
     source = problem.source
     cont = ArclengthContinuation(problem.op, settings, source.temperature)
     lam_ext = [lam0]
+    floor = problem.gas.min_temp
 
     def past(p: Point) -> bool:
+        if problem.heat_loss != 0.0 and (
+            p.branch > UNSTABLE or float(np.min(source.temperature(p.Y))) < floor
+        ):
+            return True
         if p.branch <= UNSTABLE:
             lam_ext[0] = max(lam_ext[0], p.lam)
             return False
@@ -177,7 +215,11 @@ def s_curve(
 
     result = _continue(cont, checkpoint, "upper", burning, lam_min=lam0, lam_max=lam_max, stop=past)
     points, rejected = list(result.points), result.steps_rejected
-    if result.reason != "stop condition":
+    if problem.heat_loss != 0.0:
+        points = [
+            p for p in points if p.branch <= UNSTABLE and float(np.min(source.temperature(p.Y))) >= floor
+        ]
+    elif result.reason != "stop condition":
         points = [Point(p.lam, p.Y, min(p.branch, UNSTABLE), p.newton_iterations) for p in points]
         lam_ext[0] = max([lam0] + [p.lam for p in result.points if p.branch <= UNSTABLE])
 

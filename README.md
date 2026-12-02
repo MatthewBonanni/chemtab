@@ -12,6 +12,7 @@ The models and sources below are a first set; more of both are coming.
 **Models** (`[table] model`):
 
 - `fpv`: flamelet/progress-variable, with presumed PDFs.
+- `fpv-h`: FPV with heat loss, on a normalized-enthalpy axis.
 
 **Sources** (`[source] type`):
 
@@ -29,6 +30,7 @@ Every source runs with any Cantera mechanism.
 | Model | `counterflow_zspace` | `counterflow_cantera` | `precomputed` |
 |---|---|---|---|
 | `fpv` | yes | yes | yes |
+| `fpv-h` | yes | no | no |
 
 Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 [`docs/`](docs/index.md).

@@ -4,7 +4,8 @@ The specification is Mallard's docs/design/table_format.md; check() implements i
 fpv model with saghafian2015 thermodynamics, plus the consistency checks of mallard#1533 (progress
 variable species in the block, C from the bounds equal to sum_k w_k Y_k, stream mass fractions summing
 to one), and the extensions its section 5.3 reserves as chemtab writes them: a leading pressure axis
-P. unread() names the extensions a table uses that Mallard does not read yet.
+P, and the fpv-h model (an H_NORM bounds axis between SZ and LAMBDA, located from the enthalpy bounds
+H_MIN and H_MAX on (Z, SZ)). unread() names the extensions a table uses that Mallard does not read yet.
 """
 
 from __future__ import annotations
@@ -23,9 +24,9 @@ FORMAT = "mallard-table"
 VERSION = 1
 TRANSPORTS = ("unity-lewis", "mixture-averaged", "multicomponent")
 TRANSFORMS = ("identity", "normalized-variance", "bounds", "log")
-MODELS = ("fpv",)
+MODELS = ("fpv", "fpv-h")
 THERMODYNAMICS = ("saghafian2015",)
-RESERVED_MODELS = ("fgm", "fpi", "slfm", "fpv-h")
+RESERVED_MODELS = ("fgm", "fpi", "slfm")
 RESERVED_THERMODYNAMICS = ("low-mach",)
 NAME = re.compile(r"[A-Z][A-Z0-9_]*\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -35,6 +36,8 @@ FPV_AXES = (
     ("SZ", "ZVAR", "normalized-variance", "Z"),
     ("LAMBDA", "C", "bounds", None),
 )
+FPV_H_AXES = (*FPV_AXES[:2], ("H_NORM", "H", "bounds", None), FPV_AXES[2])
+ENTHALPY_BOUNDS = {"H_MIN": ("J kg-1", "enthalpy", "finite"), "H_MAX": ("J kg-1", "enthalpy", "finite")}
 
 # name -> (units, axes: "all" or "bounds", check)
 CONTRACT: dict[str, tuple[str, str, str]] = {
@@ -210,7 +213,8 @@ def unread(path: str | Path) -> list[str]:
     """The extensions of the format the table uses that Mallard does not read yet."""
     with h5py.File(path, "r") as f:
         names = _strings(f.attrs.get("axes", []))
-    return ["a pressure axis P"] if "P" in names else []
+        model = f.attrs.get("model")
+    return (["a pressure axis P"] if "P" in names else []) + (["the fpv-h model"] if model == "fpv-h" else [])
 
 
 def check(path: str | Path) -> list[str]:
@@ -299,8 +303,10 @@ def _check_axes(f: h5py.File, names: list[str], p: _Problems) -> dict[str, np.nd
         p.need(bool(axes["P"][0] > 0), "/axes/P: nodes must be positive")
     rest = names[1:] if lead else names
     p.need("P" not in rest, "a P axis must come first")
-    if rest == [n for n, *_ in FPV_AXES]:
-        for (name, quantity, transform, of), nodes in zip(FPV_AXES, (axes.get(n) for n in rest), strict=True):
+    model = f.attrs.get("model")
+    layout = FPV_H_AXES if model == "fpv-h" else FPV_AXES
+    if rest == [n for n, *_ in layout]:
+        for (name, quantity, transform, of), nodes in zip(layout, (axes.get(n) for n in rest), strict=True):
             d = f[f"axes/{name}"]
             where = f"/axes/{name}"
             p.need(d.attrs.get("units") == "1", f"{where}: units must be '1'")
@@ -315,8 +321,8 @@ def _check_axes(f: h5py.File, names: list[str], p: _Problems) -> dict[str, np.nd
                 p.need(0.0 < nodes[-1] <= 1.0, f"{where}: last node must be in (0, 1]")
             else:
                 p.need(nodes[-1] == 1.0, f"{where}: last node must be exactly 1")
-    elif f.attrs.get("model") == "fpv":
-        p.append("fpv axes must be Z, SZ, LAMBDA in this order, optionally after P")
+    elif model in MODELS:
+        p.append(f"{model} axes must be {', '.join(n for n, *_ in layout)} in this order, optionally after P")
     return axes
 
 
@@ -389,7 +395,8 @@ def _check_fields(
         p.need(NAME.match(name) is not None or name in species_fields, f"field name {name!r} is not valid")
         if name.startswith("Y_"):
             p.need(name[2:] in species, f"{where}: species {name[2:]!r} is not in the species block")
-        read = name in CONTRACT or name in OPTIONAL or name in species_fields and name.startswith("Y_")
+        read = name in CONTRACT or name in OPTIONAL or name in ENTHALPY_BOUNDS
+        read = read or name in species_fields and name.startswith("Y_")
         if not read:
             continue
         fa = _strings(d.attrs.get("axes", [])) if len(d.attrs.get("axes", [])) else []
@@ -422,6 +429,13 @@ def _check_contract(
     bounds_axes = axis_names[:-1]
     required = dict(CONTRACT)
     required.update({f"Y_{s}": ("1", "all", "[0,1]") for s in species})
+    if "H_NORM" in axis_names:
+        required.update(ENTHALPY_BOUNDS)
+    on_axes = {
+        "bounds": bounds_axes,
+        "all": axis_names,
+        "enthalpy": axis_names[: axis_names.index("H_NORM")] if "H_NORM" in axis_names else [],
+    }
     for name, (units, on, test) in {**required, **OPTIONAL}.items():
         where = f"/fields/{name}"
         if name not in f["fields"]:
@@ -429,7 +443,7 @@ def _check_contract(
             continue
         d = f["fields"][name]
         p.need(d.attrs.get("units") == units, f"{where}: units must be {units!r}")
-        want = bounds_axes if on == "bounds" else axis_names
+        want = on_axes[on]
         fa = _strings(d.attrs.get("axes", [])) if len(d.attrs.get("axes", [])) else []
         p.need(fa == want, f"{where}: must live on {want}")
         v = fields.get(name)
@@ -447,6 +461,9 @@ def _check_contract(
     lo, hi = fields.get("C_MIN"), fields.get("C_MAX")
     if lo is not None and hi is not None and lo.shape == hi.shape:
         p.need(bool(np.all(hi >= lo)), "C_MAX < C_MIN at some node")
+    lo, hi = fields.get("H_MIN"), fields.get("H_MAX")
+    if lo is not None and hi is not None and lo.shape == hi.shape:
+        p.need(bool(np.all(hi >= lo)), "H_MAX < H_MIN at some node")
 
 
 def _check_progress(

@@ -83,26 +83,39 @@ class Table:
             if f.values.shape != expected:
                 raise ValueError(f"field {name}: shape {f.values.shape}, its axes {f.axes} have {expected}")
 
-    def lookup(self, name: str, Z: Array, SZ: Array, C: Array, P: float | None = None) -> Array:
-        """A field at points (Z, SZ, C), multilinear in (Z, SZ, LAMBDA) as a solver looks it up: the
-        bounds at (Z, SZ), then LAMBDA = (C - C_MIN) / (C_MAX - C_MIN) clipped to [0, 1]. On a P axis,
-        at pressure P, linear in ln P."""
-        names = ("P", "Z", "SZ") if "P" in self.axes else ("Z", "SZ")
-        grid = tuple(np.log(self.axes[a].nodes) if a == "P" else self.axes[a].nodes for a in names)
-        points: tuple[Any, ...] = (Z, SZ)
+    def lookup(
+        self, name: str, Z: Array, SZ: Array, C: Array, P: float | None = None, H: Array | None = None
+    ) -> Array:
+        """A field at points (Z, SZ, C), multilinear as a solver looks it up, with each bounds axis
+        located from the axes before it: on an H_NORM axis, H_NORM = (H - H_MIN) / (H_MAX - H_MIN)
+        at the points' enthalpy H (J/kg), then LAMBDA = (C - C_MIN) / (C_MAX - C_MIN), both clipped
+        to [0, 1]. On a P axis, at pressure P, linear in ln P."""
+        grid: list[Array] = []
+        points: list[Any] = []
         if "P" in self.axes:
             if P is None:
                 raise ValueError("a table on a P axis is looked up at a pressure P")
-            points = (np.full(np.shape(Z), np.log(P)), Z, SZ)
-        zs = np.stack(np.broadcast_arrays(*points), axis=-1)
-        lo = RegularGridInterpolator(grid, self.fields["C_MIN"].values)(zs)
-        hi = RegularGridInterpolator(grid, self.fields["C_MAX"].values)(zs)
-        span = np.where(hi > lo, hi - lo, 1.0)
-        lam = np.clip((np.asarray(C) - lo) / span, 0.0, 1.0)
-        full = (*grid, self.axes["LAMBDA"].nodes)
+            grid.append(np.log(self.axes["P"].nodes))
+            points.append(np.full(np.shape(Z), np.log(P)))
+        grid += [self.axes["Z"].nodes, self.axes["SZ"].nodes]
+        points += [Z, SZ]
+
+        def locate(value: Any, lo_name: str, hi_name: str) -> Array:
+            at = np.stack(np.broadcast_arrays(*points), axis=-1)
+            lo = RegularGridInterpolator(tuple(grid), self.fields[lo_name].values)(at)
+            hi = RegularGridInterpolator(tuple(grid), self.fields[hi_name].values)(at)
+            return np.asarray(np.clip((np.asarray(value) - lo) / np.where(hi > lo, hi - lo, 1.0), 0.0, 1.0))
+
+        if "H_NORM" in self.axes:
+            if H is None:
+                raise ValueError("a table on an H_NORM axis is looked up at an enthalpy H")
+            points.append(locate(H, "H_MIN", "H_MAX"))
+            grid.append(self.axes["H_NORM"].nodes)
+        points.append(locate(C, "C_MIN", "C_MAX"))
+        grid.append(self.axes["LAMBDA"].nodes)
         values = self.fields[name].values.astype(float)
         return np.asarray(
-            RegularGridInterpolator(full, values)(np.concatenate([zs, lam[..., None]], axis=-1))
+            RegularGridInterpolator(tuple(grid), values)(np.stack(np.broadcast_arrays(*points), axis=-1))
         )
 
     def C(self) -> Array:

@@ -37,7 +37,8 @@ class Report:
     """What the build did: the flamelets in the order of C_st with the source's labels (chi_st and
     branch for chemtab's flamelets, MIXING for the mixing solution), the flamelets dropped per (Z, SZ)
     column, and the table's interpolation error per field (interpolation_error). On a P axis, the
-    flamelets of each pressure in turn, labeled P, and the dropped per (P, Z, SZ)."""
+    flamelets of each pressure in turn, labeled P, and the dropped per (P, Z, SZ); with heat-loss
+    levels, those of each level in turn, labeled heat_loss, and the dropped per (Z, SZ, H_NORM)."""
 
     C_st: Array
     labels: dict[str, Array]
@@ -343,14 +344,17 @@ def _stream(gas: ct.Solution, Y: Array, T: float) -> Stream:
     return Stream(T, {gas.species_names[k]: float(y) for k, y in enumerate(Y) if y > 0.0})
 
 
-def coverage(states: StateSet) -> list[str]:
+def coverage(states: StateSet, adiabatic: bool = True) -> list[str]:
     """What the fpv model misses in states labeled by chi_st and branch: a burning branch of at least
-    2 flamelets, an unstable one, and an extinguished one over the burning branch's chi_st range."""
+    2 flamelets, and, when adiabatic, an unstable one and an extinguished one over the burning
+    branch's chi_st range (with a heat loss neither need exist)."""
     chi, branch = states.labels["chi_st"], states.labels["branch"]
     missing = []
     burning, lower = chi[branch == BURNING], chi[branch == EXTINGUISHED]
     if len(burning) < 2:
         missing.append(f"{len(burning)} burning flamelets, not at least 2")
+    if not adiabatic:
+        return missing
     if not np.any(branch == UNSTABLE):
         missing.append("no unstable flamelet")
     short = len(lower) == 0 or lower.min() > burning.min() * (1 + 1e-9) or lower.max() < burning.max()
@@ -361,6 +365,45 @@ def coverage(states: StateSet) -> list[str]:
             f"{burning.min():.4g} to {burning.max():.4g} 1/s"
         )
     return missing
+
+
+def enthalpy(gas: ct.Solution, states: StateSet) -> Array:
+    """The specific enthalpy (J/kg) of every state at every node: (n, n_points)."""
+    h = np.empty(states.T.shape)
+    for i in range(len(states)):
+        for j in range(len(states.nodes)):
+            gas.TPY = states.T[i, j], states.pressure, states.Y[i, j]
+            h[i, j] = gas.enthalpy_mass
+    return h
+
+
+def labeled_by_C(states: StateSet, C: Array) -> NDArray[np.int64]:
+    """The indices of a heat-loss level's states whose progress variable C (n, n_points) labels them:
+    the burning branch, and the unstable branch from extinction down to the last flamelet whose C is
+    nowhere above that of the one before it, in order of C at Z_st. Below, with no extinguished branch
+    to reach low C, C turns up at some nodes while it falls at others, and the remap would keep and
+    drop those flamelets from column to column: a jump no grid resolves."""
+    Z_st = states.streams.Z_st if states.streams is not None else 0.5
+    at = np.array([np.interp(Z_st, states.nodes, c) for c in C])
+    burning = np.flatnonzero(states.labels["branch"] == BURNING)
+    unstable = np.flatnonzero(states.labels["branch"] == UNSTABLE)
+    previous = burning[np.argmin(at[burning])]
+    kept = list(burning)
+    for i in unstable[np.argsort(-at[unstable], kind="stable")]:
+        if np.any(C[i, 1:-1] > C[previous, 1:-1]):
+            break
+        kept.append(i)
+        previous = i
+    return np.sort(np.asarray(kept, dtype=np.int64))
+
+
+def _level_enthalpy(gas: ct.Solution, states: StateSet) -> Array:
+    """The enthalpy profile h(Z) all of a heat-loss level's states share."""
+    h = enthalpy(gas, states)
+    spread = float(np.max(np.abs(h - h[0])))
+    if spread > 1e-6 * float(np.max(np.abs(h[0])) + 1.0):
+        raise ValueError(f"the states of one heat-loss level differ in enthalpy by {spread:.3g} J/kg")
+    return np.asarray(h[0])
 
 
 def build(
@@ -376,26 +419,47 @@ def build(
     log: Callable[[str], None] | None = None,
 ) -> tuple[Table, Report]:
     """The fpv / saghafian2015 table of flamelets in Z; the progress variable's species join the
-    species block.
+    species block. States labeled by heat_loss give the fpv-h table, with the axis H_NORM between
+    SZ and LAMBDA: each level's enthalpy H normalized by the adiabatic one's (H_MAX) and the deepest
+    one's (H_MIN), its states only those that hold its enthalpy.
 
     Each axis in grids takes its nodes from it; the others are placed by place() so that the
     interpolation error of every controlled field (by default every field but the exponents T_A and
     A_*) is at most tolerance.
     """
-    groups = states.pressures()
-    for p, group in groups:
-        missing = coverage(group)
+    heated = "heat_loss" in states.labels
+    pressures = states.pressures()
+    groups = [(p, f, g) for p, at_p in pressures for f, g in at_p.split("heat_loss")]
+    for p, f, group in groups:
+        missing = coverage(group, adiabatic=not heated or f == 0.0)
         if missing:
-            at = f" at {p:g} Pa" if len(groups) > 1 else ""
-            raise ValueError(f"the fpv model needs more flamelets{at}: " + "; ".join(missing))
+            at = ", ".join(
+                ([f"{p:g} Pa"] if len(pressures) > 1 else []) + ([f"heat loss {f:g}"] if heated else [])
+            )
+            raise ValueError(
+                f"the fpv model needs more flamelets{' at ' + at if at else ''}: " + "; ".join(missing)
+            )
+    if heated and not any(f == 0.0 for _, f, _ in groups):
+        raise ValueError("the fpv-h model needs the adiabatic level, heat loss 0")
     block = list(species) + [s for s in progress_weights if s not in species]
     streams = states.streams
     if streams is None:
         raise ValueError("the fpv model needs flamelets in Z with their streams")
     Z_st = streams.Z_st
-    manifolds, C_st, labels = [], [], []
-    for p, group in groups:
-        group = with_mixing(gas, group)
+    manifolds, C_st, labels, profiles = [], [], [], []
+    for p, f, group in groups:
+        if heated:
+            profiles.append(_level_enthalpy(gas, group))
+        if not heated or f == 0.0:
+            group = with_mixing(gas, group)
+        else:
+            kept = labeled_by_C(group, group.progress(gas, progress_weights))
+            if log is not None and len(kept) < len(group):
+                chi = group.labels["chi_st"][kept][group.labels["branch"][kept] == UNSTABLE]
+                below = f" below chi_st = {chi.min():.4g} 1/s" if len(chi) else ""
+                left = len(group) - len(kept)
+                log(f"heat loss {f:g}: {left} unstable flamelets{below} are not labeled by C")
+            group = group.select(kept)
         C = group.progress(gas, progress_weights)
         C_lab = np.array([np.interp(Z_st, group.nodes, c) for c in C])
         order = np.argsort(C_lab, kind="stable")
@@ -403,7 +467,12 @@ def build(
         flat = state_fields(gas, group.T, group.Y, p, progress_weights, block)
         manifolds.append(Manifold(group.nodes, flat, C[order]))
         C_st.append(C_lab[order])
-        labels.append({**group.labels, "P": np.full(len(group), p)} if len(groups) > 1 else group.labels)
+        lab = dict(group.labels)
+        if len(pressures) > 1:
+            lab["P"] = np.full(len(group), p)
+        if heated:
+            lab["heat_loss"] = np.full(len(group), f)
+        labels.append(lab)
     grids = dict(grids or {})
     if controlled is None:
         controlled = ["C_MIN", "C_MAX"] + [n for n in manifolds[0].fields if n not in EXPONENTS]
@@ -413,34 +482,55 @@ def build(
     else:
         placed = place(manifolds, Z_st, tolerance, controlled, fixed, log=log)
     Z, SZ, LAMBDA = (placed.axes[a] for a in AXES)
-    lead: tuple[str, ...] = ("P",) if len(groups) > 1 else ()
+    lead: tuple[str, ...] = ("P",) if len(pressures) > 1 else ()
+    n_P, n_H = len(pressures), len(groups) // len(pressures)
 
     def stacked(values: Callable[[Remapped], NDArray[Any]]) -> NDArray[Any]:
-        v = [values(t) for t in placed.tables]
-        return np.stack(v) if lead else v[0]
+        """Each group's values on (Z, SZ[, LAMBDA]) as the table's: (P,) Z, SZ, (H_NORM,) ..., with
+        H_NORM from the deepest level up."""
+        v = np.stack([values(t) for t in placed.tables])
+        v = v.reshape(n_P, n_H, *v.shape[1:])[:, ::-1]
+        v = np.moveaxis(v, 1, 3) if heated else v[:, 0]
+        return v if lead else v[0]
 
     def grid(a: str) -> dict[str, Any]:
         if a in grids:
             return {"grid": grids[a].kind, "grid_parameters": dict(grids[a].parameters)}
         return {"grid": "error-controlled", "grid_parameters": {"tolerance": tolerance}}
 
+    middle: tuple[str, ...] = ("H_NORM",) if heated else ()
     fields = {
-        "C_MIN": Field(stacked(lambda t: t.C_MIN), (*lead, "Z", "SZ"), "1"),
-        "C_MAX": Field(stacked(lambda t: t.C_MAX), (*lead, "Z", "SZ"), "1"),
+        "C_MIN": Field(stacked(lambda t: t.C_MIN), (*lead, "Z", "SZ", *middle), "1"),
+        "C_MAX": Field(stacked(lambda t: t.C_MAX), (*lead, "Z", "SZ", *middle), "1"),
     }
+    axes = {"P": Axis(np.array([p for p, _ in pressures]), "Pa", "P", "log")} if lead else {}
+    axes["Z"] = Axis(Z, "1", "Z", "identity", **grid("Z"))
+    axes["SZ"] = Axis(SZ, "1", "ZVAR", "normalized-variance", of="Z", **grid("SZ"))
+    if heated:
+        H = integrate({"H": np.array(profiles)}, states.nodes, SZ, Z)["H"].reshape(n_P, n_H, len(Z), len(SZ))
+        H_MAX, H_MIN = H[:, 0], H[:, -1]
+        span = H_MAX - H_MIN
+        resolved = span > 1e-9 * np.abs(H_MAX).max()
+        norm = (H[:, ::-1] - H_MIN[:, None]) / np.where(resolved, span, 1.0)[:, None]
+        nodes = np.array([np.median(norm[:, k][:, resolved[0]]) for k in range(n_H)])
+        deviation = max(float(np.max(np.abs(norm[:, k][:, resolved[0]] - nodes[k]))) for k in range(n_H))
+        if deviation > 1e-6:
+            raise ValueError(
+                f"the heat-loss levels' normalized enthalpy varies by {deviation:.3g} over (Z, SZ)"
+            )
+        nodes[0], nodes[-1] = 0.0, 1.0
+        axes["H_NORM"] = Axis(nodes, "1", "H", "bounds")
+        fields["H_MIN"] = Field(H_MIN if lead else H_MIN[0], (*lead, "Z", "SZ"), "J kg-1")
+        fields["H_MAX"] = Field(H_MAX if lead else H_MAX[0], (*lead, "Z", "SZ"), "J kg-1")
+    axes["LAMBDA"] = Axis(LAMBDA, "1", "C", "bounds", **grid("LAMBDA"))
     for name in placed.tables[0].fields:
-        fields[name] = Field(stacked(partial(_field, name)), (*lead, *AXES), UNITS.get(name, "1"))
-    pressures = np.array([p for p, _ in groups])
-    axes = {"P": Axis(pressures, "Pa", "P", "log")} if lead else {}
+        fields[name] = Field(
+            stacked(partial(_field, name)), (*lead, "Z", "SZ", *middle, "LAMBDA"), UNITS.get(name, "1")
+        )
     table = Table(
-        model="fpv",
+        model="fpv-h" if heated else "fpv",
         thermodynamics="saghafian2015",
-        axes={
-            **axes,
-            "Z": Axis(Z, "1", "Z", "identity", **grid("Z")),
-            "SZ": Axis(SZ, "1", "ZVAR", "normalized-variance", of="Z", **grid("SZ")),
-            "LAMBDA": Axis(LAMBDA, "1", "C", "bounds", **grid("LAMBDA")),
-        },
+        axes=axes,
         fields=fields,
         species=block,
         pressure=None if lead else states.pressure,
@@ -452,7 +542,7 @@ def build(
             "oxidizer": _stream(gas, streams.states.Y_oxidizer, streams.oxidizer.T),
         },
         provenance=provenance,
-        pdf={"Z": "beta", "SZ": "none", "LAMBDA": "delta"},
+        pdf={"Z": "beta", "SZ": "none", **({"H_NORM": "delta"} if heated else {}), "LAMBDA": "delta"},
     )
     report = Report(
         np.concatenate(C_st),

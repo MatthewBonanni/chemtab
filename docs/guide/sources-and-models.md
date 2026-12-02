@@ -31,7 +31,7 @@ model = "fpv"         # chemtab.models.MODELS
 
 | `type` | States | Labels |
 |---|---|---|
-| `"counterflow_zspace"` | steady flamelets in \(Z\) over the whole S-curve ([Flamelets and S-curves](flamelets.md)) | `chi_st` (1/s), `branch` |
+| `"counterflow_zspace"` | steady flamelets in \(Z\) over the whole S-curve ([Flamelets and S-curves](flamelets.md)), at each [heat-loss level](fpv-tables.md#heat-loss) for `fpv-h` | `chi_st` (1/s), `branch`, `heat_loss` with levels |
 | `"counterflow_cantera"` | Cantera's counterflow diffusion flames over the S-curve, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
 | `"precomputed"` | flamelets read from files, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
 
@@ -145,7 +145,7 @@ For the `h2-air` preset on 201 nodes in \(Z\), on 2 threads:
 | burning branch, \(\chi_{st}\) (1/s) | 0.01 to 2754 | 0.070 to 2773 |
 | unstable branch, \(\chi_{st}\) (1/s) | down to 0.0079, where \(C\) reaches 0 | down to 0.53, where two-point control stops |
 | extinguished branch, \(\chi_{st}\) (1/s) | 0.01 to 9970 | 0.028 to 15120 |
-| flamelets | 143 | 82 |
+| flamelets | 143 | 81 |
 | `chemtab run` | 11 s | 42 s |
 
 The two disagree in two ways. First, the counterflow's \(\chi(Z)\) is its own rather than the
@@ -228,19 +228,21 @@ source's.
 | `model` | Axes | Takes |
 |---|---|---|
 | `"fpv"` | \(Z, S_Z, \Lambda\) | non-premixed states on \(Z\) with their streams ([FPV tables](fpv-tables.md)) |
+| `"fpv-h"` | \(Z, S_Z, H_\mathrm{norm}, \Lambda\) | the same at several heat-loss levels, from a source that solves them: `counterflow_zspace` ([Heat loss](fpv-tables.md#heat-loss)) |
 
 ## Adding a source
 
 A source is a frozen dataclass of its settings in `chemtab/sources/`, registered by its `type` in
 `chemtab.sources.SOURCES`, with
 
-- `name`, its `type`, and `stores`, whether it keeps a store;
+- `name`, its `type`, `stores`, whether it keeps a store, `any_pressure`, whether it takes a list
+  of pressures, and optionally `heat_losses`, whether it solves the heat-loss levels of `fpv-h`;
 - `parse(section, fuel, oxidizer)`, a classmethod that reads its keys from the `[source]` section
   through `chemtab.config.Reader`, so that an unused key is an error;
 - `solve(gas, mechanism, mechanism_sha256, store)`, its states, read from and written to the store
   at that path when one is given;
-- `off_table(gas, states)`, one state between two of its states and not among them, which the
-  table's off-table check compares with the table;
+- `off_table(gas, states)`, states between its states and not among them, which the table's
+  off-table check compares with the table;
 - `describe()`, what it solves in a few words, for `chemtab run`'s output.
 
 A source for a model that needs streams passes them in its `StateSet`. A source on another of

@@ -150,8 +150,10 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `source.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
 | `source.max_angle` | largest turn of the S-curve's tangent in one continuation step (rad); smaller puts more flamelets where the curve bends, at extinction above all | 0.1 |
 | `source.max_dT` | largest temperature change in one continuation step, at any node (K) | 50 |
+| `source.heat_loss` | the [heat-loss levels](#heat-loss) of `fpv-h`: fractions of the adiabatic equilibrium's sensible enthalpy, from 0, increasing, below 1 | `[0.0, 0.1, 0.2, 0.3, 0.4]` with `fpv-h` |
+| `source.heat_loss_method` | how a level removes enthalpy: `"prescribed"` | `"prescribed"` |
 | `source.store` | the [flamelet store](#the-flamelet-store)'s path, or `false` for none | next to the table |
-| `table.model` | what the table tabulates: `"fpv"` | `"fpv"` |
+| `table.model` | what the table tabulates: `"fpv"`, or `"fpv-h"` with [heat loss](#heat-loss) | `"fpv"` |
 | `table.progress_variable` | weights of the species' mass fractions in \(C\) | `{ H2O = 1 }` without carbon, `{ CO2 = 1, CO = 1, H2O = 1, H2 = 1 }` with carbon |
 | `table.output` | the table's path | required |
 | `table.species` | mass fractions stored for output, a list or `"all"`; the progress variable's species are always stored | `[]` |
@@ -190,6 +192,53 @@ The `counterflow_zspace` and `counterflow_cantera` sources take a list; `precomp
 pressure. The pressure axis is an extension of the table format that Mallard does not read yet.
 `chemtab check` and `chemtab run` say so.
 
+## Heat loss
+
+`model = "fpv-h"` tabulates flamelets that have lost heat, for flames near cold walls or radiating.
+The `counterflow_zspace` source solves an S-curve at each level \(f\) of `source.heat_loss`, with
+the enthalpy lowered by a fraction \(f\) of the sensible enthalpy of the adiabatic equilibrium:
+
+\[ h(Z) = h_\mathrm{ad}(Z) - f\, h_s(Z), \]
+
+where \(h_\mathrm{ad}\) is linear between the streams and \(h_s(Z)\) is the enthalpy of the
+adiabatic equilibrium at \(Z\) above that of its own composition at the streams' mixed temperature.
+\(h_s\) is 0 at the streams, so the streams keep their enthalpy, and \(f = 1\) would cool the
+equilibrium to the mixed temperature everywhere. This is the `"prescribed"` method: the levels are
+given, not the outcome of a heat-loss mechanism.
+
+Every state carries its actual enthalpy. A level holds only the states that exist at it: a defect
+level has no extinguished branch and no mixing state, since unburnt gas cannot have lost heat, so
+its `C_MIN` lies above the adiabatic level's. Its S-curve also stops at \(\chi_{st}\) =
+`chi_start`, at the unstable branch's lower turning point, or where any node would fall below the
+mechanism's lowest temperature (`gas.min_temp`, 300 K for `h2o2.yaml`).
+
+The table takes from a defect level only the states \(C\) can label. Without the extinguished
+branch, low on the unstable branch \(C\) rises at some nodes while it falls at others, mostly on
+the rich side, where it hardly varies. The remap would keep such a flamelet in one column and drop
+it in the next, a jump in every field that no grid resolves. The model keeps the burning branch and
+the unstable branch from extinction down to the last flamelet whose \(C\) is nowhere above the
+one before it, and `chemtab run` says how many it leaves out.
+
+The table's axes are `Z`, `SZ`, `H_NORM`, `LAMBDA`, after `P` on a pressure axis. `H_NORM` is a
+bounds axis like `LAMBDA`: a solver locates it from the mean enthalpy \(H\) by
+\(H_\mathrm{norm} = (H - H_\mathrm{MIN}) / (H_\mathrm{MAX} - H_\mathrm{MIN})\), with
+`H_MIN` and `H_MAX` (J/kg) on \((Z, S_Z)\): the deepest level's and the adiabatic level's
+enthalpy, the reach of the generator at each \((Z, S_Z)\). Since every level's enthalpy is
+\(h_\mathrm{ad} - f h_s\), the nodes of `H_NORM` are exactly \(1 - f / f_\mathrm{max}\),
+deepest first. `C_MIN` and `C_MAX` are on \((Z, S_Z, H_\mathrm{norm})\). The \(Z\),
+\(S_Z\) and \(\Lambda\) nodes are shared by every level. The off-table check runs at every
+level and once more at the level halfway across the widest interval of levels, whose S-curve it
+solves.
+
+For the `h2-air` preset with the default levels, 0 to 0.4, extinction falls from \(\chi_{st}\) =
+2755 1/s and a peak of 1243 K at the adiabatic level to 85 1/s and 1140 K at 0.4. The table has
+115, 36, 5 and 108 nodes in \(Z\), \(S_Z\), \(H_\mathrm{norm}\) and \(\Lambda\), meets the
+tolerance, and its worst off-table error is 0.11% of the peak temperature, at heat loss 0.3.
+`chemtab run` takes 86 s on 2 threads.
+
+The `fpv-h` model is an extension of the table format that Mallard does not read yet. `chemtab check`
+and `chemtab run` say so.
+
 ## The flamelet store
 
 `chemtab run` writes every flamelet it solves to a store next to the table, `h2_fpv.flamelets.h5`
@@ -212,6 +261,7 @@ of 10 species on 201 nodes take 2.3 MB, and 100 FFCM-2 flamelets (96 species) on
 | Field | On | Units | Meaning |
 |---|---|---|---|
 | `C_MIN`, `C_MAX` | \(Z, S_Z\) | 1 | the least and largest mean progress variable at each \((Z, S_Z)\) |
+| `H_MIN`, `H_MAX` | \(Z, S_Z\) | J/kg | with [heat loss](#heat-loss), the least and largest mean enthalpy at each \((Z, S_Z)\) |
 | `T0`, `E0`, `R`, `GAMMA0`, `A_GAMMA` | all | K, J/kg, J/(kg K), 1, 1/K | Saghafian's thermodynamics: temperature, internal energy, gas constant, \(\gamma\) and its slope in \(T\) |
 | `RHO0` | all | kg/m³ | density |
 | `MU`, `KAPPA`, `CP` | all | Pa s, W/(m K), J/(kg K) | viscosity, conductivity, heat capacity |
@@ -266,4 +316,5 @@ assert mallard.check("h2_fpv.h5") == []
 `result.states` are the flamelets the table came from (a `StateSet`, labeled by `chi_st` and
 `branch`), `result.report` lists them in the order of their label, how many each \((Z, S_Z)\)
 column dropped, and each field's interpolation error, and `result.off_table` is the off-table
-check. `table.lookup("T0", Z, SZ, C)` looks a field up as Mallard does.
+check. `table.lookup("T0", Z, SZ, C)` looks a field up as Mallard does, with `P=` on a pressure
+axis and the enthalpy `H=` on an `H_NORM` axis.

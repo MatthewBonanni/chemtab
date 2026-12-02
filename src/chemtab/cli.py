@@ -40,26 +40,39 @@ def _run(args: argparse.Namespace) -> int:
         print(f"{args.config}: {e}", file=sys.stderr)
         return 1
     states, report = result.states, result.report
-    for p, group in states.pressures():
+    for p, at_p in states.pressures():
+        pad = "  "
         if "P" in states.labels:
-            print(f"  at {p:g} Pa:")
-        labels = group.labels
-        if "chi_st" in labels and "branch" in labels:
-            for name, b in (("burning", BURNING), ("unstable", UNSTABLE), ("extinguished", EXTINGUISHED)):
-                chi = labels["chi_st"][labels["branch"] == b]
-                if len(chi):
-                    span = f"chi_st {chi.min():.4g} to {chi.max():.4g} 1/s"
-                    print(f"  {name:12s} branch: {len(chi):4d} flamelets, {span}")
-            chi_ext, T_ext = api.extinction(group)
-            print(f"  extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
-        else:
-            print(f"  {len(group)} states")
-    if "P" in report.labels:
-        n = np.unique(report.labels["P"], return_counts=True)[1]
-        kept = n[:, None, None] - report.dropped
+            print(f"{pad}at {p:g} Pa:")
+            pad += "  "
+        for f, group in at_p.split("heat_loss"):
+            at = pad
+            if "heat_loss" in states.labels:
+                print(f"{pad}heat loss {f:g}:")
+                at += "  "
+            labels = group.labels
+            if "chi_st" in labels and "branch" in labels:
+                for name, b in (("burning", BURNING), ("unstable", UNSTABLE), ("extinguished", EXTINGUISHED)):
+                    chi = labels["chi_st"][labels["branch"] == b]
+                    if len(chi):
+                        span = f"chi_st {chi.min():.4g} to {chi.max():.4g} 1/s"
+                        print(f"{at}{name:12s} branch: {len(chi):4d} flamelets, {span}")
+                chi_ext, T_ext = api.extinction(group)
+                print(f"{at}extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
+            else:
+                print(f"{at}{len(group)} states")
+    keys = [k for k in ("P", "heat_loss") if k in report.labels]
+    if keys:
+        _, n = np.unique(np.stack([report.labels[k] for k in keys], axis=1), axis=0, return_counts=True)
     else:
         n = np.array([len(report.C_st)])
-        kept = n[0] - report.dropped
+    shape = [len(np.unique(report.labels[k])) if k in report.labels else 1 for k in ("P", "heat_loss")]
+    counts = n.reshape(shape)[:, ::-1][:, None, None, :]
+    if "heat_loss" not in report.labels:
+        counts = counts[..., 0]
+    if "P" not in report.labels:
+        counts = counts[0]
+    kept = counts - report.dropped
     total = f"{n[0]}" if len(set(n.tolist())) == 1 else f"{int(np.min(n))} to {int(np.max(n))}"
     print(
         f"  the remap keeps {int(np.min(kept))} to {int(np.max(kept))} of {total} flamelets "
