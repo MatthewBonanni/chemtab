@@ -30,11 +30,17 @@ class BlockTridiagonal:
     def tocsc(self) -> sp.csc_matrix:
         """The sparse matrix."""
         n, K = self.n, self.K
-        eye = sp.identity(K, format="csr")
+        node = np.arange(n)[:, None, None] * K
+        rows = np.broadcast_to(node + np.arange(K)[None, :, None], (n, K, K))
+        cols = np.broadcast_to(node + np.arange(K)[None, None, :], (n, K, K))
+        lo = (np.arange(1, n)[:, None] * K + np.arange(K)).ravel()
+        up = (np.arange(n - 1)[:, None] * K + np.arange(K)).ravel()
         return sp.csc_matrix(
-            sp.block_diag(list(self.D), format="csr")
-            + sp.kron(sp.diags(self.lower, -1, shape=(n, n)), eye)
-            + sp.kron(sp.diags(self.upper, 1, shape=(n, n)), eye)
+            (
+                np.concatenate([self.D.ravel(), np.repeat(self.lower, K), np.repeat(self.upper, K)]),
+                (np.concatenate([rows.ravel(), lo, up]), np.concatenate([cols.ravel(), lo - K, up + K])),
+            ),
+            shape=self.shape,
         )
 
     def toarray(self) -> Array:
