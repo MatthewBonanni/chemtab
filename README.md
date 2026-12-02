@@ -37,23 +37,21 @@ Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 
 ## What it makes
 
-![Peak temperature of every flamelet of the ch4-air preset against the stoichiometric scalar dissipation rate](docs/images/ch4-s-curve-light.svg#gh-light-mode-only)
-![Peak temperature of every flamelet of the ch4-air preset against the stoichiometric scalar dissipation rate](docs/images/ch4-s-curve-dark.svg#gh-dark-mode-only)
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-hero-dark.svg"><img src="docs/images/readme-hero-light.svg" alt="A dozen methane flamelets, their path through the stored (Z, Lambda) table, and through the (Z, C) plane it is looked up in" width="100%"></picture>
+</p>
+<p align="center"><sub>A dozen methane flamelets (FFCM-2), each colored by its Λ at Z<sub>st</sub>, traced into the table's stored (Z̃, Λ) rectangle and the (Z̃, C̃) plane a solver looks it up in (<a href="https://matthewbonanni.github.io/chemtab/guide/fpv-tables/#what-the-table-holds">FPV tables</a>).</sub></p>
 
-The flamelets of the `ch4-air` preset (methane in air, FFCM-2): burning, unstable, and extinguished
-branches of one S-curve ([FPV tables](https://matthewbonanni.github.io/chemtab/guide/fpv-tables/)).
-
-![T0 and the source of C of the ch4-air table on slices through its volume](docs/images/table-volume-light.svg#gh-light-mode-only)
-![T0 and the source of C of the ch4-air table on slices through its volume](docs/images/table-volume-dark.svg#gh-dark-mode-only)
-
-Its table's temperature and progress-variable source on slices through the volume
-(Z̃, S<sub>Z</sub>, Λ) ([From flamelets to a table](https://matthewbonanni.github.io/chemtab/theory/tables/)).
-
-![T0, the source of C and the mean C of the ch4-air table over Z and LAMBDA at five S_Z](docs/images/table-sz-maps-light.svg#gh-light-mode-only)
-![T0, the source of C and the mean C of the ch4-air table over Z and LAMBDA at five S_Z](docs/images/table-sz-maps-dark.svg#gh-dark-mode-only)
-
-The same table over (Z̃, Λ) as the variance S<sub>Z</sub> grows to 1, where every flamelet
-becomes the mixing line ([The table across S_Z](https://matthewbonanni.github.io/chemtab/theory/tables/#the-table-across-s_z)).
+<table>
+<tr>
+<td width="50%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-s-curve-dark.svg"><img src="docs/images/readme-s-curve-light.svg" alt="The S-curve of the ch4-air preset with three of its flamelets"></picture></td>
+<td width="50%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-variance-dark.svg"><img src="docs/images/readme-variance-light.svg" alt="T0 at Lambda = 1 against Z for growing S_Z, over the beta PDF"></picture></td>
+</tr>
+<tr>
+<td align="center"><sub>Every branch of the S-curve, solved by arc-length continuation (<a href="https://matthewbonanni.github.io/chemtab/theory/flamelets/">Theory</a>).</sub></td>
+<td align="center"><sub>The β-PDF spreads the flame until, at S<sub>Z</sub> = 1, the table is the mixing line (<a href="https://matthewbonanni.github.io/chemtab/theory/tables/#the-table-across-s_z">Tables</a>).</sub></td>
+</tr>
+</table>
 
 ## Install
 
