@@ -57,8 +57,9 @@ than the nodes of \(\Lambda\), as they do on the rich side of a hydrogen flame a
 where \(Y_{H_2O}\) barely changes along the burning branch while \(T\) does. Midpoints alone then
 miss the error. This is the error the grid adds to the flamelets'. The **off-table check** solves
 flamelets that the table was not built from, one halfway in \(\ln \chi_{st}\) between every two
-neighbors on the burning branch and the part of the unstable branch the table keeps, and looks up each one's temperature in the table at
-its own \(Z\) and \(C\), \(S_Z = 0\). When the worst errs by more than 0.5% of its peak
+neighbors on the burning and unstable branches, and takes every flamelet the table leaves out
+([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)), and looks up each
+one's temperature in the table at its own \(Z\) and \(C\), \(S_Z = 0\). When the worst errs by more than 0.5% of its peak
 temperature, chemtab places the grid again at a tolerance tightened in proportion, up to 4 times,
 and stops early when a placement lowers the error by less than a tenth, or at once when the state
 misses only where \(C\) does not label it, which no grid fixes

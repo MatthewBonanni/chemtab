@@ -35,10 +35,11 @@ FPV_LIMIT = (
 
 @dataclass(frozen=True)
 class OffTable:
-    """A state the source solved between two of the table's, compared with the table's lookup at
-    S_Z = 0: its labels, the largest temperature error relative to its peak temperature, that error
-    only at the Z where C labels the state (labeled: elsewhere a flamelet before it in C_st has as
-    large a C, and the remap keeps that one), and what to change when it fails (cause)."""
+    """A state of the source's that the table does not hold, solved between two of its states or left
+    out of it, compared with the table's lookup at S_Z = 0: its labels, the largest temperature error
+    relative to its peak temperature, that error only at the Z where C labels the state (labeled:
+    elsewhere a flamelet before it in C_st has as large a C, and the remap keeps that one), and what
+    to change when it fails (cause)."""
 
     labels: dict[str, float]
     error: float
@@ -164,13 +165,13 @@ def build(
     states = solved[0] if len(solved) == 1 else at_pressures(solved)
     Z_st = states.streams.Z_st if states.streams is not None else 0.5
     grids = {a: grid(a, g, Z_st) for a, g in config.grids.items()}
-    extra = [src.off_table(gas, _labeled(s, gas, weights)) for src, s in zip(sources, solved, strict=True)]
+    extra = [_unseen(src, s, gas, weights) for src, s in zip(sources, solved, strict=True)]
     if len(sources) > 1:
         lnP = np.log([s.pressure for s in sources])
         k = int(np.argmax(np.diff(lnP)))
         between = replace(config.source, pressure=float(np.exp(0.5 * (lnP[k] + lnP[k + 1]))))
         middle = between.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store))
-        extra.append(between.off_table(gas, _labeled(middle, gas, weights)))
+        extra.append(_unseen(between, middle, gas, weights))
     tolerance = config.tolerance
     best: tuple[Table, fpv.Report, OffTable] | None = None
     start = None
@@ -199,15 +200,28 @@ def build(
     return Result(table, states, report, check)
 
 
-def _labeled(states: StateSet, gas: ct.Solution, weights: Mapping[str, float]) -> StateSet:
-    """The states of each heat-loss level that C labels (fpv.labeled_by_C), which the table keeps."""
+def _unseen(source: Source, states: StateSet, gas: ct.Solution, weights: Mapping[str, float]) -> StateSet:
+    """Every state of the source's that the table does not hold: those it solves between all of
+    states (Source.off_table), and the states of each heat-loss level that C does not label
+    (fpv.labeled_by_C), which the table leaves out."""
+    extra = source.off_table(gas, states)
     level = states.labels.get("heat_loss", np.zeros(len(states)))
-    keep = np.zeros(len(states), dtype=bool)
+    left_out = np.zeros(len(states), dtype=bool)
     for f in np.unique(level):
         at = np.flatnonzero(level == f)
         group = states.select(at)
-        keep[at[fpv.labeled_by_C(group, group.progress(gas, weights))]] = True
-    return states.select(np.flatnonzero(keep))
+        left_out[at] = True
+        left_out[at[fpv.labeled_by_C(group, group.progress(gas, weights))]] = False
+    if not left_out.any():
+        return extra
+    out = states.select(np.flatnonzero(left_out))
+    keys = extra.labels.keys() & out.labels.keys()
+    return replace(
+        extra,
+        T=np.concatenate([extra.T, out.T]),
+        Y=np.concatenate([extra.Y, out.Y]),
+        labels={k: np.concatenate([extra.labels[k], out.labels[k]]) for k in keys},
+    )
 
 
 def _cause(check: OffTable, sources: list[Source], config: Config) -> str:
@@ -248,7 +262,8 @@ def _labeled_at(
     extra: StateSet, i: int, C: NDArray[np.float64], states: StateSet, gas: ct.Solution, table: Table
 ) -> NDArray[np.bool_]:
     """Where C labels state i of extra among the table's states of its pressure and heat-loss level:
-    the Z at which no flamelet before it in C_st has a C as large, so the remap would keep it."""
+    the Z at which no flamelet before it in C_st has a C as large, so the remap would keep it; nowhere
+    for a state the table leaves out (fpv.labeled_by_C)."""
     same = np.ones(len(states), dtype=bool)
     if "P" in states.labels:
         same &= np.isclose(states.labels["P"], extra.pressure)
@@ -262,6 +277,9 @@ def _labeled_at(
     group = states.select(np.flatnonzero(same))
     group_C = group.progress(gas, table.progress_variable)
     kept = fpv.labeled_by_C(group, group_C)
+    left_out = np.setdiff1d(np.arange(len(group)), kept)
+    if any(np.array_equal(group.Y[k], extra.Y[i]) for k in left_out):
+        return np.zeros(len(extra.nodes), dtype=bool)
     group, group_C = group.select(kept), group_C[kept]
     Z_st = group.streams.Z_st if group.streams is not None else 0.5
     at = np.array([np.interp(Z_st, group.nodes, c) for c in group_C])
