@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 
 from chemtab.mechanism import Stream, stream_states
 from chemtab.solvers.counterflow_zspace.continuation import (
+    BURNING,
     EXTINGUISHED,
     UNSTABLE,
     ArclengthContinuation,
@@ -31,6 +32,8 @@ from chemtab.solvers.counterflow_zspace.equations import (
 )
 
 Array = NDArray[np.float64]
+FROZEN = 1.0
+"""The temperature rise (K) over the mixing solution below which a flamelet is the frozen mixture."""
 
 
 class CounterflowZspaceProblem:
@@ -179,11 +182,18 @@ def s_curve(
     """The whole S-curve: burning, unstable and extinguished branches over [chi_start, past extinction].
 
     The burning branch starts from equilibrium at chi_start and is continued through extinction and
-    down the unstable branch. If the continuation passes an ignition turning point and carries on to
-    past extinction, the points after it are the extinguished branch. Otherwise the extinguished
-    branch is computed from the mixing solution at chi_start, and any turning points the unstable
-    branch makes on its way back below chi_start stay part of the unstable branch. Either way the
-    extinguished branch is continued up to past_extinction times the extinction chi_st.
+    down the unstable branch. Three things can end that:
+    - the unstable branch passes below chi_start: the ignition turning point lies below it, and the
+      extinguished branch is continued from the mixing solution at chi_start;
+    - it turns at an ignition point above chi_start, as when a preheated stream autoignites at low
+      strain: the extinguished branch is continued from the frozen mixture at past_extinction times
+      the extinction chi_st down to that ignition point, and on, as unstable, back up to where the
+      first continuation stopped (or to where both stall at an ignition point so close to the frozen
+      mixture that the curve hardly turns). Below the ignition point only the burning branch exists;
+    - the burning branch cools to the frozen mixture (within FROZEN of the mixing temperature)
+      without turning: past the cusp where extinction and ignition merge, the S-curve is monotonic
+      and every flamelet is burning (reason "monotonic").
+    Either way the extinguished branch reaches past_extinction times the extinction chi_st.
 
     With a heat loss, no extinguished flamelet nor the mixing solution holds that enthalpy
     above the mechanism's least temperature (gas.min_temp): the S-curve is the burning branch and
@@ -197,45 +207,78 @@ def s_curve(
     lam_max = float(np.log(chi_max))
     source = problem.source
     cont = ArclengthContinuation(problem.op, settings, source.temperature)
-    lam_ext = [lam0]
     floor = problem.gas.min_temp
 
+    T_mix = problem.mixing_temperature()[1:-1] if problem.heat_loss == 0.0 else None
+
+    def rise(Y: Array) -> float:
+        assert T_mix is not None
+        return float(np.max(source.temperature(Y) - T_mix))
+
     def past(p: Point) -> bool:
-        if problem.heat_loss != 0.0 and (
-            p.branch > UNSTABLE or float(np.min(source.temperature(p.Y))) < floor
-        ):
-            return True
-        if p.branch <= UNSTABLE:
-            lam_ext[0] = max(lam_ext[0], p.lam)
-            return False
-        return bool(p.lam > lam_ext[0] + np.log(past_extinction))
+        if problem.heat_loss != 0.0:
+            return p.branch > UNSTABLE or float(np.min(source.temperature(p.Y))) < floor
+        if p.branch == BURNING:
+            return p.lam > lam0 and rise(p.Y) < FROZEN
+        return p.branch > UNSTABLE
 
     def burning() -> tuple[Array, float]:
         return solve_fixed(problem.op, problem.equilibrium(), lam0, settings)[0], lam0
 
     result = _continue(cont, checkpoint, "upper", burning, lam_min=lam0, lam_max=lam_max, stop=past)
-    points, rejected = list(result.points), result.steps_rejected
+    points, rejected, reason = list(result.points), result.steps_rejected, result.reason
+    lam_ext = max([lam0] + [p.lam for p in points if p.branch <= UNSTABLE])
+    lam_end = min(lam_ext + float(np.log(past_extinction)), lam_max)
     if problem.heat_loss != 0.0:
         points = [
             p for p in points if p.branch <= UNSTABLE and float(np.min(source.temperature(p.Y))) >= floor
         ]
-    elif result.reason != "stop condition":
+    elif reason == "stop condition" and points[-1].branch == BURNING:
+        reason = "monotonic"
+    elif reason == "stop condition" or (reason == "step size below ds_min" and points[-1].branch == UNSTABLE):
+        points = [p for p in points if p.branch <= UNSTABLE]
+        lam_turn, T_turn = points[-1].lam, source.temperature(points[-1].Y)
+
+        def frozen() -> tuple[Array, float]:
+            mixed = np.array([problem.mixed(z) for z in problem.Z[1:-1]])
+            return solve_fixed(problem.op, mixed, lam_end, settings)[0], lam_end
+
+        lower = _continue(
+            cont,
+            checkpoint,
+            "lower",
+            frozen,
+            lam_min=lam0 - 1.0,
+            lam_max=lam_max,
+            direction=-1.0,
+            stop=lambda p: p.branch > BURNING and p.lam >= lam_turn,
+        )
+        last = lower.points[-1]
+        met = abs(last.lam - lam_turn) < 0.05 and np.max(np.abs(source.temperature(last.Y) - T_turn)) < 1.0
+        if not met and not any(p.branch > BURNING for p in lower.points):
+            raise ConvergenceError(
+                f"the extinguished branch from chi_st = {np.exp(lam_end):.4g} 1/s does not turn at the "
+                f"ignition point near {np.exp(lam_turn):.4g} 1/s"
+            )
+        points += [
+            Point(p.lam, p.Y, UNSTABLE if p.branch > BURNING else EXTINGUISHED, p.newton_iterations)
+            for p in reversed(lower.points)
+            if p.branch == BURNING or p.lam < lam_turn
+        ]
+        rejected += lower.steps_rejected
+    else:
         points = [Point(p.lam, p.Y, min(p.branch, UNSTABLE), p.newton_iterations) for p in points]
-        lam_ext[0] = max([lam0] + [p.lam for p in result.points if p.branch <= UNSTABLE])
 
         def extinguished() -> tuple[Array, float]:
             mixed = np.array([problem.mixed(z) for z in problem.Z[1:-1]])
             Y_low, _ = solve_fixed(problem.op, mixed, lam0, settings)
-            T_mix = problem.mixing_temperature()[1:-1]
-            rise = float(np.max(source.temperature(Y_low) - T_mix))
             unstable = [p for p in points if p.branch == UNSTABLE]
-            if unstable and rise >= float(np.max(source.temperature(unstable[-1].Y) - T_mix)):
+            if unstable and rise(Y_low) >= rise(unstable[-1].Y):
                 raise ConvergenceError(f"no extinguished flamelet at chi_st = {chi_start:g} 1/s")
             return Y_low, lam0
 
-        lam_end = min(lam_ext[0] + float(np.log(past_extinction)), lam_max)
         lower = _continue(cont, checkpoint, "lower", extinguished, lam_min=lam0 - 1.0, lam_max=lam_end)
         points += [Point(p.lam, p.Y, EXTINGUISHED + p.branch, p.newton_iterations) for p in lower.points]
         rejected += lower.steps_rejected
     T = [problem.temperature(p.Y) for p in points]
-    return SCurve(problem, points, T, result.reason, rejected)
+    return SCurve(problem, points, T, reason, rejected)

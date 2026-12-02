@@ -72,6 +72,38 @@ def test_preheated_ignition_turning_point():
     assert np.exp(result.turning_points[0][0]) == pytest.approx(251.0, rel=0.1)
 
 
+def preheated(T: float) -> CounterflowZspaceProblem:
+    return CounterflowZspaceProblem(
+        ct.Solution("h2o2.yaml"), H2_N2, Stream({"O2": 0.21, "N2": 0.79}, T), 101325.0, 101
+    )
+
+
+@pytest.mark.parametrize(("T", "chi_ign"), [(1000.0, 251.0), (1100.0, 3750.0)])
+def test_autoignition_ends_the_extinguished_branch(T: float, chi_ign: float) -> None:
+    """With air at 1000 K the unstable branch turns at the ignition point; at 1100 K it is so close to
+    the frozen mixture that both continuations stall there and meet. Either way the extinguished
+    branch runs from that point to past extinction, and below it only the burning branch exists."""
+    curve = s_curve(preheated(T))
+    burning, unstable, lower = (
+        [p.chi_st for p in curve.branch(b)] for b in (BURNING, UNSTABLE, EXTINGUISHED)
+    )
+    assert min(burning) == pytest.approx(1e-2)
+    assert min(lower) == pytest.approx(chi_ign, rel=0.1) and min(unstable) == pytest.approx(
+        min(lower), rel=0.01
+    )
+    assert max(lower) > 2.9 * max(burning)
+
+
+def test_past_the_cusp_the_s_curve_is_monotonic() -> None:
+    """With air at 2000 K extinction and ignition have merged: the burning branch cools to the frozen
+    mixture without turning, and it is the whole S-curve."""
+    curve = s_curve(preheated(2000.0))
+    assert curve.reason == "monotonic"
+    assert {p.branch for p in curve.points} == {BURNING}
+    T_mix = curve.problem.mixing_temperature()
+    assert np.max(curve.T[-1] - T_mix) < 1.0 < np.max(curve.T[-2] - T_mix)
+
+
 class Bratu:
     """omega/rho = A exp(Y): the Frank-Kamenetskii limit of one-step chemistry."""
 

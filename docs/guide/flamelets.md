@@ -6,8 +6,10 @@ rate \(\chi_{st}\) at the stoichiometric mixture fraction \(Z_{st}\). Low \(\chi
 nearly equilibrium flame; raising it shortens the residence time until the flame extinguishes.
 The S-curve is the whole family, and chemtab computes all three of its branches: the burning
 branch up to the extinction turning point, the unstable branch back to low \(\chi_{st}\), and the
-extinguished branch, which covers the burning branch's range of \(\chi_{st}\) and continues past
-extinction. [Theory](../theory/flamelets.md) has the equations.
+extinguished branch, which covers the burning branch's range of \(\chi_{st}\), or starts at the
+ignition point when a preheated stream autoignites inside it, and continues past extinction. Past
+the cusp where ignition and extinction merge, the S-curve is monotonic and the burning branch is
+all of it. [Theory](../theory/flamelets.md) has the equations.
 
 ![Temperature against mixture fraction along the S-curves](../images/flamelet-profiles-light.svg#gh-light-mode-only)
 ![Temperature against mixture fraction along the S-curves](../images/flamelet-profiles-dark.svg#gh-dark-mode-only)
@@ -58,10 +60,12 @@ curve = s_curve(problem)
 `s_curve` starts from the equilibrium profile at `chi_start`, converges it with damped Newton
 iterations, then follows the solutions by pseudo-arc-length continuation in \(\ln \chi_{st}\)
 through the extinction turning point and down the unstable branch. If the unstable branch turns
-at an ignition point above `chi_start`, the continuation follows it onto the extinguished branch.
-Otherwise the unstable branch ends at `chi_start`, and the extinguished branch starts there from
-the mixing solution, converged at that \(\chi_{st}\). Either way the extinguished branch is
-continued up to `past_extinction` times the extinction \(\chi_{st}\).
+at an ignition point above `chi_start`, the extinguished branch is continued down from the frozen
+mixture at `past_extinction` times the extinction \(\chi_{st}\) to that point. Otherwise the
+unstable branch ends at `chi_start`, and the extinguished branch starts there from the mixing
+solution, converged at that \(\chi_{st}\), and is continued up to `past_extinction` times the
+extinction \(\chi_{st}\). If the burning branch cools to the frozen mixture without turning,
+`reason` is `"monotonic"` ([Preheated streams](../theory/flamelets.md#preheated-streams)).
 
 | Option | Meaning | Default |
 |---|---|---|

@@ -157,21 +157,84 @@ residence time is long enough for the mixture to ignite, and only the burning so
 Where the ignition point lies depends mostly on the stream temperatures, through the chemistry's
 rate at the mixing temperature.
 
-chemtab continues the unstable branch to `chi_start`. If it reaches an ignition point on the way,
-the continuation passes it and follows the extinguished branch to high \(\chi_{st}\). If it does not,
-the ignition point lies below `chi_start`, and the extinguished branch is computed directly: the
-mixing solution, \(Y_k\) linear in \(Z\), is converged at `chi_start` and continued in
-\(\chi_{st}\). Either way the extinguished branch reaches past extinction, so all three branches
-cover the same range of \(\chi_{st}\).
+chemtab continues the burning branch through extinction and down the unstable branch, and what it
+meets there decides how the extinguished branch is found:
 
-Which of the two it is depends on the case. For the [validation](../validation.md) cases, with
-streams at 300 K, the unstable branch reaches 0.01 1/s without an ignition point (its peak
-temperature there is still about 900 K for hydrogen and 1150 K for methane), so the ignition point
-lies below 0.01 1/s. The extinguished branch is then frozen, not merely weakly reacting: the
+- **The unstable branch reaches `chi_start`.** The ignition point lies below the range. The
+  extinguished branch is the mixing solution, \(Y_k\) linear in \(Z\), converged at `chi_start`
+  and continued up in \(\chi_{st}\).
+- **The unstable branch turns at an ignition point above `chi_start`.** The extinguished branch is
+  continued down from the frozen mixture at `past_extinction` times the extinction \(\chi_{st}\) to
+  that ignition point, and on, as unstable, back to where the first continuation stopped. Near the
+  cusp below, the ignition point lies so close to the frozen mixture that the curve hardly turns,
+  and both continuations stall at it from either side; chemtab joins them there. Below the ignition
+  point no extinguished flamelet exists, and `chemtab run` says so.
+- **The burning branch cools to the frozen mixture without turning.** Extinction and ignition have
+  merged in a cusp, and past it the S-curve is monotonic: the mixture autoignites at every
+  \(\chi_{st}\), and every flamelet is burning.
+
+Either way the extinguished branch reaches past extinction, and the table's \(\Lambda = 0\) is the
+inert mixing solution. Below an ignition point that is not a steady flamelet but the unreacted
+mixture before it ignites, the lower bound of \(C\) that every table needs.
+
+For the [validation](../validation.md) cases, with streams at 300 K, the unstable branch reaches
+0.01 1/s without an ignition point (its peak temperature there is still about 900 K for hydrogen
+and 1150 K for methane). The extinguished branch is then frozen, not merely weakly reacting: the
 chemistry of hydrogen and methane at 300 K is too slow to change any temperature by more than
-10<sup>-6</sup> K over the residence times of 0.01 1/s and above. With preheated streams, an
-ignition point can move into the range, and the extinguished branch becomes weakly reacting,
-reached through that point.
+10<sup>-6</sup> K over the residence times of 0.01 1/s and above.
+
+### Preheated streams
+
+Preheating the oxidizer speeds the chemistry at the mixing temperature, and the ignition point
+moves up through the range, toward extinction, which moves up more slowly. The two meet in a cusp,
+and past it the S-curve has no turning point.
+
+For methane in air (the `ch4-air` preset, FFCM-2) on 101 nodes, with the fuel at 300 K:
+
+| oxidizer \(T\) (K) | ignition \(\chi_{st}\) (1/s) | extinction \(\chi_{st}\) (1/s) |
+|---|---|---|
+| 300 | below 0.01 | 29.4 |
+| 900 | 0.0105 | 150 |
+| 1000 | 0.0448 | 191 |
+| 1100 | 0.158 | 242 |
+| 1200 | 0.576 | 301 |
+| 1300 | 1.99 | 372 |
+| 1400 | 6.08 | 453 |
+| 1500 | 15.9 | 547 |
+| 1700 | 70.1 | 773 |
+| 2000 | 324 | 1223 |
+| 2500 | 1682 | 2349 |
+| 3000 | monotonic | monotonic |
+
+The ignition point rises steadily, about four decades from 1000 to 2000 K, and approaches extinction, which
+rises far more slowly; the cusp lies between 2500 and 3000 K. Each S-curve takes about 4 minutes
+on one thread.
+
+For the diluted hydrogen flame of the `h2-air` preset, on 101 nodes:
+
+| oxidizer \(T\) (K) | ignition \(\chi_{st}\) (1/s) | extinction \(\chi_{st}\) (1/s) |
+|---|---|---|
+| 300 | below 0.01 | 2755 |
+| 800 | below 0.01 (0.002) | 6498 |
+| 900 | 0.157 | 7747 |
+| 1000 | 251 | 9301 |
+| 1100 | 3750 | 11290 |
+| 1200 | 10770 | 14000 |
+| 1300 | 20640 | 21190 |
+| 1500 | 47640 | 47770 |
+| 1550 and above | monotonic | monotonic |
+
+The ignition point climbs nearly seven decades in \(\chi_{st}\) from 800 to 1200 K, a few hundred
+kelvin of mixing temperature across the crossover of hydrogen's chain branching. Between 1100 and
+1500 K it lies within a factor of 3 of extinction, and the unstable branch spans only that
+interval; the cusp lies between 1500 and 1550 K.
+
+A negative mass fraction would make these curves wrong. Newton iterates and converged solutions
+carry radicals that are slightly negative, within the solver's tolerance, and a rate linear in a
+negative \([H]\) consumes the radicals it should make, which stalls the chain branching. The
+continuation then finds frozen steady states that do not exist, below the ignition point, where the
+mixture autoignites. chemtab evaluates the source, the temperature and the Jacobian at
+\(\max(Y, 0)\), and hands each flamelet on as \(\max(Y, 0)\), renormalized.
 
 ## The S-curve and tabulated chemistry
 
