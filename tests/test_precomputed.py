@@ -77,9 +77,8 @@ def config(fmt: str, path: str) -> str:
 def test_each_format_reads_back_the_solved_flamelets(
     tmp_path: Path, solved: tuple[Path, api.Result], fmt: str
 ) -> None:
-    """Written on the source's own Z nodes, every format reads back the solved states, but for the
-    held-out flamelet, which the off-table check compares with the table: exactly, but that the reader
-    normalizes the mass fractions, which the solver's sum to 1 within its atol (1e-10)."""
+    """Written on the source's own Z nodes, every format reads back the solved states exactly, but for
+    the held-out flamelet, which the off-table check compares with the table."""
     store, result = solved
     path = str(store) if fmt == "store" else write(result.states, fmt, tmp_path)
     read = api.build(parse(config(fmt, path)))
@@ -89,7 +88,7 @@ def test_each_format_reads_back_the_solved_flamelets(
     keep = np.delete(np.arange(len(states)), held)
     order = np.lexsort((states.labels["chi_st"][keep], states.labels["branch"][keep]))
     np.testing.assert_allclose(mine.T, states.T[keep][order], rtol=0, atol=1e-9)
-    np.testing.assert_allclose(mine.Y, states.Y[keep][order], rtol=0, atol=1e-10)
+    np.testing.assert_allclose(mine.Y, states.Y[keep][order], rtol=0, atol=1e-12)
     np.testing.assert_array_equal(mine.labels["branch"], states.labels["branch"][keep][order])
     assert read.off_table.passed and read.off_table.labels["chi_st"] == states.labels["chi_st"][held[0]]
 
