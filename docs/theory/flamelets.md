@@ -189,7 +189,26 @@ Preheating the oxidizer speeds the chemistry at the mixing temperature, and the 
 moves up through the range, toward extinction, which moves up more slowly. The two meet in a cusp,
 and past it the S-curve has no turning point.
 
-METHANE_TABLE
+For methane in air (the `ch4-air` preset, FFCM-2) on 101 nodes, with the fuel at 300 K:
+
+| oxidizer \(T\) (K) | ignition \(\chi_{st}\) (1/s) | extinction \(\chi_{st}\) (1/s) |
+|---|---|---|
+| 300 | below 0.01 | 29.4 |
+| 900 | 0.0105 | 150 |
+| 1000 | 0.0448 | 191 |
+| 1100 | 0.158 | 242 |
+| 1200 | 0.576 | 301 |
+| 1300 | 1.99 | 372 |
+| 1400 | 6.08 | 453 |
+| 1500 | 15.9 | 547 |
+| 1700 | 70.1 | 773 |
+| 2000 | 324 | 1223 |
+| 2500 | 1682 | 2349 |
+| 3000 | monotonic | monotonic |
+
+The ignition point rises steadily, about four decades from 1000 to 2000 K, and approaches extinction, which
+rises far more slowly; the cusp lies between 2500 and 3000 K. Each S-curve takes about 4 minutes
+on one thread.
 
 For the diluted hydrogen flame of the `h2-air` preset, on 101 nodes:
 

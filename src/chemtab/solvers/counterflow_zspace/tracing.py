@@ -207,19 +207,17 @@ def s_curve(
     lam_max = float(np.log(chi_max))
     source = problem.source
     cont = ArclengthContinuation(problem.op, settings, source.temperature)
-    lam_ext = [lam0]
     floor = problem.gas.min_temp
 
-    T_mix = problem.mixing_temperature()[1:-1]
+    T_mix = problem.mixing_temperature()[1:-1] if problem.heat_loss == 0.0 else None
 
     def rise(Y: Array) -> float:
+        assert T_mix is not None
         return float(np.max(source.temperature(Y) - T_mix))
 
     def past(p: Point) -> bool:
         if problem.heat_loss != 0.0:
             return p.branch > UNSTABLE or float(np.min(source.temperature(p.Y))) < floor
-        if p.branch <= UNSTABLE:
-            lam_ext[0] = max(lam_ext[0], p.lam)
         if p.branch == BURNING:
             return p.lam > lam0 and rise(p.Y) < FROZEN
         return p.branch > UNSTABLE
@@ -229,7 +227,8 @@ def s_curve(
 
     result = _continue(cont, checkpoint, "upper", burning, lam_min=lam0, lam_max=lam_max, stop=past)
     points, rejected, reason = list(result.points), result.steps_rejected, result.reason
-    lam_end = min(lam_ext[0] + float(np.log(past_extinction)), lam_max)
+    lam_ext = max([lam0] + [p.lam for p in points if p.branch <= UNSTABLE])
+    lam_end = min(lam_ext + float(np.log(past_extinction)), lam_max)
     if problem.heat_loss != 0.0:
         points = [
             p for p in points if p.branch <= UNSTABLE and float(np.min(source.temperature(p.Y))) >= floor
