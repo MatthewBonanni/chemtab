@@ -142,7 +142,7 @@ class CounterflowZspaceSource:
 
     def _states(self, curve: SCurve, mechanism: str, mechanism_sha256: str) -> StateSet:
         problem = curve.problem
-        Y = np.array([np.maximum(problem.op.full(p.Y), 0.0) for p in curve.points])
+        Y = np.array([physical(problem.op.full(p.Y)) for p in curve.points])
         return StateSet(
             mechanism,
             self.pressure,
@@ -186,7 +186,7 @@ class CounterflowZspaceSource:
             guess = 0.5 * (states.Y[a, 1:-1] + states.Y[b, 1:-1])
             y, _ = solve_fixed(problem.op, guess, lam, self.continuation())
             T.append(problem.temperature(y))
-            Y.append(np.maximum(problem.op.full(y), 0.0))
+            Y.append(physical(problem.op.full(y)))
             lams.append(lam)
             branches.append(branch[a])
         labels = {"chi_st": np.exp(lams), "branch": np.array(branches, dtype=np.int64)}
@@ -215,3 +215,10 @@ class CounterflowZspaceSource:
                 labels={k: np.concatenate([out.labels[k], e.labels[k]]) for k in out.labels},
             )
         return out
+
+
+def physical(Y: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Mass fractions (n, K) of a converged flamelet as a state: max(Y, 0), renormalized. The solver's
+    are within its tolerance of that, slightly negative where nothing pushes them back up."""
+    Y = np.maximum(Y, 0.0)
+    return np.asarray(Y / Y.sum(axis=1, keepdims=True))
