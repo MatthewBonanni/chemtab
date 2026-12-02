@@ -1,0 +1,102 @@
+# Heat loss
+
+The `fpv-h` model adds the enthalpy to the table, for flames that lose heat to cold walls or by
+radiation. It tabulates flamelets at several prescribed levels of heat loss, each an S-curve of its
+own, and adds an axis that locates a state between the levels from its enthalpy
+([user guide](../guide/fpv-tables.md#heat-loss)). The flamelet figures on this page are of the `ch4-air`
+preset, methane in air with FFCM-2, at the default levels on 101 nodes in \(Z\); the table figure
+is of the `h2-air` preset's `fpv-h` table.
+
+## The enthalpy defect
+
+At unity Lewis number the adiabatic flamelet's enthalpy is linear between the streams,
+\(h_\mathrm{ad}(Z) = (1 - Z) h_O + Z h_F\). A level \(f\) lowers it by a fraction of the local
+sensible enthalpy of the adiabatic equilibrium:
+
+\[
+h(Z) = h_\mathrm{ad}(Z) - f\, h_s(Z), \qquad
+h_s(Z) = h_\mathrm{ad}(Z) - h\big(T_\mathrm{mix}(Z), Y_\mathrm{eq}(Z)\big),
+\]
+
+where \(Y_\mathrm{eq}(Z)\) is the composition of the adiabatic equilibrium at \(Z\) and
+\(T_\mathrm{mix}(Z)\) the temperature of the unburnt mixture there. \(h_s\) is the heat the burnt gas
+could give up before it is as cold as the unburnt gas. It is 0 at the streams, so the streams keep
+their enthalpy and the boundary conditions are unchanged, and it is largest near \(Z_{st}\), where the
+flame is hottest and loses the most heat. The same \(f\) then takes the same fraction of the burnt
+gas's sensible enthalpy at every \(Z\), and \(f = 1\) would cool the equilibrium to the unburnt
+temperature everywhere. A defect uniform in \(Z\) instead would ask the mixture next to the streams,
+which hardly burns, to lose more heat than it holds.
+
+![The enthalpy of each heat-loss level and the temperature of the equilibrium that holds it](../images/heat-loss-enthalpy-light.svg#gh-light-mode-only)
+![The enthalpy of each heat-loss level and the temperature of the equilibrium that holds it](../images/heat-loss-enthalpy-dark.svg#gh-dark-mode-only)
+
+The `ch4-air` preset's levels, \(f\) = 0 to 0.4, up to \(Z = 0.5\). Left: the defect
+\(h - h_\mathrm{ad}\), deepest at \(Z_{st}\) (1055 kJ/kg at \(f = 0.4\)) and 0 at the streams. Right: the
+temperature of the equilibrium at each level's enthalpy, from 2235 K to 1611 K at its peak; on the
+rich side, where the burnt gas is cool, the levels nearly meet.
+
+## The levels and the lowest temperature
+
+Each level is a separate steady flamelet problem with the enthalpy \(h(Z)\) in place of
+\(h_\mathrm{ad}(Z)\); the Z-space equations, the continuation and the grid are those of the adiabatic
+flamelets ([Theory](flamelets.md)). A level starts from the equilibrium at its enthalpy at the
+smallest \(\chi_{st}\) and follows its S-curve through extinction.
+
+A level only holds the states that exist at its enthalpy. Unburnt gas at \(h < h_\mathrm{ad}\) would
+be colder than the streams, so a defect level has no mixing state and no extinguished branch. Low on
+the unstable branch the flamelets cool toward that unburnt limit, and the S-curve stops where any
+node would fall below the lowest temperature of the mechanism's thermodynamic data
+(`gas.min_temp`, 300 K for FFCM-2), at the unstable branch's lower turning point, or at
+`chi_start`. Every state keeps the labels of the S-curve it was solved on (\(\chi_{st}\), branch and
+level); none is extrapolated or filled in.
+
+![The S-curves of the ch4-air preset at every heat-loss level](../images/heat-loss-s-curves-light.svg#gh-light-mode-only)
+![The S-curves of the ch4-air preset at every heat-loss level](../images/heat-loss-s-curves-dark.svg#gh-dark-mode-only)
+
+Every state the counterflow zspace source returns at each level: peak temperature (left) and
+\(C\) at \(Z_{st}\) (right) against \(\chi_{st}\). Filled markers are the states the table keeps,
+open ones those \(C\) cannot label. Only the adiabatic level has the extinguished branch and the
+mixing state. Extinction falls from 29.4 1/s and 1790 K at \(f = 0\) to 0.125 1/s and 1468 K at
+\(f = 0.4\). The unstable branch of level 0.1 stops at 0.034 1/s, the others near
+0.01 1/s.
+
+Like any FPV manifold, a level keeps only the states \(C\) can label, single-valued in \((Z, C)\)
+([the single-valuedness limit](tables.md#the-single-valuedness-limit)). With no extinguished branch to close it at low
+\(C\), a defect level keeps the burning branch and the unstable branch from extinction down to the
+last flamelet whose \(C\) is nowhere above the one before it.
+
+![Temperature and progress variable of the burning flamelets at one strain rate across the levels](../images/heat-loss-profiles-light.svg#gh-light-mode-only)
+![Temperature and progress variable of the burning flamelets at one strain rate across the levels](../images/heat-loss-profiles-dark.svg#gh-dark-mode-only)
+
+The burning flamelet at \(\chi_{st} = 0.05\) 1/s, below the deepest level's extinction, at
+every level, up to \(Z = 0.5\): temperature (left) and \(C\) (right). The heat loss lowers the peak
+temperature by about 600 K but \(C\) by less than 10%: at one \((Z, C)\) the levels differ in
+temperature, which is why the table needs the enthalpy as an axis.
+
+## The enthalpy axis
+
+At each level the model builds the fpv manifold, integrates it over the presumed PDF and remaps it to
+\(\Lambda\) ([From flamelets to a table](tables.md)). The levels then become the axis `H_NORM`. At
+each \((\tilde Z, S_Z)\) the mean enthalpy of the adiabatic level is `H_MAX` and that of the deepest
+level `H_MIN`, and
+
+\[
+H_\mathrm{norm} = \frac{H - H_\mathrm{MIN}}{H_\mathrm{MAX} - H_\mathrm{MIN}}.
+\]
+
+Every level's enthalpy is \(h_\mathrm{ad} - f h_s\), and the mean over the PDF is linear in it, so
+each level sits at \(H_\mathrm{norm} = 1 - f / f_\mathrm{max}\) at every \((\tilde Z, S_Z)\): the
+nodes of `H_NORM` are the levels themselves, deepest first. `C_MIN` and `C_MAX` are on
+\((\tilde Z, S_Z, H_\mathrm{norm})\), since each level's flamelets reach their own least and largest
+\(C\). A lookup goes in that order: \(H_\mathrm{norm}\) from \(H\) with `H_MIN` and `H_MAX`, then
+\(\Lambda\) from \(\tilde C\) with `C_MIN` and `C_MAX` at that \(H_\mathrm{norm}\), then the fields.
+
+![Slices of the h2-air fpv-h table across H_NORM](../images/heat-loss-table-light.svg#gh-light-mode-only)
+![Slices of the h2-air fpv-h table across H_NORM](../images/heat-loss-table-dark.svg#gh-dark-mode-only)
+
+The `h2-air` preset's `fpv-h` table at \(S_Z = 0\), on its five `H_NORM` nodes, one per
+level: \(T_0\) at \(\Lambda = 1\) against \(\tilde Z\) (left), and \(T_0\) (middle) and the source of
+\(C\) (right) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\). On a defect level
+\(\Lambda = 0\) is the level's own least \(C\), the last flamelet labeled by \(C\), not frozen mixing,
+so \(T_0\) there is well above the adiabatic level's 300 K, and at the deepest levels the source of
+\(C\) there is not zero.
