@@ -12,8 +12,15 @@ The flamelets are the S-curve's, all three branches ([Theory](flamelets.md)), an
 solution, which closes the table at \(C = 0\). The progress variable is a weighted sum of mass
 fractions, \(C = \sum_k w_k Y_k\), by default \(Y_{H_2O}\) without carbon and
 \(Y_{CO_2} + Y_{CO} + Y_{H_2O} + Y_{H_2}\) with it. Each flamelet is labeled by \(C_{st}\), its \(C\) at
-\(Z_{st}\), which, unlike \(\chi_{st}\), is single-valued along the S-curve: it falls from the burning
-branch through the unstable branch to the extinguished branch.
+\(Z_{st}\), and chemtab orders the flamelets by it. The label works only where it is monotone along
+the S-curve, falling from the burning branch through the unstable branch to the extinguished branch,
+so that its order is the S-curve's; \(\chi_{st}\), which turns back at extinction and at the
+unstable branch's lower turning point, cannot do this. \(C_{st}\) does in the `h2-air` preset
+(below), but not for every flame: on the unstable branch of the `ch4-air` preset (FFCM-2, 101
+nodes), \(C_{st}\) falls to 0.133 at \(\chi_{st}\) = 0.46 1/s, rises to 0.146 at 0.15 1/s and
+then falls again, so that three unstable flamelets, near 1.2, 0.25 and 0.1 1/s, at 1385, 1285 and
+1258 K, share \(C_{st}\) = 0.142. Where the label folds back like this, flamelets from different
+parts of the S-curve interleave in its order.
 
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-light.svg#gh-light-mode-only)
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-dark.svg#gh-dark-mode-only)
@@ -119,6 +126,21 @@ measures each state's error both everywhere and only where \(C\) labels it, that
 flamelet before it in \(C_{st}\) has as large a \(C\). When the state misses only where it is not
 labeled, the check fails and says that no grid fixes it; chemtab does not place the grid again.
 
+Where flamelets share a \(\tilde C\) only in isolation, such as the frozen flamelets of the
+extinguished branch, which share \(C_{\min}\), or a slight fold from the integration, dropping
+them costs nothing. Where they share it over a run of flamelets, the composition
+doubles back: along a branch, \(C\) at some node falls and then rises again, so that two steady
+flamelets, with different temperatures and compositions, share \((Z, C)\) there. A table can hold
+only one of them. Which one the remap keeps then changes from column to column, a jump in every
+field that no grid resolves. Whether and where the composition doubles back depends on the mixture,
+the mechanism, the progress variable and which states the manifold holds; it is a limit of the
+\((Z, C)\) parametrization itself.
+
+A manifold that the extinguished branch closes at low \(C\) keeps its flamelets whole. One without
+it, a [heat-loss level](heat-loss.md), keeps the flamelets in order of \(C_{st}\) from the burning
+branch down to the last one whose \(C\) is nowhere above the one before it, so that every column
+keeps the same flamelets.
+
 The labeled example is the diluted hydrogen flame with mixture-averaged transport and
 \(C = Y_{H_2O}\). On the rich side, near \(Z = 0.5\), \(Y_{H_2O}\) of the burning branch stays
 within 0.1348 to 0.1359 from \(\chi_{st}\) = 0.03 to 650 1/s and is not monotone in \(\chi_{st}\),
@@ -126,3 +148,32 @@ while \(T\) falls from 1388 to 1204 K toward extinction. \(\tilde C\) = 0.1352 b
 flame at 0.034 1/s, at 1384 K, and to one near 470 1/s, at 1228 K. The remap keeps the faster one,
 so the table returns 1225 K for the slow flame there, 6.9% of its peak temperature. At unity Lewis
 number the same flame's \(Y_{H_2O}\) labels every state the check solves.
+
+![C at a rich-side node against the label for the h2-air preset at heat loss 0.4](../images/single-valued-light.svg#gh-light-mode-only)
+![C at a rich-side node against the label for the h2-air preset at heat loss 0.4](../images/single-valued-dark.svg#gh-dark-mode-only)
+
+A second example: the `h2-air` preset at heat loss 0.4, with \(C = Y_{H_2O}\), at the rich-side node
+where the first flamelet left out raises \(C\) the most. Left: \(C\) there against the label
+\(C_{st}\), for every flamelet of the level in the order of the label. Below the circled flamelet,
+\(C\) at this node rises again while \(C_{st}\) keeps falling. Right: the temperature there against
+\(C\) there. The flamelets left out (open squares) reach values of \(C\) that kept flamelets also
+have, at other temperatures.
+
+For this mixture, the other progress variables tried fare no better. For the `h2-air` preset at
+201 nodes, the remap would drop at most these many flamelets per column (of 121 to 129 per level)
+at each heat-loss level:
+
+| \(C\) | 0.1 | 0.2 | 0.3 | 0.4 |
+|---|---|---|---|---|
+| \(Y_{H_2O}\) | 18 | 34 | 63 | 99 |
+| \(Y_{H_2O} + Y_{OH} + Y_H\) | 39 | 54 | 79 | 113 |
+| \(Y_{H_2O} - Y_{H_2}\) | 38 | 54 | 79 | 113 |
+| \(Y_{H_2O} - Y_{O_2}\) | 18 | 34 | 63 | 99 |
+| \(T\) | 20 | 47 | 103 | 101 |
+| the best linear combination of the species, per level | 1 | 1 | 68 | 107 |
+
+The best combination, found by linear programming, keeps levels 0.1 and 0.2 single-valued only with
+weights dominated by \(Y_{H_2O_2}\) and \(Y_{HO_2}\) that differ between levels, which no single
+progress variable can be. In this example, skipping each flamelet that breaks the rule, instead of
+stopping at the first, reached lower \(C\) but left gaps that the grid could not meet the tolerance
+across. These numbers are this mixture's and mechanism's; others can behave differently.

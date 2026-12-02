@@ -99,6 +99,7 @@ nav:
   - Theory:
       - Steady flamelets in mixture-fraction space: theory/flamelets.md
       - From flamelets to a table: theory/tables.md
+      - Heat loss: theory/heat-loss.md
   - Validation: validation.md
   - References: references.md
   - API reference: api.md
