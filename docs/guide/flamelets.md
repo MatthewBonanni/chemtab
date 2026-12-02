@@ -86,9 +86,17 @@ FFCM-2, without tuning. `ContinuationSettings` holds the rest:
 `max_angle` keeps the steps short where the S-curve turns and lets them grow where it is straight.
 At the default 0.1 rad, the hydrogen case has 17 flamelets within 1% of the extinction
 \(\chi_{st}\), and the methane case 14. The flamelet closest to the turning point is within
-0.002% of it. Without the limit, both cases have one flamelet within 1%. Halving `max_angle`
-roughly doubles the flamelets near the turning point, and the runtime grows with the flamelet
+0.002% of it. Without the limit, both cases have one flamelet within 1%. For the hydrogen case,
+`max_angle = 0.2` gives 6 and `max_angle = 0.05` gives 23, and the runtime grows with the flamelet
 count.
+
+![The hydrogen flame's S-curve, and its flamelets near extinction for three values of max_angle](../images/max-angle-light.svg#gh-light-mode-only)
+![The hydrogen flame's S-curve, and its flamelets near extinction for three values of max_angle](../images/max-angle-dark.svg#gh-dark-mode-only)
+
+The hydrogen case on 201 nodes: the whole S-curve at the default `max_angle` (left), and its
+flamelets within 3% of the extinction \(\chi_{st}\) for three values of `max_angle`. Each marker
+is a flamelet the continuation converged; the vertical line is the extinction point
+`fold_from_points` locates between them.
 
 ## Results
 
@@ -102,6 +110,14 @@ count.
 - `curve.T`: the temperature of each flamelet on the whole grid, boundaries included.
 - `curve.reason`: why the continuation of the burning and unstable branches stopped.
 - `problem.op.full(point.Y)` adds the boundary nodes to the mass fractions.
+
+![Mass fractions of H2O, OH, and H2 against mixture fraction along the S-curve](../images/flamelet-species-light.svg#gh-light-mode-only)
+![Mass fractions of H2O, OH, and H2 against mixture fraction along the S-curve](../images/flamelet-species-dark.svg#gh-dark-mode-only)
+
+Mass fractions of the `h2-air` preset's flamelets, 6 of the burning branch (solid) and 6 of the
+unstable branch (dashed), evenly spaced in \(\ln \chi_{st}\), and one of the extinguished branch
+(dotted), the vertical line at \(Z_{st}\). \(Y_{H_2O}\) is the preset's progress variable. On the
+extinguished branch \(Y_{H_2}\) is the mixing line and the products are zero.
 
 `fold_from_points(curve.points, values)` locates the extinction turning point between the computed
 points, by a parabola through the three points around the largest \(\chi_{st}\) of the burning

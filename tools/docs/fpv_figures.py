@@ -9,7 +9,7 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from figstyle import save
+from figstyle import branch_colors, save
 from matplotlib.figure import Figure
 
 from chemtab import api
@@ -28,6 +28,10 @@ BRANCHES = (
 )
 
 
+LEVEL_STYLES = ("-", "--", "-.", ":", (0, (5, 1, 1, 1, 1, 1)), (0, (1, 3)))
+"""Line styles of the levels of a parameter, in the order of their viridis colors."""
+
+
 def nearest(nodes: np.ndarray, values: tuple[float, ...]) -> list[int]:
     """The indices of the nodes nearest to each value."""
     return [int(np.argmin(np.abs(nodes - v))) for v in values]
@@ -37,7 +41,7 @@ def s_curve(P: dict[str, Any]) -> Figure:
     """The table's flamelets: peak temperature and C_st against chi_st, all three branches."""
     states, r = RESULT.states, RESULT.report
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    colors = {BURNING: P["flame"], UNSTABLE: P["blue"], EXTINGUISHED: P["muted"]}
+    colors = branch_colors(P)
     T_max = states.T.max(axis=1)
     chi, branch = states.labels["chi_st"], states.labels["branch"]
     for b, ls, marker, name in BRANCHES:
@@ -48,7 +52,7 @@ def s_curve(P: dict[str, Any]) -> Figure:
         axes[1].plot(r.labels["chi_st"][m2], r.C_st[m2], **style)
     for ax in axes:
         ax.set_xscale("log")
-        ax.set_xlabel(r"$\chi_\mathrm{st}$ (s$^{-1}$)")
+        ax.set_xlabel(r"$\chi_\mathrm{st}$ (1/s)")
     axes[0].set_ylabel(r"peak temperature $T_\mathrm{max}$ (K)")
     axes[1].set_ylabel(r"$C_\mathrm{st}$, the flamelets' label")
     fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3)
@@ -63,10 +67,18 @@ def slices(P: dict[str, Any]) -> Figure:
     cmap = plt.get_cmap(P["cmap"])
     for k, lam in enumerate((0.0, 0.25, 0.5, 0.75, 1.0)):
         j = int(np.argmin(np.abs(LAMBDA - lam)))
-        axes[0].plot(Z, T0[:, 0, j], color=cmap(k / 4), label=rf"$\Lambda$ = {LAMBDA[j]:.2f}")
+        axes[0].plot(
+            Z, T0[:, 0, j], ls=LEVEL_STYLES[k], color=cmap(k / 4), label=rf"$\Lambda = {LAMBDA[j]:.3g}$"
+        )
     picks = nearest(SZ, (0.0, 0.01, 0.05, 0.2, 0.5, 1.0))
     for k, i in enumerate(picks):
-        axes[1].plot(Z, T0[:, i, -1], color=cmap(k / (len(picks) - 1)), label=f"$S_Z$ = {SZ[i]:.3g}")
+        axes[1].plot(
+            Z,
+            T0[:, i, -1],
+            ls=LEVEL_STYLES[k],
+            color=cmap(k / (len(picks) - 1)),
+            label=f"$S_Z = {SZ[i]:.3g}$",
+        )
     axes[0].set_title(r"$S_Z = 0$")
     axes[1].set_title(r"$\Lambda = 1$")
     for ax in axes:
@@ -85,13 +97,16 @@ def source(P: dict[str, Any]) -> Figure:
     picks = nearest(SZ, (0.0, 0.01, 0.05, 0.2, 0.5))
     for k, s in enumerate(picks):
         color = cmap(k / (len(picks) - 1))
-        axes[0].plot(LAMBDA, TABLE.fields["OMEGA_C"].values[i, s], color=color, label=f"$S_Z$ = {SZ[s]:.3g}")
-        axes[1].plot(LAMBDA, TABLE.fields["T0"].values[i, s], color=color)
-    axes[0].set_ylabel(r"$\dot\omega_C$ (kg m$^{-3}$ s$^{-1}$)")
+        ls = LEVEL_STYLES[k]
+        axes[0].plot(
+            LAMBDA, TABLE.fields["OMEGA_C"].values[i, s], ls=ls, color=color, label=f"$S_Z = {SZ[s]:.3g}$"
+        )
+        axes[1].plot(LAMBDA, TABLE.fields["T0"].values[i, s], ls=ls, color=color)
+    axes[0].set_ylabel(r"$\dot\omega_C$ (kg/(m³ s))")
     axes[1].set_ylabel(r"$T_0$ (K)")
     for ax in axes:
         ax.set_xlabel(r"$\Lambda$")
-        ax.set_title(rf"$\tilde Z$ = {Z[i]:.3f}")
+        ax.set_title(rf"$\tilde Z = {Z[i]:.3g}$")
     axes[0].legend(loc="upper left")
     fig.tight_layout()
     return fig

@@ -99,6 +99,30 @@ From 201 to 401 nodes the extinction \(\chi_{st}\) changes by 0.007% (H2/N2) and
 \(T_{max}\) by at most 0.12 K. The test suite also re-converges the hydrogen flamelets on a grid
 with every cell halved, and requires the temperature to change by less than 1.5 K.
 
+![Change of the extinction chi_st and of the peak temperature at 1 1/s from each grid to 401 nodes](images/grid-convergence-light.svg#gh-light-mode-only)
+![Change of the extinction chi_st and of the peak temperature at 1 1/s from each grid to 401 nodes](images/grid-convergence-dark.svg#gh-dark-mode-only)
+
+The table above as the change from each grid to 401 nodes: the extinction \(\chi_{st}\) (left)
+converges at second order in the node spacing, and \(T_{max}\) at \(\chi_{st} = 1\) 1/s (right) is
+within 0.32 K from 51 nodes on.
+
+## The table between flamelets
+
+An fpv table interpolates between the flamelets it was built from. Its build checks one flamelet
+the source solves between two of them, at the widest step in peak temperature on the burning
+branch, and requires the table's \(T_0\) at \(S_Z = 0\), at the flamelet's own \(Z\) and \(C\), to
+match its temperature within 0.5% of its peak ([FPV tables](guide/fpv-tables.md)).
+
+![Flamelets solved between the h2-air table's flamelets, and the table's error at each](images/off-table-light.svg#gh-light-mode-only)
+![Flamelets solved between the h2-air table's flamelets, and the table's error at each](images/off-table-dark.svg#gh-dark-mode-only)
+
+The `h2-air` preset's table from the counterflow zspace source, with a flamelet solved halfway in
+\(\ln \chi_{st}\) between every two neighbors on the burning and unstable branches (left), and the
+error of each by the same measure (right). The build's check, at 1497 1/s, finds 0.10%. On the
+unstable branch the error stays below 0.09%, and on the burning branch below 0.1% outside 7 to
+530 1/s. Between them it peaks: 3 of the 110 flamelets exceed 0.5%, the largest 0.76% at 86 1/s. The extinguished branch is frozen mixing, which the table holds exactly at
+\(\Lambda = 0\).
+
 ## Limits of this validation
 
 - One pressure, 1 atm, and stream temperatures of 300 K.
@@ -113,7 +137,8 @@ uv pip install -e ".[dev]"
 uv run python tools/docs/validate_counterflow_zspace.py counterflow_cantera h2 ch4  # Cantera counterflow references
 uv run python tools/docs/validate_counterflow_zspace.py counterflow_zspace h2 ch4   # chemtab S-curves, grid convergence
 uv run python tools/docs/validate_counterflow_zspace.py shape h2 ch4                # chemtab with the counterflow's chi(Z)
-uv run python tools/docs/counterflow_zspace_figures.py                              # the figures on this page
+uv run python tools/docs/counterflow_zspace_figures.py                              # the S-curve and extinction figures
+uv run python tools/docs/validation_figures.py                                      # grid convergence, the table between flamelets
 ```
 
 The methane counterflow reference takes about an hour; the data are in `tools/docs/data/`.
