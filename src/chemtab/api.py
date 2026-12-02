@@ -4,7 +4,7 @@ checked."""
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
@@ -164,13 +164,13 @@ def build(
     states = solved[0] if len(solved) == 1 else at_pressures(solved)
     Z_st = states.streams.Z_st if states.streams is not None else 0.5
     grids = {a: grid(a, g, Z_st) for a, g in config.grids.items()}
-    extra = [source.off_table(gas, s) for source, s in zip(sources, solved, strict=True)]
+    extra = [src.off_table(gas, _labeled(s, gas, weights)) for src, s in zip(sources, solved, strict=True)]
     if len(sources) > 1:
         lnP = np.log([s.pressure for s in sources])
         k = int(np.argmax(np.diff(lnP)))
         between = replace(config.source, pressure=float(np.exp(0.5 * (lnP[k] + lnP[k + 1]))))
         middle = between.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store))
-        extra.append(between.off_table(gas, middle))
+        extra.append(between.off_table(gas, _labeled(middle, gas, weights)))
     tolerance = config.tolerance
     best: tuple[Table, fpv.Report, OffTable] | None = None
     start = None
@@ -197,6 +197,17 @@ def build(
     if not check.passed:
         check = replace(check, cause=_cause(check, sources, config))
     return Result(table, states, report, check)
+
+
+def _labeled(states: StateSet, gas: ct.Solution, weights: Mapping[str, float]) -> StateSet:
+    """The states of each heat-loss level that C labels (fpv.labeled_by_C), which the table keeps."""
+    level = states.labels.get("heat_loss", np.zeros(len(states)))
+    keep = np.zeros(len(states), dtype=bool)
+    for f in np.unique(level):
+        at = np.flatnonzero(level == f)
+        group = states.select(at)
+        keep[at[fpv.labeled_by_C(group, group.progress(gas, weights))]] = True
+    return states.select(np.flatnonzero(keep))
 
 
 def _cause(check: OffTable, sources: list[Source], config: Config) -> str:
@@ -250,9 +261,8 @@ def _labeled_at(
         return np.ones(len(extra.nodes), dtype=bool)
     group = states.select(np.flatnonzero(same))
     group_C = group.progress(gas, table.progress_variable)
-    if "heat_loss" in states.labels and f != 0.0:
-        kept = fpv.labeled_by_C(group, group_C)
-        group, group_C = group.select(kept), group_C[kept]
+    kept = fpv.labeled_by_C(group, group_C)
+    group, group_C = group.select(kept), group_C[kept]
     Z_st = group.streams.Z_st if group.streams is not None else 0.5
     at = np.array([np.interp(Z_st, group.nodes, c) for c in group_C])
     before = group_C[at < np.interp(Z_st, extra.nodes, C)]
