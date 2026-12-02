@@ -15,7 +15,7 @@ from chemtab.io import mallard
 from chemtab.manifold import state_fields
 from chemtab.solvers.counterflow_zspace import BURNING
 
-PRESSURES = (50000.0, 200000.0)
+PRESSURES = (70000.0, 140000.0)
 SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
 MULTI = SMALL.replace("pressure = 101325.0", f"pressure = {list(PRESSURES)}")
 

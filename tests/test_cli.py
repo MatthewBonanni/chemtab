@@ -18,7 +18,7 @@ from chemtab.mechanism import mechanism_path
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED
 
 SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
-SMALL = SMALL.replace("tolerance = 1e-2", "grids = { SZ = { nodes = 4 }, LAMBDA = { nodes = 81 } }")
+SMALL = SMALL.replace("tolerance = 1e-2", "grids = { SZ = { nodes = 4 } }")
 
 
 def test_presets_parse() -> None:
@@ -95,11 +95,11 @@ def test_run_writes_a_valid_table_with_its_provenance(run_h2: tuple[Path, api.Re
     assert mallard.check(out) == []
     table = mallard.read(out)
     assert table.provenance.input == SMALL and table.provenance.generator == "chemtab"
-    assert table.species == ["OH", "H2O"] and table.fields["T0"].values.shape[1:] == (4, 81)
+    assert table.species == ["OH", "H2O"] and table.fields["T0"].values.shape[1] == 4
     axes = table.axes
     assert (axes["Z"].grid, axes["Z"].grid_parameters) == ("error-controlled", {"tolerance": 1e-2})
     assert (axes["SZ"].grid, axes["SZ"].grid_parameters) == ("power", {"exponent": 3.0})
-    assert axes["LAMBDA"].grid == "uniform" and np.array_equal(axes["LAMBDA"].nodes, np.linspace(0, 1, 81))
+    assert axes["LAMBDA"].grid == "error-controlled"
     assert main(["check", str(out)]) == 0
     assert main(["info", str(out)]) == 0
 
@@ -135,7 +135,7 @@ def test_off_table_check_passes_the_table_and_fails_a_coarse_one(
     store = out.with_name("h2.flamelets.h5")
     coarse = tmp_path / "c.toml"
     coarse.write_text(
-        SMALL.replace("LAMBDA = { nodes = 81 }", "LAMBDA = { nodes = 9 }").replace(
+        SMALL.replace("SZ = { nodes = 4 }", "SZ = { nodes = 4 }, LAMBDA = { nodes = 9 }").replace(
             "[source]\n", f'[source]\nstore = "{store}"\n'
         )
     )

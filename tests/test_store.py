@@ -53,7 +53,7 @@ class Interrupting(CurveCheckpoint):
 
 
 def no_solving(monkeypatch: pytest.MonkeyPatch, allowed: int = 0) -> None:
-    """Refuse to solve flamelets beyond the allowed fixed-chi_st solves (the off-table flamelet's)."""
+    """Refuse to solve flamelets beyond the allowed fixed-chi_st solves (the off-table flamelets')."""
     solve_fixed = zspace.solve_fixed
 
     def refuse(*args: object, **kwargs: object) -> None:
@@ -95,12 +95,16 @@ def test_builds_reuse_the_store_and_table_options_keep_its_key(
 ) -> None:
     store = tmp_path / "f.h5"
     first = api.build(parse(SMALL), store)
+    branch = first.states.labels["branch"]
+    gaps = int(np.count_nonzero((branch[:-1] == branch[1:]) & (branch[:-1] <= zspace.UNSTABLE)))
     with monkeypatch.context() as m:
-        no_solving(m, allowed=1)
+        no_solving(m, allowed=gaps)
         again = api.build(parse(SMALL), store)
     with monkeypatch.context() as m:
-        no_solving(m, allowed=1)
-        coarser = api.build(parse(SMALL.replace("tolerance = 1e-2", "tolerance = 0.05")), store)
+        no_solving(m, allowed=gaps)
+        coarser = api.build(
+            parse(SMALL.replace("[table]\n", "[table]\ngrids.LAMBDA = { nodes = 9 }\n")), store
+        )
     for name, field in first.table.fields.items():
         assert np.array_equal(field.values, again.table.fields[name].values), name
     assert coarser.table.fields["T0"].values.size < first.table.fields["T0"].values.size
