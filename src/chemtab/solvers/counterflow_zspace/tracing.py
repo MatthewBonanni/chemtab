@@ -34,6 +34,8 @@ from chemtab.solvers.counterflow_zspace.equations import (
 Array = NDArray[np.float64]
 FROZEN = 1.0
 """The temperature rise (K) over the mixing solution below which a flamelet is the frozen mixture."""
+BELOW_TURN = 0.05
+"""How far below a lower turning point, in ln(chi_st), s_curve looks for an extinguished flamelet."""
 
 
 class CounterflowZspaceProblem:
@@ -189,7 +191,10 @@ def s_curve(
       strain: the extinguished branch is continued from the frozen mixture at past_extinction times
       the extinction chi_st down to that ignition point, and on, as unstable, back up to where the
       first continuation stopped (or to where both stall at an ignition point so close to the frozen
-      mixture that the curve hardly turns). Below the ignition point only the burning branch exists;
+      mixture that the curve hardly turns). Below the ignition point only the burning branch exists.
+      A lower turning point is the ignition point only if no extinguished flamelet cooler than it
+      exists BELOW_TURN below it in ln(chi_st); otherwise the unstable branch folds back on itself
+      there, and the continuation goes on through that turning point and the next;
     - the burning branch cools to the frozen mixture (within FROZEN of the mixing temperature)
       without turning: past the cusp where extinction and ignition merge, the S-curve is monotonic
       and every flamelet is burning (reason "monotonic").
@@ -215,12 +220,26 @@ def s_curve(
         assert T_mix is not None
         return float(np.max(source.temperature(Y) - T_mix))
 
+    def mixed() -> Array:
+        return np.array([problem.mixed(z) for z in problem.Z[1:-1]])
+
+    ignition: dict[int, bool] = {}
+
+    def at_ignition(p: Point) -> bool:
+        if p.branch not in ignition:
+            try:
+                Y, _ = solve_fixed(problem.op, mixed(), p.lam - BELOW_TURN, settings)
+                ignition[p.branch] = rise(Y) >= rise(p.Y)
+            except ConvergenceError:
+                ignition[p.branch] = True
+        return ignition[p.branch]
+
     def past(p: Point) -> bool:
         if problem.heat_loss != 0.0:
             return p.branch > UNSTABLE or float(np.min(source.temperature(p.Y))) < floor
         if p.branch == BURNING:
             return p.lam > lam0 and rise(p.Y) < FROZEN
-        return p.branch > UNSTABLE
+        return p.branch % 2 == 0 and at_ignition(p)
 
     def burning() -> tuple[Array, float]:
         return solve_fixed(problem.op, problem.equilibrium(), lam0, settings)[0], lam0
@@ -235,13 +254,15 @@ def s_curve(
         ]
     elif reason == "stop condition" and points[-1].branch == BURNING:
         reason = "monotonic"
-    elif reason == "stop condition" or (reason == "step size below ds_min" and points[-1].branch == UNSTABLE):
-        points = [p for p in points if p.branch <= UNSTABLE]
+    elif reason == "stop condition" or (reason == "step size below ds_min" and points[-1].branch % 2 == 1):
+        top = points[-1].branch - (reason == "stop condition")
+        points = [
+            Point(p.lam, p.Y, min(p.branch, UNSTABLE), p.newton_iterations) for p in points if p.branch <= top
+        ]
         lam_turn, T_turn = points[-1].lam, source.temperature(points[-1].Y)
 
         def frozen() -> tuple[Array, float]:
-            mixed = np.array([problem.mixed(z) for z in problem.Z[1:-1]])
-            return solve_fixed(problem.op, mixed, lam_end, settings)[0], lam_end
+            return solve_fixed(problem.op, mixed(), lam_end, settings)[0], lam_end
 
         lower = _continue(
             cont,
@@ -270,8 +291,7 @@ def s_curve(
         points = [Point(p.lam, p.Y, min(p.branch, UNSTABLE), p.newton_iterations) for p in points]
 
         def extinguished() -> tuple[Array, float]:
-            mixed = np.array([problem.mixed(z) for z in problem.Z[1:-1]])
-            Y_low, _ = solve_fixed(problem.op, mixed, lam0, settings)
+            Y_low, _ = solve_fixed(problem.op, mixed(), lam0, settings)
             unstable = [p for p in points if p.branch == UNSTABLE]
             if unstable and rise(Y_low) >= rise(unstable[-1].Y):
                 raise ConvergenceError(f"no extinguished flamelet at chi_st = {chi_start:g} 1/s")

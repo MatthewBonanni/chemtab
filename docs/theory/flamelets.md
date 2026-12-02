@@ -169,6 +169,14 @@ meets there decides how the extinguished branch is found:
   cusp below, the ignition point lies so close to the frozen mixture that the curve hardly turns,
   and both continuations stall at it from either side; chemtab joins them there. Below the ignition
   point no extinguished flamelet exists, and `chemtab run` says so.
+
+  Not every lower turning point of the unstable branch is the ignition point. Far down it, where the
+  unstable flamelet's reaction zone spans few nodes, the unstable branch can fold back on itself:
+  it turns up, then down again a little higher (for methane at 0.5 atm on 201 nodes, near
+  0.13 1/s). chemtab tells the two apart by the ignition point's definition: just below a lower
+  turning point it solves for an extinguished flamelet from the mixing solution. If one exists,
+  cooler than the turning point, the turn is a fold of the unstable branch, and the continuation
+  goes on through it and the next turn.
 - **The burning branch cools to the frozen mixture without turning.** Extinction and ignition have
   merged in a cusp, and past it the S-curve is monotonic: the mixture autoignites at every
   \(\chi_{st}\), and every flamelet is burning.

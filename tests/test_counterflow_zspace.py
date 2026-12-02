@@ -4,7 +4,7 @@ import pytest
 from scipy.interpolate import CubicSpline
 from scipy.optimize import brentq
 
-from chemtab.mechanism import Stream
+from chemtab.mechanism import Stream, mechanism_path
 from chemtab.solvers.counterflow_zspace import (
     BURNING,
     EXTINGUISHED,
@@ -102,6 +102,20 @@ def test_past_the_cusp_the_s_curve_is_monotonic() -> None:
     assert {p.branch for p in curve.points} == {BURNING}
     T_mix = curve.problem.mixing_temperature()
     assert np.max(curve.T[-1] - T_mix) < 1.0 < np.max(curve.T[-2] - T_mix)
+
+
+def test_a_fold_of_the_unstable_branch_is_not_the_ignition_point() -> None:
+    """Methane at 0.5 atm on 21 nodes: the unstable branch turns up near 0.34 1/s and down again
+    near 0.63 1/s, with the frozen mixture below both turns, and then passes below chi_start. The
+    ignition point lies below the range, and the extinguished branch spans it."""
+    problem = CounterflowZspaceProblem(
+        ct.Solution(mechanism_path("ffcm2.yaml")), Stream({"CH4": 1.0}, 300.0), AIR, 50662.5, 21
+    )
+    curve = s_curve(problem)
+    unstable, lower = ([p.chi_st for p in curve.branch(b)] for b in (UNSTABLE, EXTINGUISHED))
+    assert min(unstable) < 1e-2 and min(lower) == pytest.approx(1e-2)
+    assert max(lower) > 2.9 * max(unstable)
+    assert np.max(curve.T[-1] - problem.mixing_temperature()) < 1.0
 
 
 class Bratu:
