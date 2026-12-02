@@ -64,8 +64,11 @@ at an ignition point above `chi_start`, the extinguished branch is continued dow
 mixture at `past_extinction` times the extinction \(\chi_{st}\) to that point. Otherwise the
 unstable branch ends at `chi_start`, and the extinguished branch starts there from the mixing
 solution, converged at that \(\chi_{st}\), and is continued up to `past_extinction` times the
-extinction \(\chi_{st}\). If the burning branch cools to the frozen mixture without turning,
-`reason` is `"monotonic"` ([Preheated streams](../theory/flamelets.md#preheated-streams)).
+extinction \(\chi_{st}\). A lower turning point of the unstable branch counts as the ignition point
+only if no extinguished flamelet exists just below it; otherwise the unstable branch has folded back
+on itself, and the continuation goes on through it
+([The extinguished branch](../theory/flamelets.md#the-extinguished-branch)). If the burning
+branch cools to the frozen mixture without turning, `reason` is `"monotonic"` ([Preheated streams](../theory/flamelets.md#preheated-streams)).
 
 | Option | Meaning | Default |
 |---|---|---|
