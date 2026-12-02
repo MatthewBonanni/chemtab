@@ -10,7 +10,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from chemtab import api
+from chemtab import api, fpv
 from chemtab.config import PRESETS, ConfigError, load
 from chemtab.io import mallard
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
@@ -57,8 +57,20 @@ def _run(args: argparse.Namespace) -> int:
                     if len(chi):
                         span = f"chi_st {chi.min():.4g} to {chi.max():.4g} 1/s"
                         print(f"{at}{name:12s} branch: {len(chi):4d} flamelets, {span}")
+                if not np.any(labels["branch"] == UNSTABLE):
+                    print(
+                        f"{at}monotonic S-curve: no extinction or ignition, "
+                        "the mixture autoignites at every chi_st"
+                    )
+                    continue
                 chi_ext, T_ext = api.extinction(group)
                 print(f"{at}extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
+                chi_ign = fpv.ignition(group)
+                if chi_ign is not None:
+                    print(
+                        f"{at}autoignition: no extinguished flamelet below the ignition point, "
+                        f"chi_st = {chi_ign:.4g} 1/s"
+                    )
             else:
                 print(f"{at}{len(group)} states")
     keys = [k for k in ("P", "heat_loss") if k in report.labels]

@@ -140,3 +140,25 @@ def test_off_table_check_passes_the_table_and_fails_a_coarse_one(
         )
     )
     assert main(["run", str(coarse), "-o", str(tmp_path / "coarse.h5")]) == 1
+
+
+@pytest.mark.parametrize(
+    ("T", "line"),
+    [
+        (1100.0, "autoignition: no extinguished flamelet below the ignition point, chi_st = "),
+        (2000.0, "monotonic S-curve: no extinction or ignition"),
+    ],
+)
+def test_preheated_air_builds_and_says_why_the_s_curve_is_short(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], T: float, line: str
+) -> None:
+    """Air preheated past autoignition: the table builds, and run says the extinguished branch starts
+    at the ignition point (1100 K) or that the S-curve has no turning point at all (2000 K)."""
+    text = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 101\n")
+    text = text.replace("X = { O2 = 0.21, N2 = 0.79 }\nT = 300.0", f"X = {{ O2 = 0.21, N2 = 0.79 }}\nT = {T}")
+    config = tmp_path / "hot.toml"
+    config.write_text(text)
+    out = tmp_path / "hot.h5"
+    assert main(["run", str(config), "-o", str(out), "--no-store"]) == 0
+    assert line in capsys.readouterr().out
+    assert mallard.check(out) == []

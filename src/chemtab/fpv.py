@@ -351,25 +351,38 @@ def _stream(gas: ct.Solution, Y: Array, T: float) -> Stream:
 
 def coverage(states: StateSet, adiabatic: bool = True) -> list[str]:
     """What the fpv model misses in states labeled by chi_st and branch: a burning branch of at least
-    2 flamelets, and, when adiabatic, an unstable one and an extinguished one over the burning
-    branch's chi_st range (with a heat loss neither need exist)."""
+    2 flamelets, and, when adiabatic, an unstable one and an extinguished one from the lower end of
+    the burning branch, or from the ignition turning point where the unstable branch ends above it,
+    to past its upper end (with a heat loss neither need exist, nor past the cusp, where the S-curve
+    is monotonic and every flamelet burns)."""
     chi, branch = states.labels["chi_st"], states.labels["branch"]
     missing = []
-    burning, lower = chi[branch == BURNING], chi[branch == EXTINGUISHED]
+    burning, unstable, lower = (chi[branch == b] for b in (BURNING, UNSTABLE, EXTINGUISHED))
     if len(burning) < 2:
         missing.append(f"{len(burning)} burning flamelets, not at least 2")
-    if not adiabatic:
+    if not adiabatic or (len(unstable) == 0 and len(lower) == 0):
         return missing
-    if not np.any(branch == UNSTABLE):
+    if len(unstable) == 0:
         missing.append("no unstable flamelet")
-    short = len(lower) == 0 or lower.min() > burning.min() * (1 + 1e-9) or lower.max() < burning.max()
+        return missing
+    start = max(burning.min(), unstable.min()) if len(burning) else unstable.min()
+    short = len(lower) == 0 or lower.min() > start * 1.01 or lower.max() < burning.max()
     if len(burning) and short:
         span = f"{lower.min():.4g} to {lower.max():.4g}" if len(lower) else "none"
         missing.append(
-            f"the extinguished branch spans chi_st {span} 1/s, not the burning branch's "
-            f"{burning.min():.4g} to {burning.max():.4g} 1/s"
+            f"the extinguished branch spans chi_st {span} 1/s, not {start:.4g} to {burning.max():.4g} 1/s"
         )
     return missing
+
+
+def ignition(states: StateSet) -> float | None:
+    """chi_st (1/s) of the ignition turning point of an adiabatic S-curve when it lies above the
+    burning branch's lower end, where the extinguished branch then starts; None otherwise."""
+    chi, branch = states.labels["chi_st"], states.labels["branch"]
+    burning, lower = chi[branch == BURNING], chi[branch == EXTINGUISHED]
+    if len(lower) == 0 or len(burning) == 0 or lower.min() <= burning.min() * (1 + 1e-9):
+        return None
+    return float(lower.min())
 
 
 def enthalpy(gas: ct.Solution, states: StateSet) -> Array:
