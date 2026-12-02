@@ -9,9 +9,9 @@ with the specific enthalpy linear in Z and chi(Z) = chi_st f(Z) / f(Z_st), f the
 (erfc) profile. The unknowns are the mass fractions at the interior nodes, ordered node-major,
 so the Jacobian is block tridiagonal. The parameter is lambda = ln(chi_st).
 
-Modules: equations (the flamelet operator and its source terms), continuation (Newton and
-pseudo-arclength continuation), and tracing (the problem of one mechanism, streams and pressure,
-and its whole S-curve).
+Modules: equations (the flamelet operator and its source terms), linear (its block-tridiagonal
+Jacobian and block LU), continuation (Newton and pseudo-arclength continuation), and tracing (the
+problem of one mechanism, streams and pressure, and its whole S-curve).
 """
 
 from chemtab.solvers.counterflow_zspace.continuation import (
