@@ -68,6 +68,13 @@ range and the check to the peak temperature, so a table can meet its tolerance a
 check: the `h2-air` preset at the default tolerance errs by 0.76% at \(\chi_{st}\) = 86 1/s, and
 is placed once more, at 0.0053, from the first placement's nodes.
 
+![Peak temperature of every flamelet of the ch4-air preset against the stoichiometric scalar dissipation rate](../images/ch4-s-curve-light.svg#gh-light-mode-only)
+![Peak temperature of every flamelet of the ch4-air preset against the stoichiometric scalar dissipation rate](../images/ch4-s-curve-dark.svg#gh-dark-mode-only)
+
+The flamelets of the `ch4-air` preset, methane in air with FFCM-2 on 201 nodes in \(Z\): the peak
+temperature of each against \(\chi_{st}\), on all three branches. Extinction is at
+\(\chi_{st}\) = 29.4 1/s and 1791 K.
+
 ## The table's grid
 
 chemtab places each axis' nodes so that the interpolation error of every field is within
@@ -202,6 +209,16 @@ at the \(\tilde Z\) node nearest \(Z_{st}\) and \(S_Z = 0\). The higher the pres
 the chemistry: extinction moves to larger \(\chi_{st}\), and the peak source of \(C\) grows about
 fourfold per doubling.
 
+![T0 and the source of C of the ch4-air table at three pressures on slices through its volume](../images/table-volume-pressure-light.svg#gh-light-mode-only)
+![T0 and the source of C of the ch4-air table at three pressures on slices through its volume](../images/table-volume-pressure-dark.svg#gh-dark-mode-only)
+
+The `ch4-air` preset (methane in air, FFCM-2) at 1, 2 and 4 atm, on fixed grids of 129, 33 and 101
+nodes in \(\tilde Z\), \(S_Z\) and \(\Lambda\): \(T_0\) (top) and \(\dot\omega_C\) (bottom) on the
+planes \(\tilde Z = Z_{st}\), \(S_Z = 0\) and \(\Lambda = 0.84\), one view per node of `P`, on one
+color scale per field (that of \(\dot\omega_C\) linear below 10 kg/(m³ s) and logarithmic above). The
+largest \(\dot\omega_C\) grows from 505 to 1536 and 4308 kg/(m³ s), and extinction moves from
+\(\chi_{st}\) = 29.4 to 42.0 and 53.9 1/s. **\(\tilde Z\) spans [0, 1] on a square-root scale.**
+
 The `counterflow_zspace` and `counterflow_cantera` sources take a list; `precomputed` takes one
 pressure. The pressure axis is an extension of the table format that Mallard does not read yet.
 `chemtab check` and `chemtab run` say so.
@@ -286,14 +303,21 @@ of 10 species on 201 nodes take 2.3 MB, and 100 FFCM-2 flamelets (96 species) on
 | `A_MU`, `A_KAPPA_CP`, `T_A` | all | 1, 1, K | exponents of \(\mu\) and \(\kappa/c_p\) in \(T\), activation temperature of the source |
 | `Y_<species>` | all | 1 | the species block |
 
-![Temperature and source of the progress variable of the h2-air table over mixture fraction and progress variable](../images/table-maps-light.svg#gh-light-mode-only)
-![Temperature and source of the progress variable of the h2-air table over mixture fraction and progress variable](../images/table-maps-dark.svg#gh-dark-mode-only)
+![T0, the source of C and the mean C of the ch4-air table on its stored nodes and as looked up over Z and C](../images/table-stored-light.svg#gh-light-mode-only)
+![T0, the source of C and the mean C of the ch4-air table on its stored nodes and as looked up over Z and C](../images/table-stored-dark.svg#gh-dark-mode-only)
 
-\(T_0\) and \(\dot\omega_C\) of the `h2-air` preset's table at two \(S_Z\) nodes, over
-\(\tilde Z\) and \(\tilde C\), as `table.lookup` returns them: multilinear in
-\((Z, S_Z, \Lambda)\), as Mallard looks them up. The solid line is `C_MAX` and the dotted one
-\(Z_{st}\); `C_MIN` is 0 for these streams. The source peaks below `C_MAX`, on the flamelets near
-extinction.
+\(T_0\), \(\dot\omega_C\) and \(\tilde C\) of the `ch4-air` preset's table at \(S_Z = 0\), built on
+fixed grids of 129, 33 and 101 nodes. Left: as stored, on the rectangular \((\tilde Z, \Lambda)\)
+nodes, marked by the ticks on the top and right edges, with every tenth \(\Lambda\) node as a white
+line. Right: over \((\tilde Z, \tilde C)\) as `table.lookup` returns them, multilinear in
+\((Z, S_Z, \Lambda)\) as Mallard looks them up, with the same \(\tilde Z\) nodes ticked and the same
+\(\Lambda\) nodes at \(\tilde C = C_{\min} + \Lambda (C_{\max} - C_{\min})\); the solid line is
+`C_MAX`, and `C_MIN` is 0 for these streams. The bottom right panel is \(\Lambda\) itself: the
+mapping stretches each column's \([C_{\min}, C_{\max}]\) onto \([0, 1]\), so the rectangle's top row
+follows `C_MAX` and the source, which peaks below it on the flamelets near extinction, keeps its
+place on the lines of \(\Lambda\). **\(\tilde Z\) spans [0, 1] on a square-root scale**, dotted at
+\(Z_{st}\). [Theory](../theory/tables.md#the-table-across-s_z) shows the same table at other \(S_Z\)
+and in 3D.
 
 The file also records the streams, \(Z_{st}\), the progress variable's weights and its provenance:
 chemtab's version, the time, the mechanism's name and SHA-256, the versions of Cantera, NumPy,

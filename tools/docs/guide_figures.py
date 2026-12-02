@@ -652,45 +652,6 @@ def grid_placement(P: dict[str, Any]) -> Figure:
     return fig
 
 
-def table_maps(P: dict[str, Any]) -> Figure:
-    """T0 and OMEGA_C of the h2-air table over Z and C, as the table looks them up, at two S_Z."""
-    SZ_nodes = TABLE.axes["SZ"].nodes
-    Zf = np.linspace(0.0, 1.0, 401)
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8.4), sharex=True)
-    for row, target in enumerate((0.0, 0.05)):
-        s = float(SZ_nodes[np.argmin(np.abs(SZ_nodes - target))])
-        C_min = np.interp(Zf, TABLE.axes["Z"].nodes, _column("C_MIN", s))
-        C_max = np.interp(Zf, TABLE.axes["Z"].nodes, _column("C_MAX", s))
-        Cf = np.linspace(0.0, 1.02 * float(TABLE.fields["C_MAX"].values.max()), 301)
-        ZZ, CC = np.meshgrid(Zf, Cf)
-        inside = (CC >= C_min[None, :]) & (CC <= C_max[None, :])
-        for col, (name, title, unit) in enumerate(
-            (("T0", "$T_0$", "K"), ("OMEGA_C", r"$\dot\omega_C$", "kg/(m³ s)"))
-        ):
-            ax = axes[row, col]
-            v = TABLE.lookup(name, ZZ, np.full_like(ZZ, s), CC)
-            m = ax.pcolormesh(
-                Zf, Cf, np.ma.masked_where(~inside, v), cmap=P["cmap"], shading="nearest", rasterized=True
-            )
-            ax.plot(Zf, C_max, color=P["fg"], lw=0.8)
-            ax.axvline(Z_ST, color=P["muted"], lw=0.6, ls=":")
-            cb = fig.colorbar(m, ax=ax, pad=0.02)
-            cb.set_label(f"{title} ({unit})")
-            cb.outline.set_visible(False)
-            ax.set_title(f"{title}, $S_Z = {s:.3g}$", fontsize=13)
-            if row == 1:
-                ax.set_xlabel(r"$\tilde Z$")
-            if col == 0:
-                ax.set_ylabel(r"$\tilde C$")
-    fig.tight_layout()
-    return fig
-
-
-def _column(name: str, s: float) -> Array:
-    j = int(np.argmin(np.abs(TABLE.axes["SZ"].nodes - s)))
-    return np.asarray(TABLE.fields[name].values[:, j])
-
-
 FIGURES = {
     "first-s-curve": first_s_curve,
     "flamelet-species": flamelet_species,
@@ -703,7 +664,6 @@ FIGURES = {
     "mechanisms": mechanisms,
     "grid-kinds": grid_kinds,
     "grid-placement": grid_placement,
-    "table-maps": table_maps,
 }
 
 
