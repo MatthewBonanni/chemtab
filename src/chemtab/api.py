@@ -24,6 +24,7 @@ from chemtab.states import StateSet, at_pressures, default_progress_variable
 from chemtab.table import Provenance, Table
 
 OFF_TABLE_TOLERANCE = 0.005
+REFINEMENTS = 4
 
 
 @dataclass(frozen=True)
@@ -122,6 +123,11 @@ def build(
     With a store, the source reads its states from it when they are there, resumes them when they
     were interrupted, and writes them as it solves; the table is the same as without a store. log,
     if given, gets a line per iteration of the grid's placement.
+
+    The source's off-table states are solved once. While the worst of them misses
+    OFF_TABLE_TOLERANCE, the table is placed again at a tolerance scaled by 0.8 times the ratio of
+    OFF_TABLE_TOLERANCE to that error (at least a quarter), up to REFINEMENTS times; with every axis
+    fixed by table.grids, it is not.
     """
     gas = ct.Solution(str(mechanism_file(config.mechanism)))
     for stream in (config.fuel, config.oxidizer):
@@ -145,19 +151,29 @@ def build(
     states = solved[0] if len(solved) == 1 else at_pressures(solved)
     Z_st = states.streams.Z_st if states.streams is not None else 0.5
     grids = {a: grid(a, g, Z_st) for a, g in config.grids.items()}
-    table, report = MODELS[config.model](
-        gas, states, weights, species, prov, grids=grids, tolerance=config.tolerance, log=log
-    )
-    checks = [
-        off_table(source.off_table(gas, s), gas, table) for source, s in zip(sources, solved, strict=True)
-    ]
+    extra = [source.off_table(gas, s) for source, s in zip(sources, solved, strict=True)]
     if len(sources) > 1:
         lnP = np.log([s.pressure for s in sources])
         k = int(np.argmax(np.diff(lnP)))
         between = replace(config.source, pressure=float(np.exp(0.5 * (lnP[k] + lnP[k + 1]))))
         middle = between.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store))
-        checks.append(off_table(between.off_table(gas, middle), gas, table))
-    return Result(table, states, report, max(checks, key=lambda c: c.error))
+        extra.append(between.off_table(gas, middle))
+    tolerance = config.tolerance
+    for attempt in range(REFINEMENTS + 1):
+        table, report = MODELS[config.model](
+            gas, states, weights, species, prov, grids=grids, tolerance=tolerance, log=log
+        )
+        check = max((off_table(e, gas, table) for e in extra), key=lambda c: c.error)
+        if check.passed or attempt == REFINEMENTS or len(grids) == 3:
+            break
+        tolerance *= max(0.25, 0.8 * OFF_TABLE_TOLERANCE / check.error)
+        if log is not None:
+            log(
+                f"off-table error {100 * check.error:.2f}% at "
+                + ", ".join(f"{k} = {v:.4g}" for k, v in check.labels.items())
+                + f": placing again at tolerance {tolerance:.3g}"
+            )
+    return Result(table, states, report, check)
 
 
 def off_table(extra: StateSet, gas: ct.Solution, table: Table) -> OffTable:

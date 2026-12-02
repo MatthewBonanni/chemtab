@@ -77,18 +77,18 @@ def test_table_on_an_enthalpy_axis(result: api.Result, tmp_path: Path) -> None:
 
 
 def test_off_table_at_every_level_and_between(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The off-table check looks up a state of every level and one of the S-curve solved halfway
-    across the widest interval of levels."""
+    """The off-table check looks up states of every level and of the S-curve solved halfway across
+    the widest interval of levels."""
     checked: list[list[float]] = []
     off_table = api.off_table
 
     def spy(extra, gas, table):  # type: ignore[no-untyped-def]
-        checked.append(extra.labels["heat_loss"].tolist())
+        checked.append(sorted(set(extra.labels["heat_loss"].tolist())))
         return off_table(extra, gas, table)
 
     monkeypatch.setattr(api, "off_table", spy)
     api.build(parse(HEATED.replace(f"{list(LEVELS)}", "[0.0, 0.1, 0.4]")))
-    assert checked == [pytest.approx([0.0, 0.1, 0.4, 0.25])]
+    assert checked[0] == pytest.approx([0.0, 0.1, 0.25, 0.4])
 
 
 def test_checks_of_the_enthalpy_axis(result: api.Result, tmp_path: Path) -> None:

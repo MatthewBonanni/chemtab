@@ -71,7 +71,7 @@ def test_off_table_between_pressures(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(api, "off_table", spy)
     api.build(parse(MULTI.replace(f"{list(PRESSURES)}", "[50000.0, 60000.0, 200000.0]")))
-    assert checked == pytest.approx([50000.0, 60000.0, 200000.0, np.sqrt(60000.0 * 200000.0)])
+    assert checked[:4] == pytest.approx([50000.0, 60000.0, 200000.0, np.sqrt(60000.0 * 200000.0)])
 
 
 def test_checks_of_the_axis(result: api.Result, tmp_path: Path) -> None:

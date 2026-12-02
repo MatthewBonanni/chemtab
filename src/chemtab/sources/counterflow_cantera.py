@@ -323,28 +323,27 @@ class CounterflowCanteraSource(CanteraSource):
         )
 
     def off_table(self, gas: ct.Solution, states: StateSet) -> StateSet:
-        """The burning flame strained halfway in ln(chi_st) across the widest step in peak temperature
-        between neighbors on the burning branch."""
+        """The burning flame strained halfway in ln(chi_st) between every two neighbors on the burning
+        branch, each from the first's solution with its inlet fluxes scaled."""
         if "flames" not in self._traced:
             raise ValueError("off_table needs the flames of this source's solve")
         g = self.solution(gas)
         st = self.streams(g)
         burning = np.flatnonzero(states.labels["branch"] == BURNING)
-        peak = states.T[burning].max(axis=1)
-        k = int(np.argmax(np.abs(np.diff(peak))))
-        a, b = burning[k], burning[k + 1]
         chi = states.labels["chi_st"]
         f = self._traced["flame"]
-        start = self._traced["flames"][a]
-        _restore(f, start.saved)
-        f.two_point_control_enabled = False
-        f.fuel_inlet.mdot, f.oxidizer_inlet.mdot = start.mdot
-        self._scale(f, float(np.sqrt(chi[b] / chi[a])))
-        f.solve(loglevel=0)
-        if np.max(f.T) < 0.5 * (states.T[a].max() + states.T[b].max()) - 200.0:
-            raise ValueError(f"the off-table flame at chi_st {chi[a]:.4g} to {chi[b]:.4g} 1/s went out")
-        flame = self._record(g, f, st, weight_vector(g, default_progress_variable(g)))
-        T, Y = self._states(g, st, [flame], states.nodes)
+        flames = []
+        for a, b in zip(burning[:-1], burning[1:], strict=True):
+            start = self._traced["flames"][a]
+            _restore(f, start.saved)
+            f.two_point_control_enabled = False
+            f.fuel_inlet.mdot, f.oxidizer_inlet.mdot = start.mdot
+            self._scale(f, float(np.sqrt(chi[b] / chi[a])))
+            f.solve(loglevel=0)
+            if np.max(f.T) < 0.5 * (states.T[a].max() + states.T[b].max()) - 200.0:
+                raise ValueError(f"the off-table flame at chi_st {chi[a]:.4g} to {chi[b]:.4g} 1/s went out")
+            flames.append(self._record(g, f, st, weight_vector(g, default_progress_variable(g))))
+        T, Y = self._states(g, st, flames, states.nodes)
         return StateSet(
             states.mechanism,
             self.pressure,
@@ -352,7 +351,10 @@ class CounterflowCanteraSource(CanteraSource):
             states.nodes,
             T,
             Y,
-            {"chi_st": np.array([flame.chi_st]), "branch": np.array([BURNING], dtype=np.int64)},
+            {
+                "chi_st": np.array([fl.chi_st for fl in flames]),
+                "branch": np.full(len(flames), BURNING, dtype=np.int64),
+            },
             states.streams,
             states.settings,
             self.transport,

@@ -136,8 +136,10 @@ mislabel a flamelet, so give `branch` where it is known.
 
 The FPV model checks what it needs from every source: at least 2 burning flamelets, an unstable one,
 and an extinguished branch over the burning branch's \(\chi_{st}\) range. It names what is missing.
-A source that cannot solve new flamelets holds one out for the off-table check: the burning
-flamelet whose neighbors differ most in peak temperature.
+The counterflow sources solve the off-table check's flamelets between every two neighbors, on the
+burning and unstable branches in \(Z\) and on the burning branch in physical space. A source that
+cannot solve new flamelets holds one out for the off-table check: the burning flamelet whose
+neighbors differ most in peak temperature.
 
 ## Models
 

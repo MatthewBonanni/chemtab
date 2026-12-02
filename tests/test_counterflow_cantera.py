@@ -77,7 +77,7 @@ def test_the_two_sources_tables_agree(tmp_path: Path, results: tuple[api.Result,
         np.abs(counterflow.states.labels["chi_st"] / off.labels["chi_st"] - 1) > 1e-6
     )
     chi = counterflow.states.labels["chi_st"][counterflow.states.labels["branch"] == BURNING]
-    assert np.sort(chi)[1] < off.labels["chi_st"] < chi.max()
+    assert chi.min() < off.labels["chi_st"] < chi.max()
     mallard.write(counterflow.table, tmp_path / "cf.h5")
     assert mallard.check(tmp_path / "cf.h5") == []
 
