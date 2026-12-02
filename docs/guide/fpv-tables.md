@@ -31,6 +31,7 @@ solving the S-curve on 201 nodes in Z with h2o2.yaml
   grid 2: Z 122, SZ 46, LAMBDA 153 nodes, largest error 0.0078 (RHO0)
   grid 3: Z 122, SZ 46, LAMBDA 156 nodes, largest error 0.0078 (RHO0)
   the error stalls at 0.0078: a jump of the remap that refining cannot remove
+  peak memory 0.27 GiB
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
   unstable     branch:   62 flamelets, chi_st 0.007896 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
@@ -95,6 +96,13 @@ in \(Z\), so the error falls only as fast as the spacing, and a tighter toleranc
 flamelets too. For the `h2-air` preset, the default gives 91 × 31 × 88 nodes in 7 s; with its 201
 flamelet nodes, `tolerance = 3e-3` stops at 140 × 63 × 259 nodes and the same 0.78% error in
 `RHO0`, limited by \(Z\).
+
+The table's memory does not grow with its number of fields: the build measures, writes and checks
+one field at a time, and computes each field from the flamelets when it is read, so a table with
+all of FFCM-2's species needs little more than one with four. It grows with the number of nodes,
+about 64 bytes per node per pressure and heat-loss level (more on a short Z axis), and the placement does not measure a grid
+whose estimate exceeds `table.memory_limit`, 8 GiB by default: it stops at the grid before and says
+so, as when the error stalls. `run` reports the build's peak memory.
 
 Any axis can instead take fixed nodes, the same for every table:
 
@@ -173,6 +181,7 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `table.species` | mass fractions stored for output, a list or `"all"`; the progress variable's species are always stored | `[]` |
 | `table.precision` | `"float64"` or `"float32"` for the fields; axes stay float64 | `"float64"` |
 | `table.tolerance` | largest interpolation error of each field but the exponents, relative to its range ([the table's grid](#the-tables-grid)) | 0.01 |
+| `table.memory_limit` | the largest memory the build's grid may need, estimated (GiB) ([the table's grid](#the-tables-grid)) | 8 |
 | `table.grids.<axis>` | fixed nodes for the axis `Z`, `SZ` or `LAMBDA`: `nodes`, `kind` and its parameters | error-controlled |
 
 The flamelets are at unity Lewis number, which the table records as its `transport`, and which is
