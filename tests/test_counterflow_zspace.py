@@ -27,10 +27,16 @@ def h2_curve():
 
 
 def test_jacobian_matches_finite_differences():
-    """dF/dY (Cantera's ddCi, ddT and the chain rule through T(h, Y) and rho) and dF/dlambda."""
+    """dF/dY (Cantera's ddCi, ddT and the chain rule through T(h, Y) and rho) and dF/dlambda. The
+    source and its derivatives see a negative mass fraction as 0."""
     problem = CounterflowZspaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 9)
     rng = np.random.default_rng(0)
     Y = np.abs(problem.equilibrium() + 1e-3 * rng.random((problem.op.n, problem.gas.n_species)))
+    negative = Y.copy()
+    negative[::2, [problem.gas.species_index(k) for k in ("H", "O", "OH")]] *= -1.0
+    S, dS = problem.source(negative, True)
+    S_clipped, dS_clipped = problem.source(np.maximum(negative, 0.0), True)
+    assert np.array_equal(S, S_clipped) and np.array_equal(dS, dS_clipped)
     lam = np.log(100.0)
     _, Fl, J = problem.op.linearize(Y, lam)
     J = J.toarray()
@@ -48,6 +54,22 @@ def test_jacobian_matches_finite_differences():
     assert np.max(np.abs(J - J_fd) / row_scale) < 1e-5
     Fl_fd = (problem.op.residual(Y, lam + 1e-6) - problem.op.residual(Y, lam - 1e-6)) / 2e-6
     assert np.max(np.abs(Fl - Fl_fd)) < 1e-6 * np.max(np.abs(Fl_fd))
+
+
+def test_preheated_ignition_turning_point():
+    """Air at 1000 K: from the frozen mixture at high strain down, the lower branch turns at the
+    ignition point near 251 1/s. A negative radical stalls the chain branching, and the branch then
+    slides past it on spurious frozen states."""
+    problem = CounterflowZspaceProblem(
+        ct.Solution("h2o2.yaml"), H2_N2, Stream({"O2": 0.21, "N2": 0.79}, 1000.0), 101325.0, 101
+    )
+    mixed = np.array([problem.mixed(z) for z in problem.Z[1:-1]])
+    lam = np.log(1e5)
+    Y0, _ = solve_fixed(problem.op, mixed, lam)
+    cont = ArclengthContinuation(problem.op, temperature=problem.source.temperature)
+    result = cont.run(Y0, lam, lam_min=np.log(1e-3), lam_max=np.log(1e6), direction=-1.0)
+    assert result.turning_points
+    assert np.exp(result.turning_points[0][0]) == pytest.approx(251.0, rel=0.1)
 
 
 class Bratu:
