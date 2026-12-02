@@ -107,3 +107,22 @@ dropped.
 ![The source of C and T0 against LAMBDA at Z_st](../images/fpv-source-dark.svg#gh-dark-mode-only)
 
 The source of \(C\) and \(T_0\) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\), for several \(S_Z\). The source vanishes at both ends: at \(\Lambda = 0\) the frozen mixture, at \(\Lambda = 1\) the slowest-strained burning flamelet, near equilibrium.
+
+## The single-valuedness limit
+
+A column holds one state per \(\tilde C\). Where two flamelets share a \(\tilde C\) at some
+\(\tilde Z\) but differ in temperature, the remap keeps the one first in \(C_{st}\) order and drops
+the other, and the table cannot return the dropped state at that \(\tilde Z\), whatever its grid.
+This is a limit of FPV itself: the progress variable must label every flamelet at every \(Z\), not
+only at \(Z_{st}\) ([Ihme and Pitsch, 2008](../references.md#ihme2008)). The off-table check
+measures each state's error both everywhere and only where \(C\) labels it, that is where no
+flamelet before it in \(C_{st}\) has as large a \(C\). When the state misses only where it is not
+labeled, the check fails and says that no grid fixes it; chemtab does not place the grid again.
+
+The labeled example is the diluted hydrogen flame with mixture-averaged transport and
+\(C = Y_{H_2O}\). On the rich side, near \(Z = 0.5\), \(Y_{H_2O}\) of the burning branch stays
+within 0.1348 to 0.1359 from \(\chi_{st}\) = 0.03 to 650 1/s and is not monotone in \(\chi_{st}\),
+while \(T\) falls from 1388 to 1204 K toward extinction. \(\tilde C\) = 0.1352 belongs both to the
+flame at 0.034 1/s, at 1384 K, and to one near 470 1/s, at 1228 K. The remap keeps the faster one,
+so the table returns 1225 K for the slow flame there, 6.9% of its peak temperature. At unity Lewis
+number the same flame's \(Y_{H_2O}\) labels every state the check solves.
