@@ -107,3 +107,54 @@ dropped.
 ![The source of C and T0 against LAMBDA at Z_st](../images/fpv-source-dark.svg#gh-dark-mode-only)
 
 The source of \(C\) and \(T_0\) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\), for several \(S_Z\). The source vanishes at both ends: at \(\Lambda = 0\) the frozen mixture, at \(\Lambda = 1\) the slowest-strained burning flamelet, near equilibrium.
+
+## One state per (Z, C)
+
+An FPV table is a function: at each \((\tilde Z, S_Z)\) and \(\tilde C\) it returns one state. The
+flamelets it is built from must therefore be single-valued in \((Z, C)\): ordered by their label
+\(C_{st}\), their \(C\) must rise at every node. This holds for every FPV table, whatever its model.
+
+The remap enforces it column by column. Where it fails at isolated flamelets, such as the frozen
+flamelets of the extinguished branch, which share \(C_{\min}\), or a slight fold from the
+integration, dropping them costs nothing. Where it fails over a run of flamelets, the composition
+doubles back: along a branch, \(C\) at some node falls and then rises again, so that two steady
+flamelets, with different temperatures and compositions, share \((Z, C)\) there. A table can hold
+only one of them. Which one the remap keeps then changes from column to column, a jump in every
+field that no grid resolves. Whether and where the composition doubles back depends on the mixture,
+the mechanism, the progress variable and which states the manifold holds; it is a limit of the
+\((Z, C)\) parametrization itself.
+
+A manifold that the extinguished branch closes at low \(C\) keeps its flamelets whole. One without
+it, a [heat-loss level](heat-loss.md), keeps the flamelets in order of \(C_{st}\) from the burning
+branch down to the last one whose \(C\) is nowhere above the one before it, so that every column
+keeps the same flamelets.
+
+![C at a rich-side node against the label for the h2-air preset at heat loss 0.4](../images/single-valued-light.svg#gh-light-mode-only)
+![C at a rich-side node against the label for the h2-air preset at heat loss 0.4](../images/single-valued-dark.svg#gh-dark-mode-only)
+
+
+One example: the `h2-air` preset at heat loss 0.4, with \(C = Y_{H_2O}\), at the rich-side node
+where the first flamelet left out raises \(C\) the most. Left: \(C\) there against the label
+\(C_{st}\), for every flamelet of the level in the order of the label. Below the circled flamelet,
+\(C\) at this node rises again while \(C_{st}\) keeps falling. Right: the temperature there against
+\(C\) there. The flamelets left out (open squares) reach values of \(C\) that kept flamelets also
+have, at other temperatures.
+
+For this mixture, the other progress variables tried fare no better. For the `h2-air` preset at
+201 nodes, the remap would drop at most these many flamelets per column (of 121 to 129 per level)
+at each heat-loss level:
+
+| \(C\) | 0.1 | 0.2 | 0.3 | 0.4 |
+|---|---|---|---|---|
+| \(Y_{H_2O}\) | 18 | 34 | 63 | 99 |
+| \(Y_{H_2O} + Y_{OH} + Y_H\) | 39 | 54 | 79 | 113 |
+| \(Y_{H_2O} - Y_{H_2}\) | 38 | 54 | 79 | 113 |
+| \(Y_{H_2O} - Y_{O_2}\) | 18 | 34 | 63 | 99 |
+| \(T\) | 20 | 47 | 103 | 101 |
+| the best linear combination of the species, per level | 1 | 1 | 68 | 107 |
+
+The best combination, found by linear programming, keeps levels 0.1 and 0.2 single-valued only with
+weights dominated by \(Y_{H_2O_2}\) and \(Y_{HO_2}\) that differ between levels, which no single
+progress variable can be. In this example, skipping each flamelet that breaks the rule, instead of
+stopping at the first, reached lower \(C\) but left gaps that the grid could not meet the tolerance
+across. These numbers are this mixture's and mechanism's; others can behave differently.
