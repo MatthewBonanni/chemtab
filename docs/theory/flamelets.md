@@ -124,7 +124,10 @@ whose matrix
 \begin{pmatrix} \partial F/\partial Y & \partial F/\partial \lambda \\ (w^2/n)\, t_Y^{\mathsf T} & t_\lambda \end{pmatrix}
 \]
 
-stays nonsingular at a simple turning point. It is factored with SuperLU. The new tangent solves
+stays nonsingular at a simple turning point. It is factored by block elimination (block Thomas),
+with LAPACK's LU on the \(K \times K\) blocks: the off-diagonal blocks are multiples of the
+identity, and the border is eliminated with the blocks and factored with the last of them, where
+the singularity of \(\partial F/\partial Y\) at the turning point appears. The new tangent solves
 the same matrix at the converged point with right-hand side \((0, 1)\), normalized; a change of
 sign of \(t_\lambda\) marks a turning point and increments the branch number.
 

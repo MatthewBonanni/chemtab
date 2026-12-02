@@ -8,11 +8,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
-import scipy.sparse as sp
 from numpy.typing import NDArray
-from scipy.sparse.linalg import splu
 
 from chemtab.solvers.counterflow_zspace.equations import ConvergenceError, FlameletOperator
+from chemtab.solvers.counterflow_zspace.linear import BlockLU, BlockTridiagonal
 
 Array = NDArray[np.float64]
 
@@ -119,7 +118,7 @@ def _damped_newton(op: FlameletOperator, Y0: Array, lam: float, s: ContinuationS
     Y = Y0.copy()
     for _ in range(50):
         F, _, J = op.linearize(Y, lam)
-        lu = splu(J)
+        lu = J.factor()
         dY = lu.solve(-F.ravel()).reshape(Y.shape)
         if _converged(dY, Y, s):
             return np.asarray(Y + dY)
@@ -141,11 +140,10 @@ def _implicit_euler(
     op: FlameletOperator, Y0: Array, lam: float, dt: float, s: ContinuationSettings
 ) -> tuple[Array, bool]:
     Y = Y0.copy()
-    shift = sp.identity(op.n * op.K, format="csc") / dt
     for _ in range(6):
         F, _, J = op.linearize(Y, lam)
         G = F - (Y - Y0) / dt
-        dY = splu((J - shift).tocsc()).solve(-G.ravel()).reshape(Y.shape)
+        dY = J.shifted(-1.0 / dt).factor().solve(-G.ravel()).reshape(Y.shape)
         Y = Y + dY
         if _converged(dY, Y, s):
             return Y, True
@@ -172,18 +170,15 @@ class ArclengthContinuation:
         self.temperature = temperature
         self.w2 = self.s.weight_Y**2 / op.n
 
-    def _bordered(self, J: sp.csc_matrix, Fl: Array, tY: Array, tl: float) -> sp.csc_matrix:
-        N = J.shape[0]
-        col = sp.csc_matrix(Fl.reshape(N, 1))
-        row = sp.csr_matrix(np.concatenate([self.w2 * tY.ravel(), [tl]]).reshape(1, N + 1))
-        return sp.vstack([sp.hstack([J, col]), row], format="csc")
+    def _bordered(self, J: BlockTridiagonal, Fl: Array, tY: Array, tl: float) -> BlockLU:
+        return J.factor((Fl, self.w2 * tY, tl))
 
     def tangent(self, Y: Array, lam: float, tY: Array, tl: float) -> tuple[Array, float]:
         """The unit tangent at (Y, lam), oriented along the previous tangent (tY, tl)."""
         _, Fl, J = self.op.linearize(Y, lam)
         rhs = np.zeros(J.shape[0] + 1)
         rhs[-1] = 1.0
-        x = splu(self._bordered(J, Fl, tY, tl)).solve(rhs)
+        x = self._bordered(J, Fl, tY, tl).solve(rhs)
         uY, ul = x[:-1].reshape(Y.shape), float(x[-1])
         norm = np.sqrt(self.w2 * np.sum(uY**2) + ul**2)
         return uY / norm, ul / norm
@@ -198,7 +193,7 @@ class ArclengthContinuation:
             F, Fl, J = self.op.linearize(Y, lam)
             g = self.w2 * np.sum(tY * (Y - Y0)) + tl * (lam - lam0) - ds
             rhs = -np.concatenate([F.ravel(), [g]])
-            x = splu(self._bordered(J, Fl, tY, tl)).solve(rhs)
+            x = self._bordered(J, Fl, tY, tl).solve(rhs)
             if not np.all(np.isfinite(x)):
                 break
             dY, dl = x[:-1].reshape(Y.shape), float(x[-1])
@@ -227,7 +222,7 @@ class ArclengthContinuation:
         s = self.s
         if state is None:
             _, Fl, J = self.op.linearize(Y0, lam0)
-            dYdl = splu(J).solve(-Fl.ravel()).reshape(Y0.shape)
+            dYdl = J.factor().solve(-Fl.ravel()).reshape(Y0.shape)
             sign = float(np.sign(direction))
             tY, tl = self.tangent(Y0, lam0, sign * dYdl, sign)
             T0 = self.temperature(Y0) if self.temperature else None

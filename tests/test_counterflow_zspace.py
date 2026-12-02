@@ -1,8 +1,10 @@
 import cantera as ct
 import numpy as np
 import pytest
+import scipy.sparse as sp
 from scipy.interpolate import CubicSpline
 from scipy.optimize import brentq
+from scipy.sparse.linalg import splu
 
 from chemtab.mechanism import Stream
 from chemtab.solvers.counterflow_zspace import (
@@ -12,10 +14,12 @@ from chemtab.solvers.counterflow_zspace import (
     ArclengthContinuation,
     CounterflowZspaceProblem,
     FlameletOperator,
+    SCurve,
     fold_from_points,
     s_curve,
     solve_fixed,
 )
+from chemtab.solvers.counterflow_zspace.linear import Array, BlockTridiagonal
 
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
 H2_N2 = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
@@ -38,8 +42,8 @@ def test_jacobian_matches_finite_differences():
     S_clipped, dS_clipped = problem.source(np.maximum(negative, 0.0), True)
     assert np.array_equal(S, S_clipped) and np.array_equal(dS, dS_clipped)
     lam = np.log(100.0)
-    _, Fl, J = problem.op.linearize(Y, lam)
-    J = J.toarray()
+    _, Fl, J_blocks = problem.op.linearize(Y, lam)
+    J = J_blocks.toarray()
     x = Y.ravel()
     J_fd = np.empty_like(J)
     for i in range(len(x)):
@@ -202,3 +206,66 @@ def test_steps_resolve_the_extinction_point(h2_curve):
     lam = np.array([p.lam for p in h2_curve.points if p.branch <= UNSTABLE])
     assert np.count_nonzero(lam > lam_q - np.log(1.01)) >= 8
     assert lam_q - lam.max() < 1e-4
+
+
+def _bordered_csc(J: BlockTridiagonal, b: Array, c: Array, d: float) -> sp.csc_matrix:
+    A = J.tocsc()
+    return sp.csc_matrix(
+        sp.bmat(
+            [[A, sp.csc_matrix(b.reshape(-1, 1))], [sp.csr_matrix(c.reshape(1, -1)), sp.csr_matrix([[d]])]]
+        )
+    )
+
+
+def test_block_lu_matches_splu_where_the_jacobian_is_singular() -> None:
+    """The block LU of a flamelet Jacobian, plain and bordered, matches splu to round-off; bordered, also
+    where the Jacobian is singular, as at a turning point: the border is eliminated with the last
+    block, so only the bordered matrix need be regular. Fails on a wrong elimination of the
+    border or the off-diagonal blocks."""
+    problem = CounterflowZspaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 9)
+    rng = np.random.default_rng(0)
+    Y = np.abs(problem.equilibrium() + 1e-3 * rng.random((problem.op.n, problem.gas.n_species)))
+    _, Fl, J = problem.op.linearize(Y, np.log(100.0))
+    N = J.shape[0]
+    r = rng.standard_normal(N + 1)
+    x = J.factor().solve(r[:N])
+    assert np.allclose(x, splu(J.tocsc()).solve(r[:N]), rtol=1e-11, atol=1e-13 * np.max(np.abs(x)))
+    eig = np.linalg.eigvals(J.toarray())
+    gap = np.sort(np.abs(eig[:, None] - eig[None, :]), axis=1)[:, 1]
+    simple = eig[(eig.imag == 0.0) & (gap > 1e-6 * np.abs(eig))].real
+    singular = J.shifted(-simple[np.argmin(np.abs(simple))])
+    assert np.linalg.cond(singular.toarray()) > 1e12
+    c = rng.standard_normal(N)
+    for A in (J, singular):
+        x = A.factor((Fl, c, 0.5)).solve(r)
+        ref = splu(_bordered_csc(A, Fl, c, 0.5)).solve(r)
+        assert np.max(np.abs(x - ref)) < 1e-9 * np.max(np.abs(ref))
+
+
+class _SpluFactor:
+    def __init__(self, J: BlockTridiagonal, border: tuple[Array, Array, float] | None = None):
+        self.lu = splu(J.tocsc() if border is None else _bordered_csc(J, *border))
+
+    def solve(self, rhs: Array) -> Array:
+        return np.asarray(self.lu.solve(rhs))
+
+
+def test_s_curve_is_that_of_splu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The S-curve with the block LU is the one with a general sparse LU (splu): the same steps,
+    Newton iterations and branches, and the same flamelets to well within the Newton tolerance.
+    Fails on a block solve that loses accuracy anywhere along the curve, near the turning points
+    above all, where the Jacobian is singular."""
+
+    def curve() -> SCurve:
+        return s_curve(CounterflowZspaceProblem(ct.Solution("h2o2.yaml"), H2_N2, AIR, 101325.0, 41))
+
+    block = curve()
+    monkeypatch.setattr(BlockTridiagonal, "factor", lambda J, border=None: _SpluFactor(J, border))
+    ref = curve()
+    assert [(p.branch, p.newton_iterations) for p in block.points] == [
+        (p.branch, p.newton_iterations) for p in ref.points
+    ]
+    assert block.reason == ref.reason and block.steps_rejected == ref.steps_rejected
+    for p, q in zip(block.points, ref.points, strict=True):
+        assert abs(p.lam - q.lam) < 1e-9
+        assert np.all(np.abs(p.Y - q.Y) <= 1e-2 * (1e-10 + 1e-7 * np.abs(q.Y)))
