@@ -22,6 +22,21 @@ then falls again, so that three unstable flamelets, near 1.2, 0.25 and 0.1 1/s, 
 1258 K, share \(C_{st}\) = 0.142. Where the label folds back like this, flamelets from different
 parts of the S-curve interleave in its order.
 
+The usual methane progress variables do no better. For the `ch4-air` preset on 201 nodes, along
+the S-curve and in the remap's columns at \(S_Z = 0\) (of 118 burning and unstable flamelets;
+the frozen flamelets of the extinguished branch and the mixing solution, which share \(C = 0\), are
+not counted):
+
+| \(C\) | \(C_{st}\) along the S-curve | flamelets dropped per column, largest | median |
+|---|---|---|---|
+| \(Y_{CO_2} + Y_{CO}\) | rises 12 times, first at 0.39 1/s | 60 | 47 |
+| \(Y_{CO_2} + Y_{CO} + Y_{H_2O} + Y_{H_2}\) (the preset's) | rises 14 times, first at 0.45 1/s | 70 | 50 |
+| \(Y_{CO_2} + Y_{H_2O}\) | monotone | 49 | 44 |
+
+\(Y_{CO_2} + Y_{H_2O}\) orders the S-curve but not the columns: on the rich side the slowest
+burning flamelets, nearest equilibrium, hold less \(CO_2\) and \(H_2O\) than faster ones, and the
+remap drops flamelets from 0.01 to 2 1/s there, burning ones among them.
+
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-light.svg#gh-light-mode-only)
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-dark.svg#gh-dark-mode-only)
 
