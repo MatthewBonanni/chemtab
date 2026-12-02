@@ -35,6 +35,26 @@ Every source runs with any Cantera mechanism.
 Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 [`docs/`](docs/index.md).
 
+## What it makes
+
+![Peak temperature of every flamelet of the ch4-air preset against the stoichiometric scalar dissipation rate](docs/images/ch4-s-curve-light.svg#gh-light-mode-only)
+![Peak temperature of every flamelet of the ch4-air preset against the stoichiometric scalar dissipation rate](docs/images/ch4-s-curve-dark.svg#gh-dark-mode-only)
+
+The flamelets of the `ch4-air` preset (methane in air, FFCM-2): burning, unstable, and extinguished
+branches of one S-curve ([FPV tables](https://matthewbonanni.github.io/chemtab/guide/fpv-tables/)).
+
+![T0 and the source of C of the ch4-air table on slices through its volume](docs/images/table-volume-light.svg#gh-light-mode-only)
+![T0 and the source of C of the ch4-air table on slices through its volume](docs/images/table-volume-dark.svg#gh-dark-mode-only)
+
+Its table's temperature and progress-variable source on slices through the volume
+(Z̃, S<sub>Z</sub>, Λ) ([From flamelets to a table](https://matthewbonanni.github.io/chemtab/theory/tables/)).
+
+![T0, the source of C and the mean C of the ch4-air table over Z and LAMBDA at five S_Z](docs/images/table-sz-maps-light.svg#gh-light-mode-only)
+![T0, the source of C and the mean C of the ch4-air table over Z and LAMBDA at five S_Z](docs/images/table-sz-maps-dark.svg#gh-dark-mode-only)
+
+The same table over (Z̃, Λ) as the variance S<sub>Z</sub> grows to 1, where every flamelet
+becomes the mixing line ([The table across S_Z](https://matthewbonanni.github.io/chemtab/theory/tables/#the-table-across-s_z)).
+
 ## Install
 
 ```bash
