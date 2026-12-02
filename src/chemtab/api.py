@@ -129,7 +129,8 @@ def build(
 
     The source's off-table states are solved once. While the worst of them misses
     OFF_TABLE_TOLERANCE, the table is placed again at a tolerance scaled by 0.8 times the ratio of
-    OFF_TABLE_TOLERANCE to that error (at least a quarter), up to REFINEMENTS times, and kept at its
+    OFF_TABLE_TOLERANCE to that error (at least a quarter), from the nodes of the placement before,
+    up to REFINEMENTS times, and kept at its
     best; it stops when a placement lowers the error by less than a tenth, as when the failing state
     lies between two heat-loss levels or pressures (OffTable.cause), and with every axis fixed by
     table.grids it is not placed again.
@@ -165,10 +166,12 @@ def build(
         extra.append(between.off_table(gas, middle))
     tolerance = config.tolerance
     best: tuple[Table, fpv.Report, OffTable] | None = None
+    start = None
     for _ in range(REFINEMENTS + 1):
         table, report = MODELS[config.model](
-            gas, states, weights, species, prov, grids=grids, tolerance=tolerance, log=log
+            gas, states, weights, species, prov, grids=grids, tolerance=tolerance, log=log, start=start
         )
+        start = {a: table.axes[a].nodes for a in fpv.AXES}
         check = max((off_table(e, gas, table) for e in extra), key=lambda c: c.error)
         stalled = best is not None and check.error > 0.9 * best[2].error
         if best is None or check.error < best[2].error:
