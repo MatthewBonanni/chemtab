@@ -57,7 +57,7 @@ than the nodes of \(\Lambda\), as they do on the rich side of a hydrogen flame a
 where \(Y_{H_2O}\) barely changes along the burning branch while \(T\) does. Midpoints alone then
 miss the error. This is the error the grid adds to the flamelets'. The **off-table check** solves
 flamelets that the table was not built from, one halfway in \(\ln \chi_{st}\) between every two
-neighbors on the burning and unstable branches, and looks up each one's temperature in the table at
+neighbors on the burning branch and the part of the unstable branch the table keeps, and looks up each one's temperature in the table at
 its own \(Z\) and \(C\), \(S_Z = 0\). When the worst errs by more than 0.5% of its peak
 temperature, chemtab places the grid again at a tolerance tightened in proportion, up to 4 times,
 and stops early when a placement lowers the error by less than a tenth, or at once when the state
@@ -71,13 +71,14 @@ is placed once more, at 0.0053, from the first placement's nodes.
 ## The table's grid
 
 chemtab places each axis' nodes so that the interpolation error of every field is within
-`table.tolerance`, 1% of the field's range by default; the `grid` lines above are its iterations.
+`table.tolerance`, 1% of the field's range by default (of the range of \(C\) for the bounds
+`C_MIN` and `C_MAX`); the `grid` lines above are its iterations.
 It starts from a coarse grid (17 nodes in \(Z\), clustered below \(2 Z_{st}\), 9 in \(S_Z\) and
 17 in \(\Lambda\)), measures in each interval of each axis the error between nodes along that axis
 alone, and splits every interval whose error exceeds a third of the tolerance, more where it errs
-more. The \(Z\) nodes are always flamelet nodes: between two of them the flamelets are linear, so
-\(Z\) cannot be refined past `source.nodes`, and `run` says so when that limits the error. Nor
-can refining remove a jump: where the remap drops a flamelet in one \((Z, S_Z)\) column and keeps
+more. New \(Z\) nodes are flamelet nodes, between which the flamelets are linear; an interval
+with none inside is split at the split points themselves, since at \(S_Z > 0\) the beta PDF reaches
+past the flamelet nodes on either side. Refining cannot remove a jump: where the remap drops a flamelet in one \((Z, S_Z)\) column and keeps
 it in the next, the fields jump in between, and when 4 iterations have not lowered the error by a
 tenth, `run` stops and says the error stalls. The exponents `T_A` and `A_*` are reported but not controlled: they change abruptly where the source
 vanishes and would refine the grid without end.
@@ -158,7 +159,7 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `streams.fuel.T`, `streams.oxidizer.T` | temperature of each stream (K) | required |
 | `source.type` | where the states come from: `"counterflow_zspace"` ([Sources and models](sources-and-models.md)) | `"counterflow_zspace"` |
 | `source.pressure` | pressure (Pa), or a list of pressures for a [pressure axis](#several-pressures) | required |
-| `source.nodes` | nodes in \(Z\) of the flamelets, from which the table's \(Z\) nodes are taken | 201 |
+| `source.nodes` | nodes in \(Z\) of the flamelets, on which the table's \(Z\) nodes are placed where an interval holds one | 201 |
 | `source.chi_start` | the smallest \(\chi_{st}\) of the S-curve (1/s) | 0.01 |
 | `source.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
 | `source.max_angle` | largest turn of the S-curve's tangent in one continuation step (rad); smaller puts more flamelets where the curve bends, at extinction above all | 0.1 |
@@ -227,10 +228,10 @@ its `C_MIN` lies above the adiabatic level's. Its S-curve also stops at \(\chi_{
 mechanism's lowest temperature (`gas.min_temp`, 300 K for `h2o2.yaml`).
 
 Like any FPV manifold, a level keeps only the states \(C\) can label, single-valued in \((Z, C)\)
-([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)). With no extinguished branch to close
-it at low \(C\), a defect level keeps the burning branch and the unstable branch from extinction
-down to the last flamelet whose \(C\) is nowhere above the one before it, and `chemtab run` says how
-many it leaves out: 20, 29, 55 and 51 of the `h2-air` preset's levels 0.1 to 0.4. The
+([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)): the burning branch
+and the unstable branch from extinction down to the last flamelet whose \(C\) is nowhere above the
+one before it. `chemtab run` says how many it leaves out: 13, 20, 29, 55 and 51 of the `h2-air`
+preset's levels 0 to 0.4. The
 [theory](../theory/heat-loss.md) derives the levels and shows them for methane.
 
 The table's axes are `Z`, `SZ`, `H_NORM`, `LAMBDA`, after `P` on a pressure axis. `H_NORM` is a
