@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import tracemalloc
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -368,3 +369,68 @@ def test_placement_stops_when_the_error_stalls(
     lines: list[str] = []
     placed = fpv.place([manifold], 0.3, 1e-2, ["F"], fixed={"Z": Zs}, log=lines.append)
     assert placed.iterations == iterations and "stalls" in lines[-1]
+
+
+def _peak(run: Callable[[], object]) -> int:
+    tracemalloc.start()
+    try:
+        run()
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+def test_measuring_a_table_holds_one_field_at_a_time() -> None:
+    """Measuring the interpolation error takes no more memory for 64 fields than for 2: every field
+    at once on every grid is what took a ch4-air build with all of FFCM-2's species to 88 GB (#69)."""
+    n, Zs = 60, np.linspace(0.0, 1.0, 41)
+    C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1) * (0.5 + Zs)
+    axes = {"Z": np.linspace(0.0, 1.0, 33), "SZ": np.linspace(0.0, 1.0, 9), "LAMBDA": np.linspace(0, 1, 33)}
+
+    def measure(k: int) -> int:
+        fields = {f"F{i}": np.sin((i + 1) * C) + Zs for i in range(k)}
+        manifold = fpv.Manifold(Zs, fields, C)
+        return _peak(lambda: fpv.measure([manifold], axes, list(fields)))
+
+    assert measure(64) < 1.3 * measure(2)
+
+
+def test_table_built_written_and_checked_within_its_memory_estimate(
+    tmp_path: Path, h2_states: StateSet
+) -> None:
+    """Building, writing and checking a table with every species allocates less than fpv.memory()
+    estimates for its grid, which does not count the fields: they are made, written and checked one
+    at a time."""
+    gas = ct.Solution("h2o2.yaml")
+    grids = {
+        "Z": Grid("piecewise", 61, {"break": 0.2, "fraction": 0.5}),
+        "SZ": Grid("power", 9, {"exponent": 3.0}),
+        "LAMBDA": Grid("uniform", 33),
+    }
+    axes = {a: g.nodes() for a, g in grids.items()}
+    n_states = len(h2_states) + 1
+    manifold = fpv.Manifold(h2_states.nodes, {}, np.zeros((n_states, len(h2_states.nodes))))
+
+    def run() -> None:
+        table, _ = fpv.build(gas, h2_states, {"H2O": 1.0}, gas.species_names, PROVENANCE, grids=grids)
+        mallard.write(table, tmp_path / "t.h5")
+        assert mallard.check(tmp_path / "t.h5") == []
+
+    flamelets = n_states * len(h2_states.nodes) * 8 * (len(fpv.UNITS) + gas.n_species)
+    assert _peak(run) < fpv.memory([manifold], axes) + 4 * flamelets
+
+
+def test_placement_stops_before_a_grid_above_the_memory_limit() -> None:
+    """A grid whose memory estimate exceeds the limit is not measured: the placement keeps the grid
+    before it and says so, and raises when it is the first."""
+    n, Zs = 401, np.linspace(0.0, 1.0, 41)
+    C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1)
+    manifold = fpv.Manifold(Zs, {"F": np.tanh((C - 0.8) / 0.03)}, C)
+    fixed = {"SZ": np.array([0.0, 1.0])}
+    first = fpv.memory([manifold], {"Z": np.zeros(17), "SZ": np.zeros(2), "LAMBDA": np.zeros(17)})
+    lines: list[str] = []
+    placed = fpv.place([manifold], 0.2, 1e-2, ["F"], fixed=fixed, log=lines.append, memory_limit=first)
+    assert placed.iterations == 1 and len(placed.axes["LAMBDA"]) == 17
+    assert "above the memory limit" in lines[-1]
+    with pytest.raises(ValueError, match="above the memory limit"):
+        fpv.place([manifold], 0.2, 1e-2, ["F"], fixed=fixed, memory_limit=0.5 * first)
