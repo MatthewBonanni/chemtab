@@ -146,7 +146,7 @@ For the `h2-air` preset on 201 nodes in \(Z\), on 2 threads:
 | unstable branch, \(\chi_{st}\) (1/s) | down to 0.0079, where \(C\) reaches 0 | down to 0.53, where two-point control stops |
 | extinguished branch, \(\chi_{st}\) (1/s) | 0.01 to 9970 | 0.028 to 15120 |
 | flamelets | 143 | 81 |
-| `chemtab run` | 11 s | 42 s |
+| `chemtab run` | 50 s | 58 s |
 
 The two disagree in two ways. First, the counterflow's \(\chi(Z)\) is its own rather than the
 erfc profile. Second, its burning branch starts at the strain `mdot` sets, so its largest \(C\) is

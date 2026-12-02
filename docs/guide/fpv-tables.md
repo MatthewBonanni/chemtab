@@ -26,16 +26,27 @@ solving the S-curve on 201 nodes in Z with h2o2.yaml
   grid 3: Z 85, SZ 27, LAMBDA 81 nodes, largest error 0.02 (E0)
   grid 4: Z 91, SZ 30, LAMBDA 87 nodes, largest error 0.012 (E0)
   grid 5: Z 91, SZ 31, LAMBDA 88 nodes, largest error 0.0092 (E0)
+  off-table error 0.76% at chi_st = 86.22, branch = 0: placing again at tolerance 0.00528
+  grid 1: Z 17, SZ 9, LAMBDA 17 nodes, largest error 0.21 (Y_OH)
+  grid 2: Z 70, SZ 29, LAMBDA 63 nodes, largest error 0.027 (E0)
+  grid 3: Z 110, SZ 38, LAMBDA 114 nodes, largest error 0.015 (E0)
+  grid 4: Z 121, SZ 43, LAMBDA 164 nodes, largest error 0.0096 (E0)
+  grid 5: Z 122, SZ 44, LAMBDA 169 nodes, largest error 0.0078 (RHO0)
+  grid 6: Z 122, SZ 44, LAMBDA 170 nodes, largest error 0.0078 (RHO0)
+  grid 7: Z 122, SZ 44, LAMBDA 171 nodes, largest error 0.0078 (RHO0)
+  grid 8: Z 122, SZ 44, LAMBDA 172 nodes, largest error 0.0078 (RHO0)
+  grid 9: Z 122, SZ 44, LAMBDA 173 nodes, largest error 0.0078 (RHO0)
+  the error stalls at 0.0078: a jump of the remap that refining cannot remove
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
   unstable     branch:   62 flamelets, chi_st 0.007896 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
   extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
-  the remap keeps 1 to 127 of 144 flamelets per (Z, SZ) column, median 121
+  the remap keeps 1 to 127 of 144 flamelets per (Z, SZ) column, median 122
   interpolation error, the largest relative to each field's range:
-    T_A 1.1, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.016, E0 0.0092, GAMMA0 0.009
-    KAPPA 0.0078, RHO0 0.0078, T0 0.0075, MU 0.0071, OMEGA_C 0.0038, Y_OH 0.0038
-    CP 0.0035, HRR 0.0033, Y_H2O 0.0022, C_MAX 0.0022, R 0.0016, C_MIN 0
-  off-table state at chi_st = 1497, branch = 0: T0 within 0.10% of its peak, within 0.5%
+    T_A 0.61, A_KAPPA_CP 0.27, A_GAMMA 0.17, A_MU 0.016, RHO0 0.0078, OMEGA_C 0.0025
+    Y_OH 0.0023, GAMMA0 0.0022, HRR 0.0022, E0 0.0017, KAPPA 0.0016, T0 0.0014
+    MU 0.0013, CP 0.00099, Y_H2O 0.00078, C_MAX 0.00078, R 0.00029, C_MIN 0
+  off-table state at chi_st = 86.22, branch = 0: T0 within 0.13% of its peak, within 0.5%
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
