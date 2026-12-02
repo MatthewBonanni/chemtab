@@ -118,7 +118,9 @@ class CanteraSource:
 
     The temperature follows from h and Y, so at fixed h, dT/dY_m = -h_m/cp; Cantera supplies the
     rates, their derivatives in the concentrations at fixed T (ddCi) and in T at fixed
-    concentrations (ddT).
+    concentrations (ddT). The state is that of max(Y, 0): a slightly negative radical would stall
+    the chain-branching reactions and make spurious frozen solutions, so a negative mass fraction
+    counts as 0, and the Jacobian is that at max(Y, 0), the derivative from above.
     """
 
     def __init__(self, gas: ct.Solution, h: Array, pressure: float):
@@ -130,14 +132,14 @@ class CanteraSource:
         gas.derivative_settings = {"skip-third-bodies": False, "skip-falloff": False}
 
     def set_state(self, j: int, y: Array) -> None:
-        """Set the gas to node j's enthalpy and pressure with mass fractions y.
+        """Set the gas to node j's enthalpy and pressure with mass fractions max(y, 0).
 
         The temperature iteration always starts from T_GUESS, so the state is a function of (h, P, y)
         alone, not of the states set before it.
         """
         try:
             self.gas.TP = T_GUESS, self.P
-            self.gas.set_unnormalized_mass_fractions(y)
+            self.gas.set_unnormalized_mass_fractions(np.maximum(y, 0.0))
             self.gas.HP = self.h[j], self.P
         except ct.CanteraError as e:
             raise ConvergenceError(f"no temperature at node {j}") from e
@@ -165,7 +167,7 @@ class CanteraSource:
         dS = np.empty((n, K, K)) if jacobian else None
         diag = np.arange(K)
         for j in range(n):
-            y = Y[j]
+            y = np.maximum(Y[j], 0.0)
             self.set_state(j, y)
             rho, T = gas.density, gas.T
             S[j] = W * gas.net_production_rates / rho
