@@ -99,5 +99,4 @@ level: \(T_0\) at \(\Lambda = 1\) against \(\tilde Z\) (left), and \(T_0\) (midd
 \(C\) (right) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\). On a defect level
 \(\Lambda = 0\) is the level's own least \(C\), the last flamelet labeled by \(C\), not frozen mixing,
 so \(T_0\) there is well above the adiabatic level's 300 K, and at the deepest levels the source of
-\(C\) there is not zero. The `ch4-air` preset's
-table does not reach the tolerance on this version of chemtab, so this figure uses `h2-air`.
+\(C\) there is not zero.

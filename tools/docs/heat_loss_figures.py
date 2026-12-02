@@ -3,11 +3,9 @@
     uv run --extra dev python tools/docs/heat_loss_figures.py [name ...]
 
 Each case is a preset with the fpv-h model at the default heat-loss levels, 0 to 0.4. ch4-air
-(FFCM-2, 101 nodes) gives the S-curves, profiles and enthalpy figures from its source's states alone,
-since its table does not reach the tolerance on this checkout; h2-air (201 nodes) is built by
-chemtab.api.build for the table figure and for single-valued, the example of the theory's (Z, C)
-section. The flamelets at a fixed
-chi_st are solved at each level from that level's nearest burning flamelet, and the states labeled
+(FFCM-2, 101 nodes) gives the S-curves, profiles and enthalpy figures from its source's states alone;
+h2-air (201 nodes) is built by chemtab.api.build for the table figure and for single-valued, the
+example of the theory's (Z, C) section. The flamelets at a fixed chi_st are solved at each level from that level's nearest burning flamelet, and the states labeled
 by C are those fpv.labeled_by_C keeps, as the build does.
 """
 

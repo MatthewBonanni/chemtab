@@ -12,8 +12,15 @@ The flamelets are the S-curve's, all three branches ([Theory](flamelets.md)), an
 solution, which closes the table at \(C = 0\). The progress variable is a weighted sum of mass
 fractions, \(C = \sum_k w_k Y_k\), by default \(Y_{H_2O}\) without carbon and
 \(Y_{CO_2} + Y_{CO} + Y_{H_2O} + Y_{H_2}\) with it. Each flamelet is labeled by \(C_{st}\), its \(C\) at
-\(Z_{st}\), which, unlike \(\chi_{st}\), is single-valued along the S-curve: it falls from the burning
-branch through the unstable branch to the extinguished branch.
+\(Z_{st}\), and chemtab orders the flamelets by it. The label works only where it is monotone along
+the S-curve, falling from the burning branch through the unstable branch to the extinguished branch,
+so that its order is the S-curve's; \(\chi_{st}\), which turns back at extinction and at the
+unstable branch's lower turning point, cannot do this. \(C_{st}\) does in the `h2-air` preset
+(below), but not for every flame: on the unstable branch of the `ch4-air` preset (FFCM-2, 101
+nodes), \(C_{st}\) falls to 0.133 at \(\chi_{st}\) = 0.46 1/s, rises to 0.146 at 0.15 1/s and
+then falls again, so that three unstable flamelets, near 1.2, 0.25 and 0.1 1/s, at 1385, 1285 and
+1258 K, share \(C_{st}\) = 0.142. Where the label folds back like this, flamelets from different
+parts of the S-curve interleave in its order.
 
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-light.svg#gh-light-mode-only)
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-dark.svg#gh-dark-mode-only)
