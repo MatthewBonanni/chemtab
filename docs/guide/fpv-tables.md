@@ -227,7 +227,7 @@ its `C_MIN` lies above the adiabatic level's. Its S-curve also stops at \(\chi_{
 mechanism's lowest temperature (`gas.min_temp`, 300 K for `h2o2.yaml`).
 
 Like any FPV manifold, a level keeps only the states \(C\) can label, single-valued in \((Z, C)\)
-([One state per (Z, C)](../theory/tables.md#one-state-per-z-c)). With no extinguished branch to close
+([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)). With no extinguished branch to close
 it at low \(C\), a defect level keeps the burning branch and the unstable branch from extinction
 down to the last flamelet whose \(C\) is nowhere above the one before it, and `chemtab run` says how
 many it leaves out: 20, 29, 55 and 51 of the `h2-air` preset's levels 0.1 to 0.4. The
