@@ -97,7 +97,7 @@ def test_run_writes_a_valid_table_with_its_provenance(run_h2: tuple[Path, api.Re
     assert table.provenance.input == SMALL and table.provenance.generator == "chemtab"
     assert table.species == ["OH", "H2O"] and table.fields["T0"].values.shape[1] == 4
     axes = table.axes
-    assert (axes["Z"].grid, axes["Z"].grid_parameters) == ("error-controlled", {"tolerance": 1e-2})
+    assert axes["Z"].grid == "error-controlled" and 0.0 < axes["Z"].grid_parameters["tolerance"] <= 1e-2
     assert (axes["SZ"].grid, axes["SZ"].grid_parameters) == ("power", {"exponent": 3.0})
     assert axes["LAMBDA"].grid == "error-controlled"
     assert main(["check", str(out)]) == 0

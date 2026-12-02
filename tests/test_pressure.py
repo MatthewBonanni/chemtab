@@ -65,9 +65,9 @@ def test_off_table_between_pressures(monkeypatch: pytest.MonkeyPatch) -> None:
     checked: list[float] = []
     off_table = api.off_table
 
-    def spy(extra, gas, table):  # type: ignore[no-untyped-def]
+    def spy(extra, gas, table, states=None):  # type: ignore[no-untyped-def]
         checked.append(extra.pressure)
-        return off_table(extra, gas, table)
+        return off_table(extra, gas, table, states)
 
     monkeypatch.setattr(api, "off_table", spy)
     api.build(parse(MULTI.replace(f"{list(PRESSURES)}", "[50000.0, 60000.0, 200000.0]")))

@@ -83,9 +83,9 @@ def test_off_table_at_every_level_and_between(monkeypatch: pytest.MonkeyPatch) -
     checked: list[list[float]] = []
     off_table = api.off_table
 
-    def spy(extra, gas, table):  # type: ignore[no-untyped-def]
+    def spy(extra, gas, table, states=None):  # type: ignore[no-untyped-def]
         checked.append(sorted(set(extra.labels["heat_loss"].tolist())))
-        return off_table(extra, gas, table)
+        return off_table(extra, gas, table, states)
 
     monkeypatch.setattr(api, "off_table", spy)
     result = api.build(parse(HEATED.replace(f"{list(LEVELS)}", "[0.0, 0.1, 0.4]")))

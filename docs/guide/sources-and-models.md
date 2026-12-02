@@ -136,6 +136,12 @@ against 0.31.
 The counterflow cantera source with `transport = "mixture-averaged"`. The hotter burning branch
 raises `C_MAX`, and the source of \(C\) peaks on the lean side of \(Z_{st}\).
 
+Such a table fails the off-table check. On the rich side \(Y_{H_2O}\) barely changes along the
+mixture-averaged burning branch while \(T\) falls toward extinction, so \(C\) does not label the
+slowest flames there and the table returns a faster flame's temperature, 6.9% of the peak too low
+([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)). `run` writes
+the table and says no grid fixes it; another progress variable may.
+
 ### Coverage and cost
 
 For the `h2-air` preset on 201 nodes in \(Z\), on 2 threads:
@@ -146,7 +152,7 @@ For the `h2-air` preset on 201 nodes in \(Z\), on 2 threads:
 | unstable branch, \(\chi_{st}\) (1/s) | down to 0.0079, where \(C\) reaches 0 | down to 0.53, where two-point control stops |
 | extinguished branch, \(\chi_{st}\) (1/s) | 0.01 to 9970 | 0.028 to 15120 |
 | flamelets | 143 | 81 |
-| `chemtab run` | 50 s | 58 s |
+| `chemtab run` | 24 s | 56 s |
 
 The two disagree in two ways. First, the counterflow's \(\chi(Z)\) is its own rather than the
 erfc profile. Second, its burning branch starts at the strain `mdot` sets, so its largest \(C\) is
