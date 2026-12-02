@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -26,13 +26,35 @@ class Axis:
     grid_parameters: dict[str, float] = field(default_factory=dict)
 
 
+class Lazy(Protocol):
+    """Values computed when read: a large table holds none of its fields but the one being read."""
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        """The values' shape."""
+        ...
+
+    def __call__(self) -> NDArray[Any]: ...
+
+
 @dataclass
 class Field:
-    """Values on a subset of the table's axes, in their order, with units."""
+    """Values on a subset of the table's axes, in their order, with units; data holds them or computes
+    them each time they are read (Lazy)."""
 
-    values: NDArray[Any]
+    data: NDArray[Any] | Lazy
     axes: tuple[str, ...]
     units: str
+
+    @property
+    def values(self) -> NDArray[Any]:
+        """The values, computed now when data is Lazy."""
+        return self.data if isinstance(self.data, np.ndarray) else self.data()
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        """The values' shape, without computing them."""
+        return tuple(self.data.shape)
 
 
 @dataclass
@@ -80,8 +102,8 @@ class Table:
     def __post_init__(self) -> None:
         for name, f in self.fields.items():
             expected = tuple(len(self.axes[a].nodes) for a in f.axes)
-            if f.values.shape != expected:
-                raise ValueError(f"field {name}: shape {f.values.shape}, its axes {f.axes} have {expected}")
+            if f.shape != expected:
+                raise ValueError(f"field {name}: shape {f.shape}, its axes {f.axes} have {expected}")
 
     def lookup(
         self, name: str, Z: Array, SZ: Array, C: Array, P: float | None = None, H: Array | None = None

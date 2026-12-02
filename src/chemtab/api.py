@@ -4,6 +4,7 @@ checked."""
 from __future__ import annotations
 
 import hashlib
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -23,7 +24,7 @@ from chemtab.models import MODELS
 from chemtab.solvers.counterflow_zspace import fold
 from chemtab.sources import Source
 from chemtab.states import StateSet, at_pressures, default_progress_variable
-from chemtab.table import Provenance, Table
+from chemtab.table import Field, Provenance, Table
 
 OFF_TABLE_TOLERANCE = 0.005
 REFINEMENTS = 4
@@ -177,7 +178,16 @@ def build(
     start = None
     for _ in range(REFINEMENTS + 1):
         table, report = MODELS[config.model](
-            gas, states, weights, species, prov, grids=grids, tolerance=tolerance, log=log, start=start
+            gas,
+            states,
+            weights,
+            species,
+            prov,
+            grids=grids,
+            tolerance=tolerance,
+            log=log,
+            start=start,
+            memory_limit=config.memory_limit * 2**30,
         )
         start = {a: table.axes[a].nodes for a in fpv.AXES}
         check = max((off_table(e, gas, table, states) for e in extra), key=lambda c: c.error)
@@ -242,6 +252,8 @@ def off_table(extra: StateSet, gas: ct.Solution, table: Table, states: StateSet 
     and C, S_Z = 0, its pressure on a P axis (then a label P) and its enthalpy on an H_NORM axis; the
     worst of them. With the table's states, also only at the Z where C labels each (OffTable)."""
     C = extra.progress(gas, table.progress_variable)
+    T0 = table.fields["T0"]
+    table = replace(table, fields={**table.fields, "T0": Field(T0.values, T0.axes, T0.units)})
     P = extra.pressure if "P" in table.axes else None
     H = fpv.enthalpy(gas, extra) if "H_NORM" in table.axes else None
     checks = []
@@ -304,9 +316,24 @@ def run(
 ) -> tuple[Result, list[str]]:
     """Build, write and check: the result and the check's problems (empty for a valid table).
 
-    The flamelets go to the store config.store names (store_path) unless store is False.
+    The flamelets go to the store config.store names (store_path) unless store is False. log, if
+    given, also gets the peak resident memory of the process at the end.
     """
     result = build(config, store_path(config, output) if store else None, log)
     path = Path(output or config.output)
     mallard.write(result.table, path, config.precision)
-    return result, mallard.check(path)
+    problems = mallard.check(path)
+    peak = peak_memory()
+    if log is not None and peak is not None:
+        log(f"peak memory {peak / 2**30:.2f} GiB")
+    return result, problems
+
+
+def peak_memory() -> int | None:
+    """The peak resident memory of this process so far (bytes), where the platform reports it."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return int(peak if sys.platform == "darwin" else 1024 * peak)

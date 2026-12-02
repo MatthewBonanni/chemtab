@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -28,16 +29,40 @@ class Remapped:
     dropped: NDArray[np.int64]
 
 
-def remap(C: Array, fields: Mapping[str, Array], lam: Array) -> Remapped:
-    """C (n_flamelets, *column_shape) in label order and fields of the same shape -> fields (*column_shape,
-    n_lambda), the bounds (*column_shape) and the number of flamelets dropped per column."""
+@dataclass(frozen=True)
+class Columns:
+    """The remap of every column, which any field then follows: the bounds, the number of flamelets
+    dropped, and at each LAMBDA node the kept flamelets lo and hi whose C it lies between, with the
+    weight t of hi (*column_shape, n_lambda)."""
+
+    C_MIN: Array
+    C_MAX: Array
+    dropped: NDArray[np.int64]
+    lo: NDArray[np.signedinteger[Any]]
+    hi: NDArray[np.signedinteger[Any]]
+    t: Array
+
+    def __call__(self, values: Array, rows: slice = slice(None)) -> Array:
+        """A field (n_flamelets, *column_shape) remapped: (*column_shape, n_lambda). With rows, the
+        columns of those indices of the first column axis, values holding only them."""
+        lo, hi, t = self.lo[rows], self.hi[rows], self.t[rows]
+        n_lam = t.shape[-1]
+        v = np.asarray(values, dtype=float).reshape(len(values), -1)
+        col = np.arange(v.shape[1])[:, None]
+        lo, hi, t = lo.reshape(-1, n_lam), hi.reshape(-1, n_lam), t.reshape(-1, n_lam)
+        out = v[lo, col] * (1.0 - t) + v[hi, col] * t
+        return np.asarray(out.reshape(self.t[rows].shape))
+
+
+def columns(C: Array, lam: Array) -> Columns:
+    """The remap of the columns of C (n_flamelets, *column_shape), in label order, onto lam."""
     C = np.asarray(C, dtype=float)
     n_fl, cols = C.shape[0], C.shape[1:]
     flat_C = C.reshape(n_fl, -1)
-    names = list(fields)
-    stacked = np.stack([np.asarray(fields[n], dtype=float).reshape(n_fl, -1) for n in names])
     n_col = flat_C.shape[1]
-    out = np.empty((len(names), n_col, len(lam)))
+    index = np.int16 if n_fl <= np.iinfo(np.int16).max else np.int32
+    lo, hi = np.empty((n_col, len(lam)), dtype=index), np.empty((n_col, len(lam)), dtype=index)
+    t = np.zeros((n_col, len(lam)))
     C_min, C_max = np.empty(n_col), np.empty(n_col)
     dropped = np.zeros(n_col, dtype=np.int64)
     for j in range(n_col):
@@ -49,19 +74,28 @@ def remap(C: Array, fields: Mapping[str, Array], lam: Array) -> Remapped:
         dropped[j] = n_fl - len(keep)
         ck = c[keep]
         C_min[j], C_max[j] = ck[0], ck[-1]
-        values = stacked[:, keep, j]
         if len(keep) == 1:
-            out[:, j, :] = values[:, :1]
+            lo[j] = hi[j] = keep[0]
             continue
         target = ck[0] + lam * (ck[-1] - ck[0])
         target[-1] = ck[-1]
         i = np.clip(np.searchsorted(ck, target, side="right") - 1, 0, len(ck) - 2)
-        t = (target - ck[i]) / (ck[i + 1] - ck[i])
-        out[:, j, :] = values[:, i] * (1.0 - t) + values[:, i + 1] * t
+        t[j] = (target - ck[i]) / (ck[i + 1] - ck[i])
+        kept = np.asarray(keep)
+        lo[j], hi[j] = kept[i], kept[i + 1]
     shape = (*cols, len(lam))
-    return Remapped(
+    return Columns(
         C_min.reshape(cols),
         C_max.reshape(cols),
-        {n: out[k].reshape(shape) for k, n in enumerate(names)},
         dropped.reshape(cols),
+        lo.reshape(shape),
+        hi.reshape(shape),
+        t.reshape(shape),
     )
+
+
+def remap(C: Array, fields: Mapping[str, Array], lam: Array) -> Remapped:
+    """C (n_flamelets, *column_shape) in label order and fields of the same shape -> fields (*column_shape,
+    n_lambda), the bounds (*column_shape) and the number of flamelets dropped per column."""
+    plan = columns(C, lam)
+    return Remapped(plan.C_MIN, plan.C_MAX, {n: plan(v) for n, v in fields.items()}, plan.dropped)
