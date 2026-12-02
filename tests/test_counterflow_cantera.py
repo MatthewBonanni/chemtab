@@ -110,3 +110,18 @@ def test_differential_diffusion(tmp_path: Path, results: tuple[api.Result, api.R
     assert chi < 0.95 * chi_unity and T > T_unity + 40.0
     with pytest.raises(ConfigError, match="source.transport"):
         parse(COUNTERFLOW.replace("[source]\n", '[source]\ntransport = "unity-Lewis-number"\n'))
+
+
+def test_off_table_flames_where_straining_puts_them_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Where straining a flame toward its neighbor puts it out, as near extinction, the off-table flame
+    comes from two-point control instead, and burns between its neighbors."""
+    source = parse(COUNTERFLOW).source
+    assert isinstance(source, CounterflowCanteraSource)
+    gas = ct.Solution("h2o2.yaml")
+    states = source.solve(gas, "h2o2.yaml", "", None)
+    scale = CounterflowCanteraSource._scale
+    monkeypatch.setattr(CounterflowCanteraSource, "_scale", staticmethod(lambda f, k: scale(f, 1e3 * k)))
+    extra = source.off_table(gas, states)
+    T = states.T[states.labels["branch"] == BURNING].max(axis=1)
+    peaks = extra.T.max(axis=1)
+    assert np.all((np.minimum(T[:-1], T[1:]) - 1.0 <= peaks) & (peaks <= np.maximum(T[:-1], T[1:]) + 1.0))

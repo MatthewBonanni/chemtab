@@ -180,7 +180,7 @@ class CounterflowCanteraSource(CanteraSource):
         return n
 
     def _burning(self, gas: ct.Solution, st: StreamStates, w: Array) -> tuple[ct.FlameBase, list[_Flame]]:
-        f = self._flame(gas, st)
+        f: ct.CounterflowDiffusionFlame = self._flame(gas, st)
         f.solve(loglevel=0, auto=True)
         flames = [self._record(gas, f, st, w)]
         T_in = max(self.fuel.T, self.oxidizer.T)
@@ -239,7 +239,7 @@ class CounterflowCanteraSource(CanteraSource):
     ) -> list[_Flame]:
         """Flames from the streams mixed on the first flame's grid, strained from chi_range's start
         past its end in steps of 2 in chi_st; none may reach the temperature lit."""
-        f = self._flame(gas, st)
+        f: ct.CounterflowDiffusionFlame = self._flame(gas, st)
         f.solve(loglevel=0, auto=True)
         Z = self.mixture_fraction(gas, f, st)
         x = (f.grid - f.grid[0]) / (f.grid[-1] - f.grid[0])
@@ -322,25 +322,60 @@ class CounterflowCanteraSource(CanteraSource):
             self.transport,
         )
 
+    def _between(
+        self, gas: ct.Solution, st: StreamStates, start: _Flame, end: _Flame, k: float
+    ) -> ct.CounterflowDiffusionFlame | None:
+        """A burning flame between two neighbors, from the first (start): strained by k, or, where that
+        puts it out near extinction, by two-point control from start with its control temperatures
+        lowered by half the drop in peak temperature to the other (end), or from end with them raised
+        by as much; None if neither peaks between them. The strained try solves a new flame object,
+        since a failed solve leaves state that from_array does not reset; two-point control runs on
+        the flame that traced the S-curve, whose control components are set up."""
+        T_a, T_b = start.T_max, end.T_max
+        f: ct.CounterflowDiffusionFlame = self._flame(gas, st)
+        _restore(f, start.saved)
+        f.fuel_inlet.mdot, f.oxidizer_inlet.mdot = start.mdot
+        self._scale(f, k)
+        try:
+            f.solve(loglevel=0)
+            if np.max(f.T) >= 0.5 * (T_a + T_b) - 200.0:
+                return f
+        except ct.CanteraError:
+            pass
+        for flame, shift in ((start, 0.5 * (T_b - T_a)), (end, 0.5 * (T_a - T_b))):
+            f = self._traced["flame"]
+            _restore(f, flame.saved)
+            f.fuel_inlet.mdot, f.oxidizer_inlet.mdot = flame.mdot
+            try:
+                f.two_point_control_enabled = True
+                Tc = float(np.min(f.T) + 0.95 * (np.max(f.T) - np.min(f.T)))
+                f.set_left_control_point(Tc)
+                f.set_right_control_point(Tc)
+                f.left_control_point_temperature += shift
+                f.right_control_point_temperature += shift
+                f.solve(loglevel=0)
+                f.two_point_control_enabled = False
+                if min(T_a, T_b) <= np.max(f.T) <= max(T_a, T_b):
+                    return f
+            except ct.CanteraError:
+                pass
+        return None
+
     def off_table(self, gas: ct.Solution, states: StateSet) -> StateSet:
-        """The burning flame strained halfway in ln(chi_st) between every two neighbors on the burning
-        branch, each from the first's solution with its inlet fluxes scaled."""
+        """A burning flame between every two neighbors on the burning branch: the first's solution
+        strained halfway to the other in ln(chi_st), or, where that puts it out, the flame two-point
+        control finds halfway between their peak temperatures (_between)."""
         if "flames" not in self._traced:
             raise ValueError("off_table needs the flames of this source's solve")
         g = self.solution(gas)
         st = self.streams(g)
         burning = np.flatnonzero(states.labels["branch"] == BURNING)
         chi = states.labels["chi_st"]
-        f = self._traced["flame"]
+        traced = self._traced["flames"]
         flames = []
         for a, b in zip(burning[:-1], burning[1:], strict=True):
-            start = self._traced["flames"][a]
-            _restore(f, start.saved)
-            f.two_point_control_enabled = False
-            f.fuel_inlet.mdot, f.oxidizer_inlet.mdot = start.mdot
-            self._scale(f, float(np.sqrt(chi[b] / chi[a])))
-            f.solve(loglevel=0)
-            if np.max(f.T) < 0.5 * (states.T[a].max() + states.T[b].max()) - 200.0:
+            f = self._between(g, st, traced[a], traced[b], float(np.sqrt(chi[b] / chi[a])))
+            if f is None:
                 raise ValueError(f"the off-table flame at chi_st {chi[a]:.4g} to {chi[b]:.4g} 1/s went out")
             flames.append(self._record(g, f, st, weight_vector(g, default_progress_variable(g))))
         T, Y = self._states(g, st, flames, states.nodes)
