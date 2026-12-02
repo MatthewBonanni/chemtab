@@ -4,6 +4,13 @@ A table is built in two independent steps. A **source** solves thermochemical st
 flamelets of an S-curve, for instance. A **model** tabulates them on its own axes: FPV on
 \((Z, S_Z, \Lambda)\). The input names one of each, and either can change without the other.
 
+![Inputs feed one of three sources, whose states the fpv model turns into a table](../images/pipeline-light.svg#gh-light-mode-only)
+![Inputs feed one of three sources, whose states the fpv model turns into a table](../images/pipeline-dark.svg#gh-dark-mode-only)
+
+The two steps of a build. The input's mechanism, streams, and pressure go to one source; its
+states, on the nodes of \(Z\) and labeled by \(\chi_{st}\) and branch, go to the model, which
+writes the table.
+
 ```toml
 [source]
 type = "counterflow_zspace"       # chemtab.sources.SOURCES
@@ -32,6 +39,15 @@ A source returns a `StateSet` (`chemtab.states`): \(n\) states on the nodes of o
 their temperature \((n, n_\mathrm{nodes})\) and full mass fractions
 \((n, n_\mathrm{nodes}, K)\), one pressure (or a label `P` per state), named labels per state, the two streams when it is
 non-premixed, and the settings that determine it, which are its store's key.
+
+![The counterflow zspace source's S-curve for the h2-air preset and its table's T0 and source of C](../images/source-counterflow-zspace-light.svg#gh-light-mode-only)
+![The counterflow zspace source's S-curve for the h2-air preset and its table's T0 and source of C](../images/source-counterflow-zspace-dark.svg#gh-dark-mode-only)
+
+Each source's figure below has the same three panels, built by `chemtab.api.build` from an input
+file with the `h2-air` preset's streams and `progress_variable = { H2O = 1.0 }`. Left: every state
+the source returns, on its three branches. Middle and right: \(T_0\) and the source of \(C\) of the
+fpv table built from those states, looked up at \(S_Z = 0\) over \(\tilde Z\) and \(\tilde C\)
+between `C_MIN` and `C_MAX`, the dotted line at \(Z_{st}\). Here, the counterflow zspace source.
 
 ### The counterflow source
 
@@ -76,6 +92,24 @@ misses 0 or 1 at its inlets by more than \(10^{-3}\) is an error. The `h2-air` p
 with the defaults. For methane in air, the
 [validation](../validation.md) cases use `width = 0.02` and `mdot = 0.2`.
 
+![Inlet leak against the Péclet number, and the domain width and Péclet number along the S-curve](../images/peclet-light.svg#gh-light-mode-only)
+![Inlet leak against the Péclet number, and the domain width and Péclet number along the S-curve](../images/peclet-dark.svg#gh-dark-mode-only)
+
+The `h2-air` preset's streams with the defaults. Left: the first flame (`mdot` = 0.01 kg/(m² s))
+solved on domains of fixed Péclet number; below \(Pe \approx 25\) its \(Z\) at the inlets misses
+0 or 1 by more than \(10^{-3}\), and at 100 by \(10^{-8}\). Middle and right: the domain and its
+Péclet number at every flame of the S-curve. The first flames' domain is widened to \(Pe = 100\);
+once the strain has made it twice as wide as that, it is cut back, here to 145 mm, after which
+the 100 mm floor of `width` keeps \(Pe\) growing with the strain. A cut takes the new inlets'
+mass flux from the flow, so the next flame's \(Pe\) dips below 100. The extinguished branch keeps the
+first flame's domain.
+
+![The counterflow cantera source's S-curve for the h2-air preset and its table's T0 and source of C](../images/source-counterflow-cantera-light.svg#gh-light-mode-only)
+![The counterflow cantera source's S-curve for the h2-air preset and its table's T0 and source of C](../images/source-counterflow-cantera-dark.svg#gh-dark-mode-only)
+
+The counterflow cantera source at unity Lewis number, for the `h2-air` preset with the defaults.
+Its table differs little from the counterflow zspace source's above.
+
 ### Differential diffusion
 
 With `transport = "mixture-averaged"` or `"multicomponent"`, each species diffuses at its own rate,
@@ -85,6 +119,22 @@ diluted hydrogen flame, whose fuel's Lewis number is well below 1, the extinctio
 hotter and comes at a smaller \(\chi_{st}\) (`tests/test_counterflow_cantera.py`). Mallard reads such a table but
 warns, because its flamelet gas transports \(Z\), \(C\) and enthalpy at unity Lewis number
 (`W-TABLE-TRANSPORT`).
+
+![S-curves of the diluted hydrogen flame at unity Lewis number and mixture-averaged, and temperature profiles at 89 1/s](../images/differential-diffusion-light.svg#gh-light-mode-only)
+![S-curves of the diluted hydrogen flame at unity Lewis number and mixture-averaged, and temperature profiles at 89 1/s](../images/differential-diffusion-dark.svg#gh-dark-mode-only)
+
+The counterflow cantera source for the `h2-air` preset, at unity Lewis number and
+mixture-averaged, all three branches of each. Mixture-averaged, the extinction point moves from
+2775 1/s and 1245 K to 2363 1/s and 1315 K, and the slowest flame burns at 2325 K, above the
+2000 K of unity Lewis number. Right: the burning flame of each nearest 100 1/s, both at 89 1/s, the vertical line
+at \(Z_{st}\); mixture-averaged, it peaks 194 K hotter and on the lean side, at \(Z\) = 0.29
+against 0.31.
+
+![The mixture-averaged counterflow cantera source's S-curve for the h2-air preset and its table's T0 and source of C](../images/source-counterflow-cantera-mixture-averaged-light.svg#gh-light-mode-only)
+![The mixture-averaged counterflow cantera source's S-curve for the h2-air preset and its table's T0 and source of C](../images/source-counterflow-cantera-mixture-averaged-dark.svg#gh-dark-mode-only)
+
+The counterflow cantera source with `transport = "mixture-averaged"`. The hotter burning branch
+raises `C_MAX`, and the source of \(C\) peaks on the lean side of \(Z_{st}\).
 
 ### Coverage and cost
 
@@ -102,9 +152,26 @@ The two disagree in two ways. First, the counterflow's \(\chi(Z)\) is its own ra
 erfc profile. Second, its burning branch starts at the strain `mdot` sets, so its largest \(C\) is
 lower. Within the \(\chi_{st}\) both cover, each table looks up the other's
 burning and unstable flamelets to within 1% of their peak temperature (`tests/test_counterflow_cantera.py`).
+
+![S-curves of the h2-air preset from the counterflow zspace and counterflow cantera sources](../images/source-s-curves-light.svg#gh-light-mode-only)
+![S-curves of the h2-air preset from the counterflow zspace and counterflow cantera sources](../images/source-s-curves-dark.svg#gh-dark-mode-only)
+
+The `h2-air` preset's S-curve from both sources: every state each source returns, on its three
+branches. The counterflow cantera source's flames (open markers) lie on the counterflow zspace
+source's flamelets (filled) where both exist; the counterflow zspace source alone continues the
+burning and unstable branches to 0.01 1/s.
+
 For methane, FFCM-2's 96 species make every counterflow solve costly: the validation's counterflow
 S-curve takes about an hour, against minutes in \(Z\). The counterflow Z-space solver is the default for
 that reason. The counterflow source is for when the physical-space flame is itself the reference.
+
+![C_MAX and the most burning T0 against Z in the table of every source](../images/source-tables-light.svg#gh-light-mode-only)
+![C_MAX and the most burning T0 against Z in the table of every source](../images/source-tables-dark.svg#gh-dark-mode-only)
+
+`C_MAX` (left) and \(T_0\) at \(\Lambda = 1\) (right) at \(S_Z = 0\) in the table of every source
+above, the vertical line at \(Z_{st}\). The tables of the counterflow zspace, counterflow cantera
+and precomputed sources at unity Lewis number overlie each other; mixture-averaged transport
+raises both on the lean side and lowers them on the rich side.
 
 ### The precomputed source
 
@@ -134,10 +201,27 @@ the streams to the hottest flamelet are extinguished. Of the rest, those hotter 
 the largest \(\chi_{st}\) are burning, and the others are unstable. Near the turning point this can
 mislabel a flamelet, so give `branch` where it is known.
 
+![Branches the precomputed source infers for flamelets read without them](../images/precomputed-branches-light.svg#gh-light-mode-only)
+![Branches the precomputed source infers for flamelets read without them](../images/precomputed-branches-dark.svg#gh-dark-mode-only)
+
+The `h2-air` preset's flamelets written to HDF5 without `branch` and read back by the precomputed
+source. The dashed lines are the two thresholds of the rule. The source labels the flamelet of the
+largest \(\chi_{st}\) burning, where the counterflow zspace source had it unstable (circled), and
+holds out the burning flamelet at 1302 1/s (diamond), the one whose neighbors differ most in peak
+temperature.
+
 The FPV model checks what it needs from every source: at least 2 burning flamelets, an unstable one,
 and an extinguished branch over the burning branch's \(\chi_{st}\) range. It names what is missing.
 A source that cannot solve new flamelets holds one out for the off-table check: the burning
 flamelet whose neighbors differ most in peak temperature.
+
+![The precomputed source's S-curve, read from FlameMaster files, and its table's T0 and source of C](../images/source-precomputed-light.svg#gh-light-mode-only)
+![The precomputed source's S-curve, read from FlameMaster files, and its table's T0 and source of C](../images/source-precomputed-dark.svg#gh-dark-mode-only)
+
+The precomputed source reading the counterflow cantera source's flames at unity Lewis number,
+written as FlameMaster files without `branch`. It infers their branches, holds out one burning
+flamelet for the off-table check, and builds a table that matches the counterflow cantera
+source's.
 
 ## Models
 

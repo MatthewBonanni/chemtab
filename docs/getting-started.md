@@ -63,6 +63,12 @@ extinction. Each `curve.points[i]` holds the mass fractions of every species at 
 of `problem.Z`, `curve.T[i]` the temperature on the whole grid. The
 [user guide](guide/flamelets.md) explains the inputs and options.
 
+![The S-curve of the first example: peak temperature against the stoichiometric scalar dissipation rate](images/first-s-curve-light.svg#gh-light-mode-only)
+![The S-curve of the first example: peak temperature against the stoichiometric scalar dissipation rate](images/first-s-curve-dark.svg#gh-dark-mode-only)
+
+The flamelets of `first.py`, plotted from `curve.points` and `curve.T`: each marker is one
+flamelet, and the star is the extinction point `fold_from_points` returns.
+
 ## A first table
 
 The `chemtab` command builds an FPV table for Mallard from a TOML input file. `init` writes a

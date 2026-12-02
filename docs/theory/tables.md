@@ -66,6 +66,12 @@ its partial first moment, \(a = \tilde Z (1/S_Z - 1)\), \(b = (1 - \tilde Z)(1/S
 singularities of the PDF at 0 and 1 need no quadrature. \(S_Z = 0\) is the laminar flamelet, and
 \(S_Z = 1\) the two unmixed streams in proportion \(1 - \tilde Z\) and \(\tilde Z\).
 
+![The beta PDF at two means and several S_Z](../images/beta-pdf-light.svg#gh-light-mode-only)
+![The beta PDF at two means and several S_Z](../images/beta-pdf-dark.svg#gh-dark-mode-only)
+
+The beta PDF (analytic) at \(\tilde Z = 0.3\) and 0.06 for several \(S_Z\). As \(S_Z\) grows, the
+peak at the mean spreads and the weight moves to the singularities at 0 and 1.
+
 ## Remap to Λ
 
 At each \((\tilde Z, S_Z)\) the mean progress variable \(\tilde C\) of each flamelet, ordered by
@@ -82,6 +88,15 @@ Every field is interpolated linearly in \(\tilde C\) to the \(\Lambda\) nodes, s
 fractions satisfy \(\sum_k w_k \tilde Y_k = C_{\min} + \Lambda (C_{\max} - C_{\min})\) at every node, to
 rounding, which Mallard checks. \(\Lambda = 0\) is the extinguished state, frozen mixing for the
 validation cases; \(\Lambda = 1\) the most burning flamelet.
+
+![The mean progress variable of each flamelet and the remapped column](../images/remap-light.svg#gh-light-mode-only)
+![The mean progress variable of each flamelet and the remapped column](../images/remap-dark.svg#gh-dark-mode-only)
+
+The `h2-air` flamelets at the \(\tilde Z\) node nearest \(Z_{st}\), for three \(S_Z\): \(\tilde C\) of
+each flamelet in \(C_{st}\) order, with the flamelets the remap drops marked (left), and \(T_0\) of
+the remapped column on 41 \(\Lambda\) nodes, with the kept flamelets at their \(\Lambda\) (right). The
+frozen flamelets of the extinguished branch share \(\tilde C = C_{\min}\), so all but the first are
+dropped.
 
 ![Slices of T0 through the h2-air table](../images/fpv-slices-light.svg#gh-light-mode-only)
 ![Slices of T0 through the h2-air table](../images/fpv-slices-dark.svg#gh-dark-mode-only)
