@@ -15,6 +15,7 @@ from chemtab.config import ConfigError, Reader, count, heat_loss_levels
 from chemtab.mechanism import Stream
 from chemtab.solvers.counterflow_zspace import (
     BURNING,
+    UNSTABLE,
     ContinuationSettings,
     ConvergenceError,
     CounterflowZspaceProblem,
@@ -170,29 +171,32 @@ class CounterflowZspaceSource:
         return replace(join(sets, "heat_loss", self.levels()), settings=sets[0].settings)
 
     def _off_table(self, gas: ct.Solution, states: StateSet, heat_loss: float) -> StateSet:
-        """The burning flamelet halfway in ln(chi_st) across the widest step in peak temperature between
-        neighbors on the burning branch of states at one heat loss."""
+        """The flamelet halfway in ln(chi_st) between every two neighbors on the burning branch of
+        states at one heat loss, and on the unstable branch at the adiabatic level (a defect level's
+        table keeps only the top of it, fpv.labeled_by_C), each solved from their mean."""
         problem = self.problem(gas, heat_loss)
-        burning = np.flatnonzero(states.labels["branch"] == BURNING)
-        peak = states.T[burning].max(axis=1)
-        k = int(np.argmax(np.abs(np.diff(peak))))
-        a, b = burning[k], burning[k + 1]
-        lam = 0.5 * float(np.log(states.labels["chi_st"][a]) + np.log(states.labels["chi_st"][b]))
-        Y, _ = solve_fixed(problem.op, states.Y[a, 1:-1], lam, self.continuation())
-        labels = {"chi_st": np.array([np.exp(lam)]), "branch": np.array([BURNING], dtype=np.int64)}
+        branch, chi = states.labels["branch"], states.labels["chi_st"]
+        tabulated = (BURNING,) if heat_loss else (BURNING, UNSTABLE)
+        T, Y, lams, branches = [], [], [], []
+        for a in range(len(states) - 1):
+            b = a + 1
+            if branch[a] != branch[b] or branch[a] not in tabulated:
+                continue
+            lam = 0.5 * float(np.log(chi[a]) + np.log(chi[b]))
+            guess = 0.5 * (states.Y[a, 1:-1] + states.Y[b, 1:-1])
+            y, _ = solve_fixed(problem.op, guess, lam, self.continuation())
+            T.append(problem.temperature(y))
+            Y.append(np.maximum(problem.op.full(y), 0.0))
+            lams.append(lam)
+            branches.append(branch[a])
+        labels = {"chi_st": np.exp(lams), "branch": np.array(branches, dtype=np.int64)}
         if self.heat_loss is not None:
-            labels["heat_loss"] = np.array([heat_loss])
-        return replace(
-            states,
-            T=problem.temperature(Y)[None],
-            Y=np.maximum(problem.op.full(Y), 0.0)[None],
-            labels=labels,
-        )
+            labels["heat_loss"] = np.full(len(lams), heat_loss)
+        return replace(states, T=np.array(T), Y=np.array(Y), labels=labels)
 
     def off_table(self, gas: ct.Solution, states: StateSet) -> StateSet:
-        """At every heat-loss level, the burning flamelet halfway in ln(chi_st) across the widest step in
-        peak temperature between neighbors on its burning branch; with levels, also that of the S-curve
-        solved halfway across the widest interval between them."""
+        """At every heat-loss level, the flamelets halfway between neighbors (_off_table); with levels,
+        also those of the S-curve solved halfway across the widest interval between them."""
         extra = [
             self._off_table(gas, group, f)
             for f, group in zip(self.levels(), [g for _, g in states.split("heat_loss")], strict=True)

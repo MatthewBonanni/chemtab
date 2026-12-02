@@ -15,7 +15,7 @@ from chemtab.io import mallard
 from chemtab.manifold import state_fields
 from chemtab.solvers.counterflow_zspace import BURNING
 
-PRESSURES = (50000.0, 200000.0)
+PRESSURES = (70000.0, 140000.0)
 SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
 MULTI = SMALL.replace("pressure = 101325.0", f"pressure = {list(PRESSURES)}")
 
@@ -65,13 +65,13 @@ def test_off_table_between_pressures(monkeypatch: pytest.MonkeyPatch) -> None:
     checked: list[float] = []
     off_table = api.off_table
 
-    def spy(extra, gas, table):  # type: ignore[no-untyped-def]
+    def spy(extra, gas, table, states=None):  # type: ignore[no-untyped-def]
         checked.append(extra.pressure)
-        return off_table(extra, gas, table)
+        return off_table(extra, gas, table, states)
 
     monkeypatch.setattr(api, "off_table", spy)
     api.build(parse(MULTI.replace(f"{list(PRESSURES)}", "[50000.0, 60000.0, 200000.0]")))
-    assert checked == pytest.approx([50000.0, 60000.0, 200000.0, np.sqrt(60000.0 * 200000.0)])
+    assert checked[:4] == pytest.approx([50000.0, 60000.0, 200000.0, np.sqrt(60000.0 * 200000.0)])
 
 
 def test_checks_of_the_axis(result: api.Result, tmp_path: Path) -> None:

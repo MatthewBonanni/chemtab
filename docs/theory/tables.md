@@ -108,15 +108,20 @@ dropped.
 
 The source of \(C\) and \(T_0\) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\), for several \(S_Z\). The source vanishes at both ends: at \(\Lambda = 0\) the frozen mixture, at \(\Lambda = 1\) the slowest-strained burning flamelet, near equilibrium.
 
-## One state per (Z, C)
+## The single-valuedness limit
 
-An FPV table is a function: at each \((\tilde Z, S_Z)\) and \(\tilde C\) it returns one state. The
-flamelets it is built from must therefore be single-valued in \((Z, C)\): ordered by their label
-\(C_{st}\), their \(C\) must rise at every node. This holds for every FPV table, whatever its model.
+A column holds one state per \(\tilde C\). Where two flamelets share a \(\tilde C\) at some
+\(\tilde Z\) but differ in temperature, the remap keeps the one first in \(C_{st}\) order and drops
+the other, and the table cannot return the dropped state at that \(\tilde Z\), whatever its grid.
+This is a limit of FPV itself: the progress variable must label every flamelet at every \(Z\), not
+only at \(Z_{st}\) ([Ihme and Pitsch, 2008](../references.md#ihme2008)). The off-table check
+measures each state's error both everywhere and only where \(C\) labels it, that is where no
+flamelet before it in \(C_{st}\) has as large a \(C\). When the state misses only where it is not
+labeled, the check fails and says that no grid fixes it; chemtab does not place the grid again.
 
-The remap enforces it column by column. Where it fails at isolated flamelets, such as the frozen
-flamelets of the extinguished branch, which share \(C_{\min}\), or a slight fold from the
-integration, dropping them costs nothing. Where it fails over a run of flamelets, the composition
+Where flamelets share a \(\tilde C\) only in isolation, such as the frozen flamelets of the
+extinguished branch, which share \(C_{\min}\), or a slight fold from the integration, dropping
+them costs nothing. Where they share it over a run of flamelets, the composition
 doubles back: along a branch, \(C\) at some node falls and then rises again, so that two steady
 flamelets, with different temperatures and compositions, share \((Z, C)\) there. A table can hold
 only one of them. Which one the remap keeps then changes from column to column, a jump in every
@@ -129,11 +134,18 @@ it, a [heat-loss level](heat-loss.md), keeps the flamelets in order of \(C_{st}\
 branch down to the last one whose \(C\) is nowhere above the one before it, so that every column
 keeps the same flamelets.
 
+The labeled example is the diluted hydrogen flame with mixture-averaged transport and
+\(C = Y_{H_2O}\). On the rich side, near \(Z = 0.5\), \(Y_{H_2O}\) of the burning branch stays
+within 0.1348 to 0.1359 from \(\chi_{st}\) = 0.03 to 650 1/s and is not monotone in \(\chi_{st}\),
+while \(T\) falls from 1388 to 1204 K toward extinction. \(\tilde C\) = 0.1352 belongs both to the
+flame at 0.034 1/s, at 1384 K, and to one near 470 1/s, at 1228 K. The remap keeps the faster one,
+so the table returns 1225 K for the slow flame there, 6.9% of its peak temperature. At unity Lewis
+number the same flame's \(Y_{H_2O}\) labels every state the check solves.
+
 ![C at a rich-side node against the label for the h2-air preset at heat loss 0.4](../images/single-valued-light.svg#gh-light-mode-only)
 ![C at a rich-side node against the label for the h2-air preset at heat loss 0.4](../images/single-valued-dark.svg#gh-dark-mode-only)
 
-
-One example: the `h2-air` preset at heat loss 0.4, with \(C = Y_{H_2O}\), at the rich-side node
+A second example: the `h2-air` preset at heat loss 0.4, with \(C = Y_{H_2O}\), at the rich-side node
 where the first flamelet left out raises \(C\) the most. Left: \(C\) there against the label
 \(C_{st}\), for every flamelet of the level in the order of the label. Below the circled flamelet,
 \(C\) at this node rises again while \(C_{st}\) keeps falling. Right: the temperature there against

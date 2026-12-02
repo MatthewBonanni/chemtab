@@ -226,12 +226,14 @@ def place(
     fixed: Mapping[str, Array] | None = None,
     max_iterations: int = 30,
     log: Callable[[str], None] | None = None,
+    start: Mapping[str, Array] | None = None,
 ) -> Placed:
     """Nodes for every axis not in fixed such that every controlled field's interpolation error is at
     most tolerance in every manifold (one per pressure, on the same Z nodes).
 
     Starts from Z piecewise uniform with half its intervals below 2 Z_st (at the nearest source
-    nodes), SZ as (k / 8)^3 and LAMBDA uniform. Each iteration measures, in each interval of each
+    nodes), SZ as (k / 8)^3 and LAMBDA uniform, or from the nodes start gives (a previous placement,
+    its Z among the source's nodes). Each iteration measures, in each interval of each
     axis, the error between nodes along that axis alone, and splits each interval whose error exceeds
     a third of the tolerance into ceil(sqrt(error / (tolerance / 3))) equal ones, as the error of
     linear interpolation goes as the square of the spacing. New Z nodes are the source's nodes
@@ -240,20 +242,22 @@ def place(
     Stops when the largest error is within tolerance, or when every placed axis is done: its own
     error within a third of the tolerance, or Z with no source node inside the intervals to split.
     Then the rest of the error is the fixed axes' or the source's. Also stops when STALL iterations
-    have not lowered the largest error by a tenth: refining cannot remove a jump, where the remap
-    drops a flamelet in a column and keeps it in the next.
+    have not lowered the largest error by a tenth, or at once when an iteration leaves it unchanged:
+    refining cannot remove a jump, where the remap drops a flamelet in a column and keeps it in the
+    next.
     """
     fixed = dict(fixed or {})
     free = [a for a in AXES if a not in fixed]
     source_Z = manifolds[0].Z
-    start = {
+    initial = {
         "Z": Grid("piecewise", 17, {"break": min(2.0 * Z_st, 0.5), "fraction": 0.5}).nodes(),
         "SZ": Grid("power", 9, {"exponent": 3.0}).nodes(),
         "LAMBDA": Grid("uniform", 17).nodes(),
     }
     if "Z" not in fixed:
-        start["Z"] = source_Z[np.unique(np.abs(start["Z"][:, None] - source_Z[None, :]).argmin(axis=1))]
-    axes = {a: np.asarray(fixed.get(a, start[a]), dtype=float) for a in AXES}
+        initial["Z"] = source_Z[np.unique(np.abs(initial["Z"][:, None] - source_Z[None, :]).argmin(axis=1))]
+    initial.update(start or {})
+    axes = {a: np.asarray(fixed.get(a, initial[a]), dtype=float) for a in AXES}
     saturated = False
     history: list[float] = []
     for iteration in range(1, max_iterations + 1):
@@ -268,7 +272,8 @@ def place(
         largest = errors.largest(controlled)
         met = largest <= tolerance
         history.append(largest)
-        stalled = len(history) > STALL and largest > 0.9 * history[-1 - STALL]
+        unchanged = len(history) > 1 and abs(largest - history[-2]) <= 1e-3 * largest
+        stalled = unchanged or len(history) > STALL and largest > 0.9 * history[-1 - STALL]
         if met or not todo or stalled:
             if not met and log is not None:
                 if stalled:
@@ -417,6 +422,7 @@ def build(
     tolerance: float = 1e-2,
     controlled: Collection[str] | None = None,
     log: Callable[[str], None] | None = None,
+    start: Mapping[str, Array] | None = None,
 ) -> tuple[Table, Report]:
     """The fpv / saghafian2015 table of flamelets in Z; the progress variable's species join the
     species block. States labeled by heat_loss give the fpv-h table, with the axis H_NORM between
@@ -425,7 +431,7 @@ def build(
 
     Each axis in grids takes its nodes from it; the others are placed by place() so that the
     interpolation error of every controlled field (by default every field but the exponents T_A and
-    A_*) is at most tolerance.
+    A_*) is at most tolerance, starting from start's nodes when given (a previous placement).
     """
     heated = "heat_loss" in states.labels
     pressures = states.pressures()
@@ -480,7 +486,7 @@ def build(
     if len(fixed) == len(AXES):
         placed = Placed(fixed, *measure(manifolds, fixed, controlled), 0)
     else:
-        placed = place(manifolds, Z_st, tolerance, controlled, fixed, log=log)
+        placed = place(manifolds, Z_st, tolerance, controlled, fixed, log=log, start=start)
     Z, SZ, LAMBDA = (placed.axes[a] for a in AXES)
     lead: tuple[str, ...] = ("P",) if len(pressures) > 1 else ()
     n_P, n_H = len(pressures), len(groups) // len(pressures)

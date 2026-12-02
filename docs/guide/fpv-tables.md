@@ -26,16 +26,21 @@ solving the S-curve on 201 nodes in Z with h2o2.yaml
   grid 3: Z 85, SZ 27, LAMBDA 81 nodes, largest error 0.02 (E0)
   grid 4: Z 91, SZ 30, LAMBDA 87 nodes, largest error 0.012 (E0)
   grid 5: Z 91, SZ 31, LAMBDA 88 nodes, largest error 0.0092 (E0)
+  off-table error 0.76% at chi_st = 86.22, branch = 0: placing again at tolerance 0.00528
+  grid 1: Z 91, SZ 31, LAMBDA 88 nodes, largest error 0.0092 (E0)
+  grid 2: Z 122, SZ 46, LAMBDA 153 nodes, largest error 0.0078 (RHO0)
+  grid 3: Z 122, SZ 46, LAMBDA 156 nodes, largest error 0.0078 (RHO0)
+  the error stalls at 0.0078: a jump of the remap that refining cannot remove
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
   unstable     branch:   62 flamelets, chi_st 0.007896 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
   extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
   the remap keeps 1 to 127 of 144 flamelets per (Z, SZ) column, median 121
   interpolation error, the largest relative to each field's range:
-    T_A 1.1, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.016, E0 0.0092, GAMMA0 0.009
-    KAPPA 0.0078, RHO0 0.0078, T0 0.0075, MU 0.0071, OMEGA_C 0.0038, Y_OH 0.0038
-    CP 0.0035, HRR 0.0033, Y_H2O 0.0022, C_MAX 0.0022, R 0.0016, C_MIN 0
-  off-table state at chi_st = 1497, branch = 0: T0 within 0.10% of its peak, within 0.5%
+    T_A 0.92, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.016, RHO0 0.0078, GAMMA0 0.0043
+    E0 0.004, KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0023, OMEGA_C 0.0022
+    HRR 0.0018, CP 0.0017, R 0.00068, Y_H2O 0.00062, C_MAX 0.00062, C_MIN 0
+  off-table state at chi_st = 52.3, branch = 0: T0 within 0.33% of its peak, within 0.5%
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
@@ -50,10 +55,18 @@ the table's nodes, and along \(\Lambda\) also at every flamelet the remap keeps.
 flamelets, the manifold is linear in \(C\). Neighboring flamelets can lie much closer in \(C\)
 than the nodes of \(\Lambda\), as they do on the rich side of a hydrogen flame at low pressure,
 where \(Y_{H_2O}\) barely changes along the burning branch while \(T\) does. Midpoints alone then
-miss the error. This is the error the grid adds to the flamelets'. The **off-table check** solves a burning flamelet
-that the table was not built from, halfway across the widest step in peak temperature along the
-burning branch, and looks up its temperature in the table at its own \(Z\) and \(C\), \(S_Z = 0\);
-`run` fails if it errs by more than 0.5% of the flamelet's peak temperature.
+miss the error. This is the error the grid adds to the flamelets'. The **off-table check** solves
+flamelets that the table was not built from, one halfway in \(\ln \chi_{st}\) between every two
+neighbors on the burning and unstable branches, and looks up each one's temperature in the table at
+its own \(Z\) and \(C\), \(S_Z = 0\). When the worst errs by more than 0.5% of its peak
+temperature, chemtab places the grid again at a tolerance tightened in proportion, up to 4 times,
+and stops early when a placement lowers the error by less than a tenth, or at once when the state
+misses only where \(C\) does not label it, which no grid fixes
+([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)); `run` fails if
+the check still does not pass, and says what to change. The interpolation error is relative to each field's
+range and the check to the peak temperature, so a table can meet its tolerance and still miss the
+check: the `h2-air` preset at the default tolerance errs by 0.76% at \(\chi_{st}\) = 86 1/s, and
+is placed once more, at 0.0053, from the first placement's nodes.
 
 ## The table's grid
 
@@ -176,8 +189,9 @@ the source at the geometric mean of the widest interval of \(P\) and compares th
 linear in \(\ln P\), with it. When this check fails, the pressures are too far apart.
 
 For the `h2-air` preset at 0.5, 1, 2 and 4 atm, the off-table errors at the solved pressures are
-0.43%, 0.10%, 0.13% and 0.07% of the peak temperature. Between pressures, at 0.71 atm, the error
-is 0.26%. `chemtab run` takes 63 s on 2 threads.
+0.27%, 0.16%, 0.09% and 0.07% of the peak temperature, after the grid is placed once more (at
+0.5 atm the first placement errs by 0.64%). Between pressures, at 0.71 atm, the error is 0.40%.
+`chemtab run` takes 123 s on 2 threads.
 
 ![S-curves of the h2-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-light.svg#gh-light-mode-only)
 ![S-curves of the h2-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-dark.svg#gh-dark-mode-only)
@@ -227,14 +241,16 @@ enthalpy, the reach of the generator at each \((Z, S_Z)\). Since every level's e
 \(h_\mathrm{ad} - f h_s\), the nodes of `H_NORM` are exactly \(1 - f / f_\mathrm{max}\),
 deepest first. `C_MIN` and `C_MAX` are on \((Z, S_Z, H_\mathrm{norm})\). The \(Z\),
 \(S_Z\) and \(\Lambda\) nodes are shared by every level. The off-table check runs at every
-level and once more at the level halfway across the widest interval of levels, whose S-curve it
-solves.
+level, on the burning branch of a defect level, and once more on the S-curve of the level halfway
+across the widest interval of levels, which it solves. A finer grid cannot lower the error there,
+linear between levels; when that check fails, the heat-loss levels are too far apart, and `run`
+says so.
 
 For the `h2-air` preset with the default levels, 0 to 0.4, extinction falls from \(\chi_{st}\) =
 2755 1/s and a peak of 1243 K at the adiabatic level to 85 1/s and 1140 K at 0.4. The table has
-115, 36, 5 and 108 nodes in \(Z\), \(S_Z\), \(H_\mathrm{norm}\) and \(\Lambda\), meets the
-tolerance, and its worst off-table error is 0.11% of the peak temperature, at heat loss 0.3.
-`chemtab run` takes 86 s on 2 threads.
+148, 50, 5 and 191 nodes in \(Z\), \(S_Z\), \(H_\mathrm{norm}\) and \(\Lambda\), placed twice,
+and its worst off-table error is 0.31% of the peak temperature, at the adiabatic level.
+`chemtab run` takes 142 s on 2 threads.
 
 The `fpv-h` model is an extension of the table format that Mallard does not read yet. `chemtab check`
 and `chemtab run` say so.
