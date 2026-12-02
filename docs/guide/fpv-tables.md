@@ -191,12 +191,32 @@ its `C_MIN` lies above the adiabatic level's. Its S-curve also stops at \(\chi_{
 `chi_start`, at the unstable branch's lower turning point, or where any node would fall below the
 mechanism's lowest temperature (`gas.min_temp`, 300 K for `h2o2.yaml`).
 
-The table takes from a defect level only the states \(C\) can label. Without the extinguished
-branch, low on the unstable branch \(C\) rises at some nodes while it falls at others, mostly on
-the rich side, where it hardly varies. The remap would keep such a flamelet in one column and drop
-it in the next, a jump in every field that no grid resolves. The model keeps the burning branch and
-the unstable branch from extinction down to the last flamelet whose \(C\) is nowhere above the
-one before it, and `chemtab run` says how many it leaves out.
+The table takes from a defect level only the states \(C\) can label, a limit of FPV itself. Its
+lookup \((Z, C)\) must give one state. Without the extinguished branch, low on a defect level's
+unstable branch the rich-side composition doubles back, so that two steady flamelets share
+\((Z, C)\) at some nodes. The remap would keep one in one column and the other in the next, a
+jump in every field that no grid resolves. The model keeps the burning branch and the unstable
+branch from extinction down to the last flamelet whose \(C\) is nowhere above the one before it,
+so the table is single-valued in \((Z, C)\) in every column, and `chemtab run` says how many it
+leaves out: 20, 29, 55 and 51 of the `h2-air` preset's levels 0.1 to 0.4.
+
+No sound progress variable avoids this. For the `h2-air` preset at 201 nodes, the remap drops at
+most these many flamelets per column (of 121 to 129 per level) with each \(C\):
+
+| \(C\) | 0.1 | 0.2 | 0.3 | 0.4 |
+|---|---|---|---|---|
+| \(Y_{H_2O}\) | 18 | 34 | 63 | 99 |
+| \(Y_{H_2O} + Y_{OH} + Y_H\) | 39 | 54 | 79 | 113 |
+| \(Y_{H_2O} - Y_{H_2}\) | 38 | 54 | 79 | 113 |
+| \(Y_{H_2O} - Y_{O_2}\) | 18 | 34 | 63 | 99 |
+| \(T\) | 20 | 47 | 103 | 101 |
+| the best linear combination of the species, per level | 1 | 1 | 68 | 107 |
+
+The best combination, found by linear programming, keeps levels 0.1 and 0.2 single-valued only with
+weights dominated by \(Y_{H_2O_2}\) and \(Y_{HO_2}\) that differ between levels. That is no
+progress variable, and a table has one. Skipping each flamelet that breaks the rule, instead of
+stopping at the first, reaches lower \(C\) but leaves gaps that the grid cannot meet the
+tolerance across.
 
 The table's axes are `Z`, `SZ`, `H_NORM`, `LAMBDA`, after `P` on a pressure axis. `H_NORM` is a
 bounds axis like `LAMBDA`: a solver locates it from the mean enthalpy \(H\) by
