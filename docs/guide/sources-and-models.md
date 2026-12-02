@@ -49,6 +49,19 @@ the source returns, on its three branches. Middle and right: \(T_0\) and the sou
 fpv table built from those states, looked up at \(S_Z = 0\) over \(\tilde Z\) and \(\tilde C\)
 between `C_MIN` and `C_MAX`, the dotted line at \(Z_{st}\). Here, the counterflow zspace source.
 
+With a preheated stream, the counterflow zspace source's S-curve can be shorter, and `chemtab run`
+says how ([Preheated streams](../theory/flamelets.md#preheated-streams)):
+
+```text
+  autoignition: no extinguished flamelet below the ignition point, chi_st = 295.5 1/s
+  monotonic S-curve: no extinction or ignition, the mixture autoignites at every chi_st
+```
+
+The first means the ignition point lies inside the range, and below it only the burning branch
+exists. That is the `h2-air` preset's fuel with air at 1000 K. The second is past the cusp where
+ignition and extinction merge: air at 2000 K. The table builds either way, with the inert mixing
+solution at \(\Lambda = 0\).
+
 ### The counterflow source
 
 `type = "counterflow_cantera"` solves Cantera's `CounterflowDiffusionFlame` in physical space,
