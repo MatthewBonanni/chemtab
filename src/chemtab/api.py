@@ -20,6 +20,7 @@ from chemtab.io import mallard
 from chemtab.mechanism import mechanism_path
 from chemtab.models import MODELS
 from chemtab.solvers.counterflow_zspace import fold
+from chemtab.sources import Source
 from chemtab.states import StateSet, at_pressures, default_progress_variable
 from chemtab.table import Provenance, Table
 
@@ -30,10 +31,12 @@ REFINEMENTS = 4
 @dataclass(frozen=True)
 class OffTable:
     """A state the source solved between two of the table's, compared with the table's lookup at
-    S_Z = 0: its labels and the largest temperature error relative to its peak temperature."""
+    S_Z = 0: its labels, the largest temperature error relative to its peak temperature, and what to
+    change when it fails (cause)."""
 
     labels: dict[str, float]
     error: float
+    cause: str = "refine its grid"
 
     @property
     def passed(self) -> bool:
@@ -126,8 +129,10 @@ def build(
 
     The source's off-table states are solved once. While the worst of them misses
     OFF_TABLE_TOLERANCE, the table is placed again at a tolerance scaled by 0.8 times the ratio of
-    OFF_TABLE_TOLERANCE to that error (at least a quarter), up to REFINEMENTS times; with every axis
-    fixed by table.grids, it is not.
+    OFF_TABLE_TOLERANCE to that error (at least a quarter), up to REFINEMENTS times, and kept at its
+    best; it stops when a placement lowers the error by less than a tenth, as when the failing state
+    lies between two heat-loss levels or pressures (OffTable.cause), and with every axis fixed by
+    table.grids it is not placed again.
     """
     gas = ct.Solution(str(mechanism_file(config.mechanism)))
     for stream in (config.fuel, config.oxidizer):
@@ -159,12 +164,16 @@ def build(
         middle = between.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store))
         extra.append(between.off_table(gas, middle))
     tolerance = config.tolerance
-    for attempt in range(REFINEMENTS + 1):
+    best: tuple[Table, fpv.Report, OffTable] | None = None
+    for _ in range(REFINEMENTS + 1):
         table, report = MODELS[config.model](
             gas, states, weights, species, prov, grids=grids, tolerance=tolerance, log=log
         )
         check = max((off_table(e, gas, table) for e in extra), key=lambda c: c.error)
-        if check.passed or attempt == REFINEMENTS or len(grids) == 3:
+        stalled = best is not None and check.error > 0.9 * best[2].error
+        if best is None or check.error < best[2].error:
+            best = (table, report, check)
+        if check.passed or stalled or len(grids) == 3:
             break
         tolerance *= max(0.25, 0.8 * OFF_TABLE_TOLERANCE / check.error)
         if log is not None:
@@ -173,7 +182,22 @@ def build(
                 + ", ".join(f"{k} = {v:.4g}" for k, v in check.labels.items())
                 + f": placing again at tolerance {tolerance:.3g}"
             )
+    assert best is not None
+    table, report, check = best
+    if not check.passed:
+        check = replace(check, cause=_cause(check, sources, config))
     return Result(table, states, report, check)
+
+
+def _cause(check: OffTable, sources: list[Source], config: Config) -> str:
+    """What to change when refining the grid does not pass the check: the axis whose solved values
+    the failing state lies between, or the grid."""
+    levels = getattr(config.source, "heat_loss", None)
+    if levels is not None and "heat_loss" in check.labels and check.labels["heat_loss"] not in levels:
+        return "the heat-loss levels are too far apart"
+    if "P" in check.labels and check.labels["P"] not in [s.pressure for s in sources]:
+        return "the pressures are too far apart"
+    return "refine its grid"
 
 
 def off_table(extra: StateSet, gas: ct.Solution, table: Table) -> OffTable:

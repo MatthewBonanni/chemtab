@@ -54,8 +54,9 @@ miss the error. This is the error the grid adds to the flamelets'. The **off-tab
 flamelets that the table was not built from, one halfway in \(\ln \chi_{st}\) between every two
 neighbors on the burning and unstable branches, and looks up each one's temperature in the table at
 its own \(Z\) and \(C\), \(S_Z = 0\). When the worst errs by more than 0.5% of its peak
-temperature, chemtab places the grid again at a tolerance tightened in proportion, up to 4 times;
-`run` fails if the check still does not pass. The interpolation error is relative to each field's
+temperature, chemtab places the grid again at a tolerance tightened in proportion, up to 4 times,
+and stops early when a placement lowers the error by less than a tenth; `run` fails if the check
+still does not pass, and says what to change. The interpolation error is relative to each field's
 range and the check to the peak temperature, so a table can meet its tolerance and still miss the
 check: the `h2-air` preset at the default tolerance errs by 0.76% at \(\chi_{st}\) = 86 1/s, and
 is placed once more, at 0.0053.
@@ -233,7 +234,9 @@ enthalpy, the reach of the generator at each \((Z, S_Z)\). Since every level's e
 deepest first. `C_MIN` and `C_MAX` are on \((Z, S_Z, H_\mathrm{norm})\). The \(Z\),
 \(S_Z\) and \(\Lambda\) nodes are shared by every level. The off-table check runs at every
 level, on the burning branch of a defect level, and once more on the S-curve of the level halfway
-across the widest interval of levels, which it solves.
+across the widest interval of levels, which it solves. A finer grid cannot lower the error there,
+linear between levels; when that check fails, the heat-loss levels are too far apart, and `run`
+says so.
 
 For the `h2-air` preset with the default levels, 0 to 0.4, extinction falls from \(\chi_{st}\) =
 2755 1/s and a peak of 1243 K at the adiabatic level to 85 1/s and 1140 K at 0.4. The table has

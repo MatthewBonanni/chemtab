@@ -78,7 +78,8 @@ def test_table_on_an_enthalpy_axis(result: api.Result, tmp_path: Path) -> None:
 
 def test_off_table_at_every_level_and_between(monkeypatch: pytest.MonkeyPatch) -> None:
     """The off-table check looks up states of every level and of the S-curve solved halfway across
-    the widest interval of levels."""
+    the widest interval of levels. Levels 0.1 and 0.4 are too far apart: placing the grid again does
+    not lower the error at 0.25, so the build stops after one more placement and says why."""
     checked: list[list[float]] = []
     off_table = api.off_table
 
@@ -87,8 +88,10 @@ def test_off_table_at_every_level_and_between(monkeypatch: pytest.MonkeyPatch) -
         return off_table(extra, gas, table)
 
     monkeypatch.setattr(api, "off_table", spy)
-    api.build(parse(HEATED.replace(f"{list(LEVELS)}", "[0.0, 0.1, 0.4]")))
+    result = api.build(parse(HEATED.replace(f"{list(LEVELS)}", "[0.0, 0.1, 0.4]")))
     assert checked[0] == pytest.approx([0.0, 0.1, 0.25, 0.4])
+    assert not result.off_table.passed and result.off_table.labels["heat_loss"] == 0.25
+    assert result.off_table.cause == "the heat-loss levels are too far apart" and len(checked) == 2
 
 
 def test_checks_of_the_enthalpy_axis(result: api.Result, tmp_path: Path) -> None:

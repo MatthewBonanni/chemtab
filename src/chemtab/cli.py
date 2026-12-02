@@ -91,7 +91,7 @@ def _run(args: argparse.Namespace) -> int:
     )
     path = args.output or config.output
     if not off.passed:
-        print(f"{path} fails the off-table check; refine its grid", file=sys.stderr)
+        print(f"{path} fails the off-table check: {off.cause}", file=sys.stderr)
         return 1
     if problems:
         print(f"{path} fails the table format's checks:", file=sys.stderr)
