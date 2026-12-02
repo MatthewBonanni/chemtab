@@ -172,8 +172,8 @@ class CounterflowZspaceSource:
 
     def _off_table(self, gas: ct.Solution, states: StateSet, heat_loss: float) -> StateSet:
         """The flamelet halfway in ln(chi_st) between every two neighbors on the burning branch of
-        states at one heat loss, and on the unstable branch at the adiabatic level (a defect level's
-        table keeps only the top of it, fpv.labeled_by_C), each solved from their mean."""
+        states at one heat loss, and on the unstable branch at the adiabatic level, each solved from
+        their mean. chemtab.api gives it only the states the table keeps (fpv.labeled_by_C)."""
         problem = self.problem(gas, heat_loss)
         branch, chi = states.labels["branch"], states.labels["chi_st"]
         tabulated = (BURNING,) if heat_loss else (BURNING, UNSTABLE)

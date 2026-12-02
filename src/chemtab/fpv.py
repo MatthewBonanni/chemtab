@@ -114,7 +114,7 @@ def interpolation_error(
 ) -> Errors:
     """The error of the table on axes (Z, SZ, LAMBDA), multilinear, against the manifold at the
     midpoints of its intervals and, along LAMBDA, at the flamelets (_at_flamelets), relative to each
-    field's range on the table's nodes.
+    field's range on the table's nodes, the bounds' to the range of C.
 
     table holds the table's values at the nodes. The bounds C_MIN and C_MAX are interpolated on
     (Z, SZ), every other field on all three axes; the manifold is evaluated `block` Z intervals at a
@@ -123,6 +123,7 @@ def interpolation_error(
     Z, SZ, LAMBDA = (np.asarray(axes[a]) for a in AXES)
     coarse = {"C_MIN": table.C_MIN, "C_MAX": table.C_MAX, **table.fields}
     scale = {n: float(np.max(v) - np.min(v)) for n, v in coarse.items()}
+    scale["C_MIN"] = scale["C_MAX"] = float(np.max(table.C_MAX) - np.min(table.C_MIN))
     worst = dict.fromkeys(coarse, 0.0)
     intervals = {a: np.zeros(len(axes[a]) - 1) for a in AXES}
     SZ_fine, LAMBDA_fine = midpoints(SZ), midpoints(LAMBDA)
@@ -237,14 +238,15 @@ def place(
     axis, the error between nodes along that axis alone, and splits each interval whose error exceeds
     a third of the tolerance into ceil(sqrt(error / (tolerance / 3))) equal ones, as the error of
     linear interpolation goes as the square of the spacing. New Z nodes are the source's nodes
-    nearest to the split points, as the manifold is linear between them at S_Z = 0.
+    nearest to the split points, as the manifold is linear between them at S_Z = 0; in an interval
+    with no source node inside, the split points themselves, where the beta PDF of S_Z > 0 reaches
+    past the interval's ends.
 
-    Stops when the largest error is within tolerance, or when every placed axis is done: its own
-    error within a third of the tolerance, or Z with no source node inside the intervals to split.
-    Then the rest of the error is the fixed axes' or the source's. Also stops when STALL iterations
-    have not lowered the largest error by a tenth, or at once when an iteration leaves it unchanged:
-    refining cannot remove a jump, where the remap drops a flamelet in a column and keeps it in the
-    next.
+    Stops when the largest error is within tolerance, or when every placed axis is done, its own
+    error within a third of the tolerance; then the rest of the error is the fixed axes'. Also stops
+    when STALL iterations have not lowered the largest error by a tenth, or at once when an iteration
+    leaves it unchanged: refining cannot remove a jump, where the remap drops a flamelet in a column
+    and keeps it in the next.
     """
     fixed = dict(fixed or {})
     free = [a for a in AXES if a not in fixed]
@@ -258,7 +260,6 @@ def place(
         initial["Z"] = source_Z[np.unique(np.abs(initial["Z"][:, None] - source_Z[None, :]).argmin(axis=1))]
     initial.update(start or {})
     axes = {a: np.asarray(fixed.get(a, initial[a]), dtype=float) for a in AXES}
-    saturated = False
     history: list[float] = []
     for iteration in range(1, max_iterations + 1):
         tables, errors = measure(manifolds, axes, controlled)
@@ -266,30 +267,20 @@ def place(
             worst = max(controlled, key=lambda n: errors.fields[n])
             sizes = ", ".join(f"{a} {len(axes[a])}" for a in AXES)
             log(f"grid {iteration}: {sizes} nodes, largest error {errors.fields[worst]:.2g} ({worst})")
-        todo = [
-            a for a in free if np.max(errors.intervals[a]) > tolerance / 3.0 and not (a == "Z" and saturated)
-        ]
+        todo = [a for a in free if np.max(errors.intervals[a]) > tolerance / 3.0]
         largest = errors.largest(controlled)
         met = largest <= tolerance
         history.append(largest)
         unchanged = len(history) > 1 and abs(largest - history[-2]) <= 1e-3 * largest
         stalled = unchanged or len(history) > STALL and largest > 0.9 * history[-1 - STALL]
         if met or not todo or stalled:
-            if not met and log is not None:
-                if stalled:
-                    log(f"the error stalls at {largest:.2g}: a jump of the remap that refining cannot remove")
-                elif saturated:
-                    log("Z errs most between neighboring flamelet nodes; more source.nodes refine it")
+            if not met and stalled and log is not None:
+                log(f"the error stalls at {largest:.2g}: a jump of the remap that refining cannot remove")
             return Placed(axes, tables, errors, iteration)
         for a in todo:
             ratio = errors.intervals[a] / (tolerance / 3.0)
             parts = np.where(ratio > 1.0, np.ceil(np.sqrt(ratio)), 1.0).astype(np.int64)
-            if a == "Z":
-                nodes = _split_on(axes["Z"], parts, source_Z)
-                saturated = len(nodes) == len(axes["Z"])
-            else:
-                nodes = split(axes[a], parts)
-            axes[a] = nodes
+            axes[a] = _split_on(axes["Z"], parts, source_Z) if a == "Z" else split(axes[a], parts)
     raise ValueError(
         f"the interpolation error is {errors.largest(controlled):.3g} after {max_iterations} iterations, "
         f"above the tolerance {tolerance:g}"
@@ -298,13 +289,16 @@ def place(
 
 def _split_on(x: Array, parts: NDArray[np.int64], source: Array) -> Array:
     """split(x, parts), each new node moved to the nearest source node inside its interval; an
-    interval to split with source nodes inside gains at least one."""
+    interval to split with source nodes inside gains at least one, one without keeps the split
+    points."""
     out = [x[:1]]
     for i, k in enumerate(parts):
         inside = source[(source > x[i]) & (source < x[i + 1])]
-        if k > 1 and len(inside):
-            targets = np.linspace(x[i], x[i + 1], int(k) + 1)[1:-1]
+        targets = np.linspace(x[i], x[i + 1], int(k) + 1)[1:-1]
+        if len(inside):
             out.append(np.unique(inside[np.abs(targets[:, None] - inside[None, :]).argmin(axis=1)]))
+        else:
+            out.append(targets)
         out.append(x[i + 1 : i + 2])
     return np.concatenate(out)
 
@@ -396,17 +390,17 @@ def enthalpy(gas: ct.Solution, states: StateSet) -> Array:
 
 
 def labeled_by_C(states: StateSet, C: Array) -> NDArray[np.int64]:
-    """The indices of a heat-loss level's states whose progress variable C (n, n_points) labels them:
-    the burning branch, and the unstable branch from extinction down to the last flamelet whose C is
-    nowhere above that of the one before it, in order of C at Z_st. Below, with no extinguished branch
-    to reach low C, C turns up at some nodes while it falls at others, and the remap would keep and
-    drop those flamelets from column to column: a jump no grid resolves."""
+    """The indices of the states whose progress variable C (n, n_points) labels them: all but the
+    unstable flamelets below the last whose C is nowhere above that of the one before it, from the
+    burning branch's extinction down in order of C at Z_st. Below it, C turns up at some nodes while
+    it falls at others, and the remap would keep and drop those flamelets from column to column: a
+    jump no grid resolves."""
     Z_st = states.streams.Z_st if states.streams is not None else 0.5
     at = np.array([np.interp(Z_st, states.nodes, c) for c in C])
     burning = np.flatnonzero(states.labels["branch"] == BURNING)
     unstable = np.flatnonzero(states.labels["branch"] == UNSTABLE)
     previous = burning[np.argmin(at[burning])]
-    kept = list(burning)
+    kept = list(np.flatnonzero(states.labels["branch"] != UNSTABLE))
     for i in unstable[np.argsort(-at[unstable], kind="stable")]:
         if np.any(C[i, 1:-1] > C[previous, 1:-1]):
             break
@@ -469,16 +463,15 @@ def build(
     for p, f, group in groups:
         if heated:
             profiles.append(_level_enthalpy(gas, group))
+        kept = labeled_by_C(group, group.progress(gas, progress_weights))
+        if log is not None and len(kept) < len(group):
+            chi = group.labels["chi_st"][kept][group.labels["branch"][kept] == UNSTABLE]
+            below = f" below chi_st = {chi.min():.4g} 1/s" if len(chi) else ""
+            at = f"heat loss {f:g}: " if heated else ""
+            log(f"{at}{len(group) - len(kept)} unstable flamelets{below} are not labeled by C")
+        group = group.select(kept)
         if not heated or f == 0.0:
             group = with_mixing(gas, group)
-        else:
-            kept = labeled_by_C(group, group.progress(gas, progress_weights))
-            if log is not None and len(kept) < len(group):
-                chi = group.labels["chi_st"][kept][group.labels["branch"][kept] == UNSTABLE]
-                below = f" below chi_st = {chi.min():.4g} 1/s" if len(chi) else ""
-                left = len(group) - len(kept)
-                log(f"heat loss {f:g}: {left} unstable flamelets{below} are not labeled by C")
-            group = group.select(kept)
         C = group.progress(gas, progress_weights)
         C_lab = np.array([np.interp(Z_st, group.nodes, c) for c in C])
         order = np.argsort(C_lab, kind="stable")

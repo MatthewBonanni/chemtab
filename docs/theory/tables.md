@@ -15,12 +15,27 @@ fractions, \(C = \sum_k w_k Y_k\), by default \(Y_{H_2O}\) without carbon and
 \(Z_{st}\), and chemtab orders the flamelets by it. The label works only where it is monotone along
 the S-curve, falling from the burning branch through the unstable branch to the extinguished branch,
 so that its order is the S-curve's; \(\chi_{st}\), which turns back at extinction and at the
-unstable branch's lower turning point, cannot do this. \(C_{st}\) does in the `h2-air` preset
-(below), but not for every flame: on the unstable branch of the `ch4-air` preset (FFCM-2, 101
-nodes), \(C_{st}\) falls to 0.133 at \(\chi_{st}\) = 0.46 1/s, rises to 0.146 at 0.15 1/s and
-then falls again, so that three unstable flamelets, near 1.2, 0.25 and 0.1 1/s, at 1385, 1285 and
-1258 K, share \(C_{st}\) = 0.142. Where the label folds back like this, flamelets from different
+unstable branch's lower turning point, cannot do this. \(C_{st}\) does in the `h2-air` preset,
+but not for every flame: on the unstable branch of the `ch4-air` preset (FFCM-2, 201 nodes),
+\(C_{st}\) falls to 0.134 at \(\chi_{st}\) = 0.48 1/s, rises to 0.146 at 0.16 1/s and then falls
+again, so that three unstable flamelets, near 1.0, 0.3 and 0.09 1/s, at 1372, 1295 and 1256 K,
+share \(C_{st}\) = 0.140. Where the label folds back like this, flamelets from different
 parts of the S-curve interleave in its order.
+
+The usual methane progress variables do no better. For the `ch4-air` preset on 201 nodes, along
+the S-curve and in the remap's columns at \(S_Z = 0\) (of 120 burning and unstable flamelets;
+the frozen flamelets of the extinguished branch and the mixing solution, which share \(C = 0\), are
+not counted):
+
+| \(C\) | \(C_{st}\) along the S-curve | flamelets dropped per column, largest | median |
+|---|---|---|---|
+| \(Y_{CO_2} + Y_{CO}\) | rises 13 times, first at 0.40 1/s | 63 | 48 |
+| \(Y_{CO_2} + Y_{CO} + Y_{H_2O} + Y_{H_2}\) (the preset's) | rises 15 times, first at 0.46 1/s | 73 | 51 |
+| \(Y_{CO_2} + Y_{H_2O}\) | monotone | 51 | 46 |
+
+\(Y_{CO_2} + Y_{H_2O}\) orders the S-curve but not the columns: on the rich side the slowest
+burning flamelets, nearest equilibrium, hold less \(CO_2\) and \(H_2O\) than faster ones, and the
+remap drops flamelets from 0.01 to 2 1/s there, burning ones among them.
 
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-light.svg#gh-light-mode-only)
 ![The flamelets of the h2-air preset's table](../images/fpv-s-curve-dark.svg#gh-dark-mode-only)
@@ -136,10 +151,13 @@ field that no grid resolves. Whether and where the composition doubles back depe
 the mechanism, the progress variable and which states the manifold holds; it is a limit of the
 \((Z, C)\) parametrization itself.
 
-A manifold that the extinguished branch closes at low \(C\) keeps its flamelets whole. One without
-it, a [heat-loss level](heat-loss.md), keeps the flamelets in order of \(C_{st}\) from the burning
-branch down to the last one whose \(C\) is nowhere above the one before it, so that every column
-keeps the same flamelets.
+Every manifold, adiabatic or a [heat-loss level](heat-loss.md), therefore keeps its burning branch
+and its unstable branch in order of \(C_{st}\) from extinction down to the last flamelet whose \(C\)
+is nowhere above the one before it, so that every column keeps the same flamelets, and `chemtab
+run` says how many it leaves out. The adiabatic manifold's extinguished branch and mixing solution
+then close it at \(C = 0\). The `h2-air` preset leaves out 13 of its 75 unstable flamelets, below
+\(\chi_{st}\) = 0.20 1/s; the `ch4-air` preset 59 of its 82, below 17.8 1/s, and about as many with
+each progress variable below, so its fold of \(C_{st}\) lies in the part left out.
 
 The labeled example is the diluted hydrogen flame with mixture-averaged transport and
 \(C = Y_{H_2O}\). On the rich side, near \(Z = 0.5\), \(Y_{H_2O}\) of the burning branch stays

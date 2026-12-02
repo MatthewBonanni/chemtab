@@ -61,9 +61,9 @@ mixing state. Extinction falls from 29.4 1/s and 1790 K at \(f = 0\) to 0.125 1/
 0.01 1/s.
 
 Like any FPV manifold, a level keeps only the states \(C\) can label, single-valued in \((Z, C)\)
-([the single-valuedness limit](tables.md#the-single-valuedness-limit)). With no extinguished branch to close it at low
-\(C\), a defect level keeps the burning branch and the unstable branch from extinction down to the
-last flamelet whose \(C\) is nowhere above the one before it.
+([the single-valuedness limit](tables.md#the-single-valuedness-limit)): the burning branch and the
+unstable branch from extinction down to the last flamelet whose \(C\) is nowhere above the one
+before it. With no extinguished branch, the least \(C\) of a defect level is that flamelet's.
 
 ![Temperature and progress variable of the burning flamelets at one strain rate across the levels](../images/heat-loss-profiles-light.svg#gh-light-mode-only)
 ![Temperature and progress variable of the burning flamelets at one strain rate across the levels](../images/heat-loss-profiles-dark.svg#gh-dark-mode-only)

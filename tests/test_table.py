@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import cantera as ct
@@ -21,6 +22,7 @@ from chemtab.pdf import beta_weights
 from chemtab.remap import remap
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
+from chemtab.states import StateSet
 from chemtab.table import Provenance
 
 FIXTURES = Path(__file__).parent / "data" / "mallard"
@@ -207,14 +209,45 @@ def test_check_refuses(tmp_path: Path, mutation: str) -> None:
     assert any(expected in p for p in problems), problems
 
 
+PROVENANCE = Provenance("chemtab", "test", "2026-01-01T00:00:00Z", "h2o2.yaml", "0" * 64, {}, "")
+GRIDS = {"SZ": Grid("power", 5, {"exponent": 3.0}), "LAMBDA": Grid("uniform", 11)}
+
+
 @pytest.fixture(scope="module")
-def h2_table() -> tuple[fpv.Table, fpv.Report]:
+def h2_states() -> StateSet:
     gas = ct.Solution("h2o2.yaml")
     fuel, air = Stream({"H2": 0.5, "N2": 0.5}, 300.0), Stream({"O2": 0.21, "N2": 0.79}, 300.0)
-    states = CounterflowZspaceSource(fuel, air, 101325.0, 41).solve(gas, "h2o2.yaml", "0" * 64)
-    prov = Provenance("chemtab", "test", "2026-01-01T00:00:00Z", "h2o2.yaml", "0" * 64, {}, "")
-    grids = {"SZ": Grid("power", 5, {"exponent": 3.0}), "LAMBDA": Grid("uniform", 11)}
-    return fpv.build(gas, states, {"H2O": 1.0}, ["OH"], prov, grids=grids)
+    return CounterflowZspaceSource(fuel, air, 101325.0, 41).solve(gas, "h2o2.yaml", "0" * 64)
+
+
+@pytest.fixture(scope="module")
+def h2_table(h2_states: StateSet) -> tuple[fpv.Table, fpv.Report]:
+    return fpv.build(ct.Solution("h2o2.yaml"), h2_states, {"H2O": 1.0}, ["OH"], PROVENANCE, grids=GRIDS)
+
+
+def test_unstable_flamelets_C_does_not_label_are_left_out(h2_states: StateSet) -> None:
+    """An unstable flamelet whose C rises above the one before it at one node, and every unstable
+    flamelet below it, are left out of the adiabatic table: the remap would keep them in some columns
+    and drop them in others. The burning and extinguished branches and the mixing solution stay."""
+    gas = ct.Solution("h2o2.yaml")
+    k, n2 = gas.species_index("H2O"), gas.species_index("N2")
+    branch, Y = h2_states.labels["branch"], h2_states.Y.copy()
+    unstable = np.flatnonzero(branch == UNSTABLE)
+    Z, Z_st = h2_states.nodes, h2_states.streams.Z_st
+    order = unstable[np.argsort([-np.interp(Z_st, Z, y) for y in Y[unstable, :, k]])]
+    previous, bad = order[len(order) // 2 - 1], order[len(order) // 2]
+    j = int(np.argmax(np.where(np.abs(Z - Z_st) > 0.1, Y[previous, :, k] - Y[bad, :, k], -1.0)))
+    rise = 1.01 * Y[previous, j, k] - Y[bad, j, k]
+    Y[bad, j, k] += rise
+    Y[bad, j, n2] -= rise
+    states = replace(h2_states, Y=Y)
+    lines: list[str] = []
+    _, report = fpv.build(gas, states, {"H2O": 1.0}, ["OH"], PROVENANCE, grids=GRIDS, log=lines.append)
+    kept = report.labels["branch"]
+    assert np.count_nonzero(kept == UNSTABLE) == len(order) // 2
+    for b in (BURNING, EXTINGUISHED, fpv.MIXING):
+        assert np.count_nonzero(kept == b) == np.count_nonzero(np.append(branch, fpv.MIXING) == b)
+    assert f"{len(order) - len(order) // 2} unstable flamelets below" in lines[0]
 
 
 def test_fpv_table_is_valid_and_consistent(tmp_path: Path, h2_table: tuple[fpv.Table, fpv.Report]) -> None:
@@ -258,6 +291,19 @@ def test_interpolation_error_of_a_field_quadratic_in_lambda() -> None:
     assert np.max(error.intervals["Z"]) < 1e-12 and np.max(error.intervals["SZ"]) < 1e-12
 
 
+def test_interpolation_error_of_the_bounds_is_relative_to_the_range_of_C() -> None:
+    """Frozen flamelets whose C is round-off (1e-29) set C_MIN; its error is measured against the
+    range of C, not against C_MIN's own range of round-off, which no grid can meet."""
+    n, Zs = 11, np.linspace(0.0, 1.0, 11)
+    C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1)
+    C[0] = 1e-29 * np.random.default_rng(5).uniform(size=len(Zs))
+    manifold = fpv.Manifold(Zs, {"F": C}, C)
+    Z, SZ, LAMBDA = np.linspace(0.0, 1.0, 3), np.array([0.0, 1.0]), np.linspace(0.0, 1.0, 3)
+    axes = {"Z": Z, "SZ": SZ, "LAMBDA": LAMBDA}
+    error = fpv.interpolation_error(manifold, axes, manifold.evaluate(Z, SZ, LAMBDA), ["C_MIN"])
+    assert error.fields["C_MIN"] < 1e-12
+
+
 def test_interpolation_error_sees_flamelets_closer_than_the_nodes() -> None:
     """Two flamelets 1e-3 apart in C, the second hotter, both inside one LAMBDA interval and away from
     its midpoint: the midpoints see no error, the flamelets the whole jump. Like the rich side of a
@@ -287,6 +333,18 @@ def test_placement_meets_the_tolerance_and_refines_where_the_field_turns() -> No
     assert h[np.abs(mid - 0.8) < 0.05].max() < 0.2 * h[mid < 0.5].min()
 
 
+def test_placement_refines_Z_between_the_source_nodes() -> None:
+    """At S_Z > 0 the beta PDF reaches past a source interval's ends, so the table errs inside it even
+    though every flamelet is linear there: Z gains nodes between the source's until the tolerance."""
+    Zs = np.array([0.0, 0.5, 1.0])
+    C = np.array([[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    manifold = fpv.Manifold(Zs, {"F": C}, C)
+    fixed = {"SZ": np.array([0.02, 0.0201]), "LAMBDA": np.array([0.0, 1.0])}
+    placed = fpv.place([manifold], 0.5, 1e-2, ["F"], fixed=fixed)
+    assert placed.errors.largest(["F"]) <= 1e-2
+    assert len(np.setdiff1d(placed.axes["Z"], Zs)) > 0
+
+
 @pytest.mark.parametrize(("decline", "iterations"), [(0.0, 2), (0.01, fpv.STALL + 1)])
 def test_placement_stops_when_the_error_stalls(
     monkeypatch: pytest.MonkeyPatch, decline: float, iterations: int
@@ -308,5 +366,5 @@ def test_placement_stops_when_the_error_stalls(
 
     monkeypatch.setattr(fpv, "interpolation_error", stuck)
     lines: list[str] = []
-    placed = fpv.place([manifold], 0.3, 1e-2, ["F"], log=lines.append)
+    placed = fpv.place([manifold], 0.3, 1e-2, ["F"], fixed={"Z": Zs}, log=lines.append)
     assert placed.iterations == iterations and "stalls" in lines[-1]
