@@ -157,9 +157,10 @@ def interpolation_error(
     field's range on the table's nodes, the bounds' to the range of C.
 
     table is the manifold evaluated at the nodes. The bounds C_MIN and C_MAX are interpolated on
-    (Z, SZ), every other field on all three axes. The table and the manifold are evaluated `block`
-    Z intervals and one field at a time, so that memory does not grow with the number of fields. A
-    field constant on the table has error 0.
+    (Z, SZ), every other field on all three axes. The table and the manifold are evaluated one field
+    and at most `block` Z intervals at a time (_block: fewer on a short Z axis, where the midpoints of
+    SZ and LAMBDA would make one block larger than the table), so that memory does not grow with the
+    number of fields. A field constant on the table has error 0.
     """
     Z, SZ, LAMBDA = (np.asarray(axes[a]) for a in AXES)
     names = ["C_MIN", "C_MAX", *manifold.fields]
@@ -189,6 +190,7 @@ def interpolation_error(
             else:
                 np.maximum(target, per, out=target)
 
+    block = _block(len(Z), block)
     for i0 in range(0, len(Z) - 1, block):
         i1 = min(i0 + block, len(Z) - 1)
         rows = slice(i0, i1 + 1)
@@ -302,14 +304,24 @@ STALL = 4
 MEMORY_LIMIT = 8 * 2**30
 
 
-def memory(manifolds: Sequence[Manifold], axes: Mapping[str, Array]) -> int:
+def _block(n_Z: int, block: int) -> int:
+    """The Z intervals interpolation_error evaluates at a time: at most block, and few enough that
+    the block's midpoint grid, (2 block + 1) Z rows of about 4 n_SZ n_LAMBDA nodes, is no larger than
+    the table's n_Z rows."""
+    return max(1, min(block, (n_Z // 4 - 1) // 2))
+
+
+def memory(manifolds: Sequence[Manifold], axes: Mapping[str, Array], block: int = 8) -> int:
     """An estimate of the build's peak memory on axes (bytes): each manifold's evaluation (its beta-PDF
-    weights and remap), held by the table and by the best table before it, and four copies of one
-    field while it is measured, written or looked up. It does not grow with the number of fields."""
+    weights and remap), held by the table and by the best table before it, and, for one manifold at a
+    time, the larger of four copies of one field, while it is written or looked up, and one block of
+    interpolation_error's midpoint grid with its remap and three copies of one field. It does not
+    grow with the number of fields."""
     n_Z, n_SZ, n_LAMBDA = (len(axes[a]) for a in AXES)
     nodes = n_Z * n_SZ * n_LAMBDA
-    per_node = 2 * (2 * 4 + 8) + 4 * 8
-    return sum(nodes * per_node + 2 * n_Z * n_SZ * len(m.Z) * 8 for m in manifolds)
+    fine = (2 * _block(n_Z, block) + 1) * (2 * n_SZ - 1) * (2 * n_LAMBDA - 1)
+    transient = max(4 * 8 * nodes, fine * (2 * 4 + 8 + 3 * 8))
+    return sum(2 * (nodes * (2 * 4 + 8) + n_Z * n_SZ * len(m.Z) * 8) for m in manifolds) + transient
 
 
 def _over(manifolds: Sequence[Manifold], axes: Mapping[str, Array], limit: float) -> str | None:

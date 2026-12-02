@@ -100,7 +100,7 @@ flamelet nodes, `tolerance = 3e-3` stops at 140 × 63 × 259 nodes and the same 
 The table's memory does not grow with its number of fields: the build measures, writes and checks
 one field at a time, and computes each field from the flamelets when it is read, so a table with
 all of FFCM-2's species needs little more than one with four. It grows with the number of nodes,
-about 64 bytes per node per pressure and heat-loss level, and the placement does not measure a grid
+about 64 bytes per node per pressure and heat-loss level (more on a short Z axis), and the placement does not measure a grid
 whose estimate exceeds `table.memory_limit`, 8 GiB by default: it stops at the grid before and says
 so, as when the error stalls. `run` reports the build's peak memory.
 

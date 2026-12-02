@@ -367,7 +367,8 @@ def test_placement_stops_when_the_error_stalls(
 
     monkeypatch.setattr(fpv, "interpolation_error", stuck)
     lines: list[str] = []
-    placed = fpv.place([manifold], 0.3, 1e-2, ["F"], fixed={"Z": Zs}, log=lines.append)
+    fixed = {"Z": Zs, "SZ": np.array([0.0, 1.0])}
+    placed = fpv.place([manifold], 0.3, 1e-2, ["F"], fixed=fixed, log=lines.append)
     assert placed.iterations == iterations and "stalls" in lines[-1]
 
 
@@ -434,3 +435,13 @@ def test_placement_stops_before_a_grid_above_the_memory_limit() -> None:
     assert "above the memory limit" in lines[-1]
     with pytest.raises(ValueError, match="above the memory limit"):
         fpv.place([manifold], 0.2, 1e-2, ["F"], fixed=fixed, memory_limit=0.5 * first)
+
+
+def test_measuring_on_a_short_Z_axis_stays_within_the_memory_estimate() -> None:
+    """On few Z nodes and many SZ and LAMBDA nodes, one block of the midpoint grid could be larger
+    than the table itself; the error is measured in blocks small enough to stay within fpv.memory()."""
+    n, Zs = 30, np.linspace(0.0, 1.0, 11)
+    C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1) * (0.5 + Zs)
+    manifold = fpv.Manifold(Zs, {"F": np.sin(3 * C) + Zs}, C)
+    axes = {"Z": np.linspace(0.0, 1.0, 11), "SZ": np.linspace(0.0, 1.0, 65), "LAMBDA": np.linspace(0, 1, 129)}
+    assert _peak(lambda: fpv.measure([manifold], axes, ["F"])) < fpv.memory([manifold], axes)
