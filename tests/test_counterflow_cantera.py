@@ -105,7 +105,7 @@ def test_differential_diffusion(tmp_path: Path, results: tuple[api.Result, api.R
     mallard.write(result.table, tmp_path / "dd.h5")
     assert mallard.check(tmp_path / "dd.h5") == []
     off = result.off_table
-    assert not off.passed and off.labeled <= api.OFF_TABLE_TOLERANCE and off.cause == api.FPV_LIMIT
+    assert not off.within and off.labeled <= api.OFF_TABLE_TOLERANCE and off.cause == api.FPV_FOLD
     (chi, T), (chi_unity, T_unity) = api.extinction(result.states), api.extinction(unity.states)
     assert chi < 0.95 * chi_unity and T > T_unity + 40.0
     with pytest.raises(ConfigError, match="source.transport"):

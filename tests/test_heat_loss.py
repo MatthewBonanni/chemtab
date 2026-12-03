@@ -131,25 +131,11 @@ def test_heat_loss_input() -> None:
         parse(HEATED.replace("[source]\n", '[source]\nheat_loss_method = "radiative"\n'))
 
 
-def test_defect_levels_keep_the_states_C_labels(result: api.Result) -> None:
-    """A defect level's table takes its burning branch and the top of its unstable branch, along
-    which C falls at every node; the deepest level leaves out the rest, whose C turns up on the rich
-    side."""
-    gas = ct.Solution("h2o2.yaml")
+def test_defect_levels_keep_every_flamelet(result: api.Result) -> None:
+    """Every level's table keeps every flamelet of its S-curve, including those of the deepest level
+    whose C turns up on the rich side."""
     kept = result.report.labels
-    for f, group in result.states.split("heat_loss")[1:]:
+    for f, group in result.states.split("heat_loss"):
         mine = kept["heat_loss"] == f
-        burning = np.count_nonzero(group.labels["branch"] == BURNING)
-        assert np.count_nonzero(kept["branch"][mine] == BURNING) == burning
-        chosen = group.select(fpv.labeled_by_C(group, group.progress(gas, {"H2O": 1.0})))
-        C = chosen.progress(gas, {"H2O": 1.0})
-        Z_st = group.streams.Z_st
-        burning_C = C[chosen.labels["branch"] == BURNING]
-        top = burning_C[np.argmin([np.interp(Z_st, group.nodes, c) for c in burning_C])]
-        unstable = C[chosen.labels["branch"] != BURNING]
-        unstable = unstable[np.argsort([-np.interp(Z_st, group.nodes, c) for c in unstable])]
-        assert np.all(np.diff(np.vstack([top, unstable])[:, 1:-1], axis=0) <= 0)
-        assert np.count_nonzero(mine) == len(chosen)
-    assert np.count_nonzero(kept["heat_loss"] == LEVELS[-1]) < np.count_nonzero(
-        result.states.labels["heat_loss"] == LEVELS[-1]
-    )
+        own = kept["branch"][mine] != fpv.MIXING
+        np.testing.assert_array_equal(np.sort(kept["chi_st"][mine][own]), np.sort(group.labels["chi_st"]))
