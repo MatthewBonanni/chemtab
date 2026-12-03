@@ -49,6 +49,14 @@ does not rise along the S-curve, chemtab adjusts it to the nearest sequence that
 how much ([Remap to Λ](../theory/tables.md#remap-to)); for `h2-air` the adjustment is at most 0.2%
 of the range of \(C\).
 
+`table.monotone_progress = false` turns the adjustment off. The table still keeps every flamelet, but
+orders each column by \(C\) as it is, so where \(C\) folds back, flamelets from different parts of
+the S-curve interleave and the table jumps between them; the off-table check reports those states,
+and fails where \(C\) reverses. Turn it off to compare with tables built without the adjustment
+(FPVgen's default interpolation interleaves the same way), to see how much a progress variable folds
+before choosing it, or when \(\sum_k w_k \tilde Y_k\) must equal the table's \(C\) to rounding
+everywhere.
+
 Two numbers say how accurate the table is. The **interpolation error** of each field is the
 largest difference between Mallard's multilinear lookup in \((Z, S_Z, \Lambda)\) and the
 manifold the table samples, relative to the field's range. It is measured at the midpoints between
@@ -183,6 +191,7 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `table.precision` | `"float64"` or `"float32"` for the fields; axes stay float64 | `"float64"` |
 | `table.tolerance` | largest interpolation error of each field but the exponents, relative to its range ([the table's grid](#the-tables-grid)) | 0.01 |
 | `table.memory_limit` | the largest memory the build's grid may need, estimated (GiB) ([the table's grid](#the-tables-grid)) | 8 |
+| `table.monotone_progress` | adjust \(C\) to rise along the S-curve in each \((Z, S_Z)\) column where it folds back ([Remap to Λ](../theory/tables.md#remap-to)); `false` keeps \(C\) as it is and orders each column by it | `true` |
 | `table.grids.<axis>` | fixed nodes for the axis `Z`, `SZ` or `LAMBDA`: `nodes`, `kind` and its parameters | error-controlled |
 
 The flamelets are at unity Lewis number, which the table records as its `transport`, and which is

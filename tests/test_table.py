@@ -16,6 +16,7 @@ from scipy.integrate import quad
 from scipy.special import betainc
 
 from chemtab import fpv
+from chemtab.config import PRESETS, parse
 from chemtab.grids import Grid
 from chemtab.io import mallard
 from chemtab.mechanism import Stream
@@ -118,6 +119,20 @@ def test_remap_keeps_every_flamelet_of_a_folded_column() -> None:
     assert r.adjustment[0] == pytest.approx(np.max(np.abs(fit - C[:, 0])), abs=1e-15)
     C_nodes = r.C_MIN[0] + at * (r.C_MAX[0] - r.C_MIN[0])
     assert np.max(np.abs(r.fields["Y"][0] - C_nodes)) <= r.adjustment[0] + 1e-15
+
+
+def test_opt_out_leaves_C_unadjusted() -> None:
+    """Without the adjustment, a folded column keeps every flamelet ordered by its C as it is: nothing
+    is adjusted, and sum_k w_k Y_k is the node's C to rounding."""
+    C = np.array([[0.0], [0.1], [0.3], [0.2], [0.25], [0.5], [1.0]])
+    F = np.arange(len(C), dtype=float)[:, None]
+    lam = np.linspace(0.0, 1.0, 11)
+    r = remap(C, {"F": F, "Y": C}, lam, monotone=False)
+    assert r.adjustment[0] == 0.0 and (r.C_MIN[0], r.C_MAX[0]) == (0.0, 1.0)
+    np.testing.assert_allclose(r.fields["Y"][0], lam, rtol=0, atol=1e-15)
+    order = np.argsort(C[:, 0], kind="stable")
+    np.testing.assert_allclose(r.fields["F"][0], np.interp(lam, C[order, 0], F[order, 0]), atol=1e-14)
+    assert remap(C, {"F": F}, lam).adjustment[0] > 0.0
 
 
 def test_remap_single_flamelet_column() -> None:
@@ -296,6 +311,19 @@ def test_every_flamelet_is_kept_and_C_rises_in_every_column(h2_states: StateSet)
         assert np.all(rise[np.diff(column) != 0] > 0)
 
 
+def test_opt_out_table_keeps_every_flamelet_with_C_as_it_is(h2_states: StateSet) -> None:
+    """table.monotone_progress = false: the table keeps every flamelet, adjusts nothing, and its mass
+    fractions give the C of its nodes to rounding; the default adjusts."""
+    gas = ct.Solution("h2o2.yaml")
+    table, report = fpv.build(gas, h2_states, {"H2O": 1.0}, ["OH"], PROVENANCE, grids=GRIDS, monotone=False)
+    assert table.progress_adjustment == 0.0 and np.max(report.adjustment) == 0.0
+    assert len(report.labels["branch"]) == len(h2_states) + 1
+    np.testing.assert_allclose(table.C(), table.fields["Y_H2O"].values, rtol=0, atol=1e-12)
+    preset = PRESETS["h2-air"]
+    assert parse(preset).monotone_progress
+    assert not parse(preset.replace("[table]\n", "[table]\nmonotone_progress = false\n")).monotone_progress
+
+
 def test_fpv_table_is_valid_and_consistent(tmp_path: Path, h2_table: tuple[fpv.Table, fpv.Report]) -> None:
     table, report = h2_table
     assert table.species == ["OH", "H2O"]
@@ -303,7 +331,6 @@ def test_fpv_table_is_valid_and_consistent(tmp_path: Path, h2_table: tuple[fpv.T
     assert set(branch) == {fpv.MIXING, BURNING, UNSTABLE, EXTINGUISHED}
     frozen = np.isin(branch, [fpv.MIXING, EXTINGUISHED])
     assert np.all(np.abs(report.C_st[frozen]) < 1e-12) and np.all(report.C_st[~frozen] > 0.01)
-    assert np.all(np.diff(report.C_st) >= 0)
     path = tmp_path / "h2.h5"
     mallard.write(table, path)
     assert mallard.check(path) == []

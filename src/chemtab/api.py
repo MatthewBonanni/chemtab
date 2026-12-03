@@ -204,6 +204,7 @@ def build(
             log=log,
             start=start,
             memory_limit=config.memory_limit * 2**30,
+            monotone=config.monotone_progress,
         )
         start = {a: table.axes[a].nodes for a in fpv.AXES}
         check = _worst([off_table(e, gas, table, states) for e in extra])
@@ -317,16 +318,30 @@ def _group(extra: StateSet, i: int, states: StateSet) -> StateSet | None:
 
 
 def _with(group: StateSet, extra: StateSet, i: int) -> tuple[StateSet, int]:
-    """The states of group and state i of extra in S-curve order, and where state i is among them."""
-    keys = group.labels.keys() & extra.labels.keys()
+    """The states of group in S-curve order with state i of extra inserted where it belongs, and
+    where: between the two neighbors of its branch whose chi_st bracket its own and whose mean is
+    nearest its composition (a branch can bracket it more than once where it folds back in chi_st),
+    or at either end of its branch."""
+    ordered = group.select(fpv.s_curve_order(group))
+    chi, branch = ordered.labels["chi_st"], ordered.labels["branch"]
+    x, b = extra.labels["chi_st"][i], extra.labels["branch"][i]
+    mine = np.flatnonzero(branch == b)
+    best, k = np.inf, int(mine[-1]) + 1 if len(mine) else len(ordered)
+    for p in mine[:-1]:
+        if (chi[p] - x) * (chi[p + 1] - x) <= 0.0:
+            gap = float(np.sum((0.5 * (ordered.Y[p] + ordered.Y[p + 1]) - extra.Y[i]) ** 2))
+            if gap < best:
+                best, k = gap, int(p) + 1
+    if not np.isfinite(best) and len(mine):
+        k = int(mine[0]) if abs(chi[mine[0]] - x) < abs(chi[mine[-1]] - x) else int(mine[-1]) + 1
+    keys = ordered.labels.keys() & extra.labels.keys()
     both = replace(
-        group,
-        T=np.concatenate([group.T, extra.T[i : i + 1]]),
-        Y=np.concatenate([group.Y, extra.Y[i : i + 1]]),
-        labels={k: np.append(group.labels[k], extra.labels[k][i]) for k in keys},
+        ordered,
+        T=np.insert(ordered.T, k, extra.T[i], axis=0),
+        Y=np.insert(ordered.Y, k, extra.Y[i], axis=0),
+        labels={key: np.insert(ordered.labels[key], k, extra.labels[key][i]) for key in keys},
     )
-    order = fpv.s_curve_order(both)
-    return both.select(order), int(np.flatnonzero(order == len(group))[0])
+    return both, k
 
 
 def _ambiguity(
@@ -350,6 +365,8 @@ def _adjustment(
 ) -> float:
     """The change of state i's C at node j that the adjustment of C along the S-curve (remap.adjusted)
     makes, relative to the range of C there."""
+    if table.progress_adjustment == 0.0:
+        return 0.0
     both, k = _with(group, extra, i)
     c = both.progress(gas, table.progress_variable)[:, j]
     span = float(np.max(c) - np.min(c))

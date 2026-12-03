@@ -1,7 +1,7 @@
 """Table models by name: each turns a StateSet into a Table on its own axes.
 
 A model is a function build(gas, states, progress_weights, species, provenance, *, grids, tolerance,
-log, start, memory_limit) -> (Table, Report), with Report carrying at least interpolation_error;
+log, start, memory_limit, monotone) -> (Table, Report), with Report carrying at least interpolation_error;
 [table] model in the input names one of MODELS. fpv.build makes both fpv and fpv-h, the latter from
 states labeled by heat_loss.
 """

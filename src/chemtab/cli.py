@@ -76,11 +76,14 @@ def _run(args: argparse.Namespace) -> int:
     fields = result.table.fields
     C_range = float(np.max(fields["C_MAX"].values) - np.min(fields["C_MIN"].values)) or 1.0
     moved = report.adjustment > 1e-9 * C_range
-    print(
-        f"  every flamelet kept; C adjusted to rise along the S-curve in {int(np.count_nonzero(moved))} "
-        f"of {moved.size} columns, by at most {100 * float(np.max(report.adjustment)) / C_range:.2g}% "
-        "of the range of C"
-    )
+    if config.monotone_progress:
+        print(
+            f"  every flamelet kept; C adjusted to rise along the S-curve in {int(np.count_nonzero(moved))} "
+            f"of {moved.size} columns, by at most {100 * float(np.max(report.adjustment)) / C_range:.2g}% "
+            "of the range of C"
+        )
+    else:
+        print("  every flamelet kept; C not adjusted (table.monotone_progress = false): columns ordered by C")
     errors = sorted(report.interpolation_error.items(), key=lambda kv: -kv[1])
     print("  interpolation error, the largest relative to each field's range:")
     for k in range(0, len(errors), 6):

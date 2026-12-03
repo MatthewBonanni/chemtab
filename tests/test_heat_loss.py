@@ -16,8 +16,10 @@ from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED
 
 LEVELS = (0.0, 0.2, 0.4)
 SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
-HEATED = SMALL.replace('model = "fpv"', 'model = "fpv-h"').replace(
-    "[source]\n", f"[source]\nheat_loss = {list(LEVELS)}\n"
+HEATED = (
+    SMALL.replace('model = "fpv"', 'model = "fpv-h"')
+    .replace("[source]\n", f"[source]\nheat_loss = {list(LEVELS)}\n")
+    .replace("[table]\n", "[table]\nmemory_limit = 0.5\n")
 )
 
 

@@ -91,11 +91,12 @@ class Manifold:
     Z: Array
     fields: dict[str, Array]
     C: Array
+    monotone: bool = True
 
     def evaluate(self, Z: Array, SZ: Array, LAMBDA: Array) -> Evaluation:
         """The manifold at the nodes (Z, SZ, LAMBDA): beta-PDF means, then the remap."""
         W = np.stack([beta_matrix(self.Z, Z, float(s)) for s in SZ], axis=1)
-        return Evaluation(W, columns(_means(W, self.C), LAMBDA))
+        return Evaluation(W, columns(_means(W, self.C), LAMBDA, self.monotone))
 
 
 def _means(W: Array, values: Array) -> Array:
@@ -201,7 +202,8 @@ def interpolation_error(
         fine = manifold.evaluate(midpoints(Z[rows]), SZ_fine, LAMBDA_fine)
         compare("C_MIN", table.C_MIN[rows], fine.C_MIN, i0, i1)
         compare("C_MAX", table.C_MAX[rows], fine.C_MAX, i0, i1)
-        points = _flamelet_points(table.mean(manifold.C, rows), LAMBDA, table.columns, rows)
+        mean_C = table.mean(manifold.C, rows)
+        points = _flamelet_points(mean_C, LAMBDA, table.columns, rows, manifold.monotone)
         lo = fine.columns.lo
         labeled = none_moved(fine.columns.moved, lo, lo + 1) & _clean(table.columns, rows)
         for name, values in manifold.fields.items():
@@ -247,7 +249,9 @@ class _FlameletPoints:
         return float(error.max()), per
 
 
-def _flamelet_points(C: Array, LAMBDA: Array, table: Columns, rows: slice) -> _FlameletPoints:
+def _flamelet_points(
+    C: Array, LAMBDA: Array, table: Columns, rows: slice, monotone: bool = True
+) -> _FlameletPoints:
     """The flamelets C labels in the columns of the mean C (n_flamelets, n_Z, n_SZ), those the
     adjustment did not move, at their C on the LAMBDA nodes. The manifold is piecewise linear in C
     between them and the table piecewise linear between its LAMBDA nodes, so the largest error along
@@ -261,11 +265,12 @@ def _flamelet_points(C: Array, LAMBDA: Array, table: Columns, rows: slice) -> _F
     clean = none_moved(table.moved[rows], lo_rows[..., :-1], lo_rows[..., 1:] + 1).reshape(len(lo), -1)
     column, flamelet, k_all, t_all = [], [], [], []
     for j in range(flat.shape[1]):
-        ck = adjusted(flat[:, j])
-        if ck[-1] <= ck[0]:
+        ck = adjusted(flat[:, j]) if monotone else flat[:, j]
+        lo_c, hi_c = (ck[0], ck[-1]) if monotone else (float(np.min(ck)), float(np.max(ck)))
+        if hi_c <= lo_c:
             continue
-        here = np.flatnonzero(~moved(flat[:, j], ck))
-        lam = (ck[here] - ck[0]) / (ck[-1] - ck[0])
+        here = np.flatnonzero(~moved(flat[:, j], ck)) if monotone else np.arange(n_fl)
+        lam = (ck[here] - lo_c) / (hi_c - lo_c)
         k = np.clip(np.searchsorted(LAMBDA, lam, side="right") - 1, 0, len(LAMBDA) - 2)
         here, lam, k = here[clean[j, k]], lam[clean[j, k]], k[clean[j, k]]
         column.append(np.full(len(here), j))
@@ -573,12 +578,17 @@ def enthalpy(gas: ct.Solution, states: StateSet) -> Array:
 def s_curve_order(states: StateSet) -> NDArray[np.intp]:
     """The indices of flamelets labeled by chi_st and branch in the order of the S-curve, along which
     C rises: the mixing solution, the extinguished branch as chi_st falls, the unstable branch as it
-    rises, and the burning branch as it falls."""
+    rises, and the burning branch as it falls. Each branch keeps the order its states come in, a
+    continuation's, turned where needed, so that a branch which folds back in chi_st, such as the
+    unstable branch of methane at low pressure, is not interleaved."""
     chi, branch = states.labels["chi_st"], states.labels["branch"]
-    rank = {MIXING: 0, EXTINGUISHED: 1, UNSTABLE: 2, BURNING: 3}
-    key = np.array([rank[int(b)] for b in branch])
-    along = np.where(branch == UNSTABLE, chi, -chi)
-    return np.lexsort((along, key))
+    out = []
+    for b, rising in ((MIXING, True), (EXTINGUISHED, False), (UNSTABLE, True), (BURNING, False)):
+        idx = np.flatnonzero(branch == b)
+        if len(idx) > 1 and (chi[idx[-1]] > chi[idx[0]]) != rising:
+            idx = idx[::-1]
+        out.append(idx)
+    return np.concatenate(out).astype(np.intp)
 
 
 def _level_enthalpy(gas: ct.Solution, states: StateSet) -> Array:
@@ -603,6 +613,7 @@ def build(
     log: Callable[[str], None] | None = None,
     start: Mapping[str, Array] | None = None,
     memory_limit: float = MEMORY_LIMIT,
+    monotone: bool = True,
 ) -> tuple[Table, Report]:
     """The fpv / saghafian2015 table of flamelets in Z; the progress variable's species join the
     species block. States labeled by heat_loss give the fpv-h table, with the axis H_NORM between
@@ -613,7 +624,9 @@ def build(
     interpolation error of every controlled field (by default every field but the exponents T_A and
     A_*) is at most tolerance, starting from start's nodes when given (a previous placement), on
     grids within memory_limit (bytes; place()). The fields on LAMBDA are computed when read
-    (Tabulated), so the table holds the flamelets rather than its fields.
+    (Tabulated), so the table holds the flamelets rather than its fields. With monotone (the
+    default), each column's C is adjusted to rise along the S-curve (remap.adjusted); without it,
+    each column orders every flamelet by C as it is (remap.columns).
     """
     heated = "heat_loss" in states.labels
     pressures = states.pressures()
@@ -643,7 +656,7 @@ def build(
         group = group.select(s_curve_order(group))
         C = group.progress(gas, progress_weights)
         flat = state_fields(gas, group.T, group.Y, p, progress_weights, block)
-        manifolds.append(Manifold(group.nodes, flat, C))
+        manifolds.append(Manifold(group.nodes, flat, C, monotone))
         C_st.append(np.array([np.interp(Z_st, group.nodes, c) for c in C]))
         lab = dict(group.labels)
         if len(pressures) > 1:

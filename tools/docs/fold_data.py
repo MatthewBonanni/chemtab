@@ -4,9 +4,9 @@ chemtab.api.build with every flamelet of the S-curve, checked against every stat
 
     uv run --extra dev python tools/docs/fold_data.py [case] [--store FILE] [--out FILE]
 
-case is ch4 (the preset, the default), h2, ch4-h (fpv-h at the default heat-loss levels) or ch4-P
-(on a P axis, 1 and 2 atm). Writes tools/docs/data/fold_ch4.json for ch4, which
-tools/docs/fold_figures.py draws, and prints the off-table check's distribution for any case.
+case is ch4 (the preset, the default), h2, ch4-h (fpv-h at the default heat-loss levels), ch4-P
+(on a P axis, 1 and 2 atm) or ch4-half (the preset at 0.5 atm). Writes tools/docs/data/fold_ch4.json
+for ch4, which tools/docs/fold_figures.py draws, and prints the off-table check's distribution for any case.
 """
 
 from __future__ import annotations
@@ -40,6 +40,8 @@ def config(case: str) -> str:
     text = PRESETS["h2-air" if case == "h2" else "ch4-air"]
     if case == "ch4-h":
         text = text.replace('model = "fpv"', 'model = "fpv-h"')
+    if case == "ch4-half":
+        text = text.replace("pressure = 101325.0", "pressure = 50662.5")
     if case == "ch4-P":
         text = text.replace("pressure = 101325.0", "pressure = [101325.0, 202650.0]")
     return text
@@ -73,7 +75,7 @@ def field_errors(extra: StateSet, gas: ct.Solution, result: api.Result, names: l
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("case", nargs="?", default="ch4", choices=["ch4", "h2", "ch4-h", "ch4-P"])
+    parser.add_argument("case", nargs="?", default="ch4", choices=["ch4", "h2", "ch4-h", "ch4-P", "ch4-half"])
     parser.add_argument("--store")
     parser.add_argument("--out")
     parser.add_argument("--slope", type=float)

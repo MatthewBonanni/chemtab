@@ -205,6 +205,12 @@ lean side near \(Z_{st}\) where \(C\) barely changes along the unstable branch b
 1/s. These numbers are this mixture's, mechanism's and progress variable's; another progress
 variable may fold less.
 
+At 0.5 atm the same preset's unstable branch also folds back in \(\chi_{st}\), near 0.134 1/s, as its
+reaction zone moves from \(Z = 0.044\) to 0.032. \(C\) does not rise through that stretch at 187
+of the 199 interior \(Z\) nodes, and the adjustment moves it there by up to 5.5% of the column's
+range (13% anywhere). The check fails the same way: 264 of 347 states over 0.5%, up to 12.5%, a lower
+bound of 6.2% for any \((Z, C)\) table, 1.4% where \(C\) labels the states.
+
 The `h2-air` preset (201 nodes) has no fold the check sees: its largest ambiguity is 0.08%, the
 adjustment moves \(C\) by at most 0.2% of its range, and every one of its 279 states is within
 0.34%.

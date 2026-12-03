@@ -73,7 +73,8 @@ class Columns:
     the adjustment made, and at each LAMBDA node the flamelet lo whose adjusted C it lies between with
     the next, with the weight t of the next (*column_shape, n_lambda); and the number of flamelets
     before each (and of all) that the adjustment moved, those C does not label
-    (*column_shape, n_flamelets + 1)."""
+    (*column_shape, n_flamelets + 1). Without the adjustment (columns(monotone=False)), lo counts in
+    each column's order by C, order (*column_shape, n_flamelets)."""
 
     C_MIN: Array
     C_MAX: Array
@@ -81,6 +82,7 @@ class Columns:
     lo: NDArray[np.signedinteger[Any]]
     t: Array
     moved: NDArray[np.signedinteger[Any]]
+    order: NDArray[np.signedinteger[Any]] | None = None
 
     def __call__(self, values: Array, rows: slice = slice(None)) -> Array:
         """A field (n_flamelets, *column_shape) remapped: (*column_shape, n_lambda). With rows, the
@@ -91,12 +93,17 @@ class Columns:
         col = np.arange(v.shape[1])[:, None]
         lo, t = lo.reshape(-1, n_lam), t.reshape(-1, n_lam)
         hi = np.minimum(lo + 1, len(v) - 1)
+        if self.order is not None:
+            order = self.order[rows].reshape(-1, len(v))
+            lo, hi = np.take_along_axis(order, lo, axis=1), np.take_along_axis(order, hi, axis=1)
         out = v[lo, col] * (1.0 - t) + v[hi, col] * t
         return np.asarray(out.reshape(self.t[rows].shape))
 
 
-def columns(C: Array, lam: Array) -> Columns:
-    """The remap of the columns of C (n_flamelets, *column_shape), in S-curve order, onto lam."""
+def columns(C: Array, lam: Array, monotone: bool = True) -> Columns:
+    """The remap of the columns of C (n_flamelets, *column_shape), in S-curve order, onto lam: C
+    adjusted to rise along the S-curve, or, not monotone, every column's flamelets ordered by C as it
+    is, interleaving the parts of the S-curve where C folds back."""
     C = np.asarray(C, dtype=float)
     n_fl, cols = C.shape[0], C.shape[1:]
     flat_C = C.reshape(n_fl, -1)
@@ -105,21 +112,27 @@ def columns(C: Array, lam: Array) -> Columns:
     lo = np.zeros((n_col, len(lam)), dtype=index)
     t = np.zeros((n_col, len(lam)))
     count = np.zeros((n_col, n_fl + 1), dtype=index)
+    order = None if monotone else np.tile(np.arange(n_fl, dtype=index), (n_col, 1))
     C_min, C_max, adjustment = np.empty(n_col), np.empty(n_col), np.zeros(n_col)
     for j in range(n_col):
         c = flat_C[:, j]
-        ck = adjusted(c)
+        if order is None:
+            ck = adjusted(c)
+        else:
+            order[j] = np.argsort(c, kind="stable")
+            ck = c[order[j]]
         C_min[j], C_max[j] = ck[0], ck[-1]
         if ck[-1] <= ck[0]:
             continue
-        adjustment[j] = np.max(np.abs(ck - c))
+        if order is None:
+            adjustment[j] = np.max(np.abs(ck - c))
+            count[j, 1:] = np.cumsum(moved(c, ck))
         target = ck[0] + lam * (ck[-1] - ck[0])
         target[-1] = ck[-1]
         i = np.clip(np.searchsorted(ck, target, side="right") - 1, 0, n_fl - 2)
         step = ck[i + 1] - ck[i]
         t[j] = np.clip((target - ck[i]) / np.where(step > 0.0, step, 1.0), 0.0, 1.0)
         lo[j] = i
-        count[j, 1:] = np.cumsum(moved(c, ck))
     shape = (*cols, len(lam))
     return Columns(
         C_min.reshape(cols),
@@ -128,11 +141,12 @@ def columns(C: Array, lam: Array) -> Columns:
         lo.reshape(shape),
         t.reshape(shape),
         count.reshape(*cols, n_fl + 1),
+        None if order is None else order.reshape(*cols, n_fl),
     )
 
 
-def remap(C: Array, fields: Mapping[str, Array], lam: Array) -> Remapped:
+def remap(C: Array, fields: Mapping[str, Array], lam: Array, monotone: bool = True) -> Remapped:
     """C (n_flamelets, *column_shape) in S-curve order and fields of the same shape -> fields
     (*column_shape, n_lambda), the bounds (*column_shape) and the largest adjustment of C per column."""
-    plan = columns(C, lam)
+    plan = columns(C, lam, monotone)
     return Remapped(plan.C_MIN, plan.C_MAX, {n: plan(v) for n, v in fields.items()}, plan.adjustment)
