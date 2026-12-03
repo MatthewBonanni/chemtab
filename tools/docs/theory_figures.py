@@ -8,8 +8,10 @@ limit are tools/docs/fold_figures.py's.
 
 from __future__ import annotations
 
+import json
 import sys
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 import cantera as ct
@@ -36,6 +38,7 @@ FUEL = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
 CHI = r"$\chi_\mathrm{st}$ (1/s)"
 Z_ST = {"H$_2$/N$_2$ and air": 0.3042, "CH$_4$ and air": 0.0552}
+FOLD_DATA = Path(__file__).resolve().parent / "data" / "unstable_fold_ch4.json"
 LEVEL_STYLES = ("-", "--", "-.", ":", (0, (5, 1, 1, 1, 1, 1)))
 
 
@@ -173,6 +176,51 @@ def fold(P: dict[str, Any]) -> Figure:
     return fig
 
 
+def unstable_fold(P: dict[str, Any]) -> Figure:
+    """The ch4-air S-curve at 0.5 atm, and its unstable branch around the fold on four grids, from
+    tools/docs/unstable_fold_data.py."""
+    data = json.loads(FOLD_DATA.read_text())
+    c = data["curve"]
+    chi, T, branch = (np.array(c[k]) for k in ("chi_st", "T_max", "branch"))
+    fig = plt.figure(figsize=(12.5, 4.8))
+    grid = fig.add_gridspec(1, 2, width_ratios=(1, 1.15), wspace=0.28)
+    whole = fig.add_subplot(grid[0])
+    s_curve_line(whole, chi, T, branch, P)
+    whole.set_xscale("log")
+    whole.set_xlabel(CHI)
+    whole.set_ylabel(r"peak temperature $T_\mathrm{max}$ (K)")
+    whole.set_title("CH$_4$ and air at 0.5 atm, 201 nodes", fontsize=13)
+    ax = fig.add_subplot(grid[1])
+    lo, hi = 0.1315, 0.1395
+    whole.axvspan(lo, hi, color=P["mesh"], lw=0)
+    colors, markers = ("muted", "blue", "orange", "vermillion"), ("o", "s", "^", "D")
+    for g, color, marker in zip(data["grids"], colors, markers, strict=True):
+        x, y = np.array(g["chi_st"]), np.array(g["T_max"])
+        near = (x > lo) & (x < hi)
+        turns = g["turns"]
+        width = 100 * (turns[1] / turns[0] - 1) if len(turns) == 2 else 0.0
+        ax.plot(
+            x[near],
+            y[near],
+            "-",
+            color=P[color],
+            lw=0.9,
+            marker=marker,
+            ms=3.5,
+            mew=0,
+            label=f"{g['label']}: $\\Delta Z$ = {g['dZ']:.1e}, fold {width:.2f}% wide",
+        )
+    ax.ticklabel_format(axis="x", style="plain", useOffset=False)
+    ax.set_xlim(lo, hi)
+    ax.set_xlabel(CHI)
+    ax.set_ylabel(r"$T_\mathrm{max}$ (K)")
+    ax.set_title("the unstable branch around its fold", fontsize=13)
+    ax.legend(loc="lower right", fontsize=10)
+    branch_legend(fig, P)
+    fig.subplots_adjust(left=0.07, right=0.99, top=0.92, bottom=0.22)
+    return fig
+
+
 # ------------------------------------------------------------------ tables
 
 
@@ -206,6 +254,7 @@ def beta_pdf(P: dict[str, Any]) -> Figure:
 FIGURES = {
     "chi-shape": chi_shape,
     "fold": fold,
+    "unstable-fold": unstable_fold,
     "beta-pdf": beta_pdf,
 }
 

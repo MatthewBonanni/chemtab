@@ -3,13 +3,14 @@ source terms from a Cantera mechanism."""
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 
 import cantera as ct
 import numpy as np
-import scipy.sparse as sp
 from numpy.typing import NDArray
 from scipy.special import erfcinv
+
+from chemtab.solvers.counterflow_zspace.linear import BlockTridiagonal
 
 Array = NDArray[np.float64]
 
@@ -64,16 +65,6 @@ class FlameletOperator:
         self.c = 2.0 / (hp * (hm + hp))
         self.b = -(self.a + self.c)
         self.half_chi = 0.5 * np.asarray(chi_shape, dtype=float)[1:-1]
-        n, K = self.n, self.K
-        node = np.arange(n)[:, None, None] * K
-        rows = node + np.arange(K)[None, :, None] + np.zeros((1, 1, K), dtype=int)
-        cols = node + np.arange(K)[None, None, :] + np.zeros((1, K, 1), dtype=int)
-        self._block_rows, self._block_cols = rows.ravel(), cols.ravel()
-        eye = np.arange(K)
-        self._lo_rows = (np.arange(1, n)[:, None] * K + eye).ravel()
-        self._lo_cols = self._lo_rows - K
-        self._up_rows = (np.arange(n - 1)[:, None] * K + eye).ravel()
-        self._up_cols = self._up_rows + K
 
     def full(self, Y: Array) -> Array:
         """Interior mass fractions (n, K) with the boundary nodes added: (n + 2, K)."""
@@ -90,27 +81,14 @@ class FlameletOperator:
         S, _ = self.source(Y, False)
         return np.asarray(np.exp(lam) * self.diffusion(Y) + S)
 
-    def linearize(self, Y: Array, lam: float) -> tuple[Array, Array, sp.csc_matrix]:
-        """F, dF/dlambda and dF/dY (sparse, block tridiagonal)."""
+    def linearize(self, Y: Array, lam: float) -> tuple[Array, Array, BlockTridiagonal]:
+        """F, dF/dlambda and dF/dY (block tridiagonal)."""
         S, dS = self.source(Y, True)
         assert dS is not None
         D = np.exp(lam) * self.diffusion(Y)
         chi_half = np.exp(lam) * self.half_chi
         blocks = dS + (chi_half * self.b)[:, None, None] * np.eye(self.K)[None]
-        lo = np.repeat(chi_half[1:] * self.a[1:], self.K)
-        up = np.repeat(chi_half[:-1] * self.c[:-1], self.K)
-        N = self.n * self.K
-        J = sp.csc_matrix(
-            (
-                np.concatenate([blocks.ravel(), lo, up]),
-                (
-                    np.concatenate([self._block_rows, self._lo_rows, self._up_rows]),
-                    np.concatenate([self._block_cols, self._lo_cols, self._up_cols]),
-                ),
-            ),
-            shape=(N, N),
-        )
-        return D + S, D, J
+        return D + S, D, BlockTridiagonal(blocks, chi_half[1:] * self.a[1:], chi_half[:-1] * self.c[:-1])
 
 
 class CanteraSource:
@@ -163,23 +141,35 @@ class CanteraSource:
     def __call__(self, Y: Array, jacobian: bool) -> tuple[Array, Array | None]:
         gas, W = self.gas, self.W
         n, K = Y.shape
-        S = np.empty((n, K))
-        dS = np.empty((n, K, K)) if jacobian else None
+        Y = np.maximum(Y, 0.0)
+        wdot, rho = np.empty((n, K)), np.empty(n)
+        if jacobian:
+            T, cp, M = np.empty(n), np.empty(n), np.empty(n)
+            h, dwdT, dwdC = np.empty((n, K)), np.empty((n, K)), np.empty((n, K, K))
+            # Cantera's dense ddCi costs twice its sparse one.
+            ct.use_sparse(True)
+        try:
+            for j in range(n):
+                self.set_state(j, Y[j])
+                rho[j] = gas.density
+                wdot[j] = gas.net_production_rates
+                if jacobian:
+                    T[j], cp[j], M[j] = gas.T, gas.cp_mass, gas.mean_molecular_weight
+                    h[j] = gas.partial_molar_enthalpies
+                    dwdT[j] = gas.net_production_rates_ddT
+                    ddCi: Any = gas.net_production_rates_ddCi
+                    dwdC[j] = ddCi.toarray()
+        finally:
+            if jacobian:
+                ct.use_sparse(False)
+        S = W * wdot / rho[:, None]
+        if not jacobian:
+            return S, None
+        dT = -h / W / cp[:, None]
+        drho = -rho[:, None] * M[:, None] / W - rho[:, None] / T[:, None] * dT
+        dC = (Y / W)[:, :, None] * drho[:, None, :]
         diag = np.arange(K)
-        for j in range(n):
-            y = np.maximum(Y[j], 0.0)
-            self.set_state(j, y)
-            rho, T = gas.density, gas.T
-            S[j] = W * gas.net_production_rates / rho
-            if dS is None:
-                continue
-            dT = -gas.partial_molar_enthalpies / W / gas.cp_mass
-            drho = -rho * gas.mean_molecular_weight / W - rho / T * dT
-            dC = np.outer(y / W, drho)
-            dC[diag, diag] += rho / W
-            dwdC = gas.net_production_rates_ddCi
-            dwdY = (dwdC @ dC if sp.issparse(dwdC) else np.asarray(dwdC) @ dC) + np.outer(
-                gas.net_production_rates_ddT, dT
-            )
-            dS[j] = (W[:, None] * dwdY - np.outer(S[j], drho)) / rho
+        dC[:, diag, diag] += rho[:, None] / W
+        dwdY = dwdC @ dC + dwdT[:, :, None] * dT[:, None, :]
+        dS = (W[None, :, None] * dwdY - S[:, :, None] * drho[:, None, :]) / rho[:, None, None]
         return S, dS
