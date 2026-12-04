@@ -32,9 +32,6 @@ Every source runs with any Cantera mechanism.
 | `fpv` | yes | yes | yes |
 | `fpv-h` | yes | no | no |
 
-Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
-[`docs/`](docs/index.md).
-
 ## Install
 
 ```bash
