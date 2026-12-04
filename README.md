@@ -56,8 +56,6 @@ uv run ruff check . && uv run mypy
 uv run mkdocs serve                # the documentation at http://127.0.0.1:8000
 ```
 
-Figures in the documentation are light/dark SVG pairs drawn by `tools/docs/*.py`.
-
 ## Acknowledgments
 
 chemtab is inspired by [FPVgen](https://github.com/IhmeGroup/FPVgen) (written by Matthew Bonanni at FX Lab (Ihme
