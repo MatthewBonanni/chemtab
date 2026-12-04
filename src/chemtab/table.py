@@ -83,7 +83,9 @@ class Provenance:
 @dataclass
 class Table:
     """A table as plain arrays: model and thermodynamics tags, named axes, fields on subsets of them,
-    the species block, pressure (Pa; None on a P axis), model data and provenance."""
+    the species block, pressure (Pa; None on a P axis), model data and provenance. progress_adjustment:
+    the largest change of the mean C the fpv model's adjustment made at any (Z, SZ), by which
+    sum_k w_k Y_k may differ from the C its LAMBDA nodes stand for."""
 
     model: str
     thermodynamics: str
@@ -98,6 +100,7 @@ class Table:
     provenance: Provenance
     pdf: dict[str, str] = field(default_factory=dict)
     flamelets: dict[str, NDArray[Any]] = field(default_factory=dict)
+    progress_adjustment: float = 0.0
 
     def __post_init__(self) -> None:
         for name, f in self.fields.items():

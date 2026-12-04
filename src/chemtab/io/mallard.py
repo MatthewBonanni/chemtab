@@ -105,6 +105,8 @@ def write(table: Table, path: str | Path, precision: str = "float64") -> None:
         md = f.create_group("model_data")
         md.attrs["transport"] = table.transport
         md.attrs["stoichiometric_mixture_fraction"] = float(table.stoichiometric_mixture_fraction)
+        if table.progress_adjustment > 0.0:
+            md.attrs["progress_variable_adjustment"] = float(table.progress_adjustment)
         pv = md.create_group("progress_variable")
         for k, v in table.progress_variable.items():
             pv.attrs[k] = float(v)
@@ -193,6 +195,7 @@ def read(path: str | Path) -> Table:
             prov,
             {k: str(v) for k, v in md["pdf"].attrs.items()} if "pdf" in md else {},
             {k: d[()] for k, d in md["flamelets"].items()} if "flamelets" in md else {},
+            float(md.attrs.get("progress_variable_adjustment", 0.0)),
         )
 
 
@@ -338,6 +341,11 @@ def _check_model_data(f: h5py.File, p: _Problems) -> dict[str, float] | None:
     zst = md.attrs.get("stoichiometric_mixture_fraction")
     p.need(
         _is_number(zst) and 0 < float(zst) < 1, "/model_data: stoichiometric_mixture_fraction not in (0, 1)"
+    )
+    adjustment = md.attrs.get("progress_variable_adjustment", 0.0)
+    p.need(
+        _is_number(adjustment) and float(adjustment) >= 0,
+        "/model_data: progress_variable_adjustment is not a nonnegative number",
     )
     weights: dict[str, float] | None = None
     if p.need("progress_variable" in md, "/model_data/progress_variable is missing"):
@@ -510,5 +518,6 @@ def _check_progress(
         C_species = sum(w * d[i].astype(float) for w, d in Y)
         err = max(err, float(np.max(np.abs(C_species - C_bounds))))
     f32 = any(f["fields"][n].dtype == np.float32 for n in names)
-    tol = 1e-6 if f32 else 1e-9
+    adjustment = f["model_data"].attrs.get("progress_variable_adjustment", 0.0)
+    tol = (1e-6 if f32 else 1e-9) + (float(adjustment) if _is_number(adjustment) else 0.0)
     p.need(err <= tol, f"C_MIN + LAMBDA (C_MAX - C_MIN) differs from sum_k w_k Y_k by {err:.3g} > {tol:g}")

@@ -105,7 +105,8 @@ class Config:
     (chemtab.sources.SOURCES). store: the source's store path, True for the default next to the
     table, or False for none. grids: the axes with fixed grids; the others are placed to meet
     tolerance. memory_limit: the largest estimated memory of the build (GiB), which bounds the
-    placed grid.
+    placed grid. monotone_progress: whether the fpv model adjusts C to rise along the S-curve in each
+    (Z, SZ) column where it folds back (remap.adjusted); off, it orders each column by C instead.
     """
 
     mechanism: str
@@ -119,6 +120,7 @@ class Config:
     precision: str = "float64"
     tolerance: float = 1e-2
     memory_limit: float = 8.0
+    monotone_progress: bool = True
     grids: dict[str, GridInput] = field(default_factory=dict)
     pressures: tuple[float, ...] | None = None
     store: str | bool = True
@@ -228,6 +230,7 @@ def parse(text: str) -> Config:
         precision=precision,
         tolerance=table.number("tolerance", 1e-2),
         memory_limit=table.number("memory_limit", 8.0),
+        monotone_progress=table.get("monotone_progress", bool, True),
         grids=grids,
         pressures=pressures,
         store=source.get("store", (bool, str), True),

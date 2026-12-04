@@ -73,34 +73,38 @@ def _run(args: argparse.Namespace) -> int:
                     )
             else:
                 print(f"{at}{len(group)} states")
-    keys = [k for k in ("P", "heat_loss") if k in report.labels]
-    if keys:
-        _, n = np.unique(np.stack([report.labels[k] for k in keys], axis=1), axis=0, return_counts=True)
+    fields = result.table.fields
+    C_range = float(np.max(fields["C_MAX"].values) - np.min(fields["C_MIN"].values)) or 1.0
+    moved = report.adjustment > 1e-9 * C_range
+    if config.monotone_progress:
+        print(
+            f"  every flamelet kept; C adjusted to rise along the S-curve in {int(np.count_nonzero(moved))} "
+            f"of {moved.size} columns, by at most {100 * float(np.max(report.adjustment)) / C_range:.2g}% "
+            "of the range of C"
+        )
     else:
-        n = np.array([len(report.C_st)])
-    shape = [len(np.unique(report.labels[k])) if k in report.labels else 1 for k in ("P", "heat_loss")]
-    counts = n.reshape(shape)[:, ::-1][:, None, None, :]
-    if "heat_loss" not in report.labels:
-        counts = counts[..., 0]
-    if "P" not in report.labels:
-        counts = counts[0]
-    kept = counts - report.dropped
-    total = f"{n[0]}" if len(set(n.tolist())) == 1 else f"{int(np.min(n))} to {int(np.max(n))}"
-    print(
-        f"  the remap keeps {int(np.min(kept))} to {int(np.max(kept))} of {total} flamelets "
-        f"per (Z, SZ) column, median {int(np.median(kept))}"
-    )
+        print("  every flamelet kept; C not adjusted (table.monotone_progress = false): columns ordered by C")
     errors = sorted(report.interpolation_error.items(), key=lambda kv: -kv[1])
     print("  interpolation error, the largest relative to each field's range:")
     for k in range(0, len(errors), 6):
         print("    " + ", ".join(f"{name} {e:.2g}" for name, e in errors[k : k + 6]))
     off = result.off_table
     where = ", ".join(f"{k} = {v:.4g}" for k, v in off.labels.items())
-    verdict = "within" if off.passed else "NOT within"
-    print(
-        f"  off-table state at {where}: T0 within {100 * off.error:.2f}% of its "
-        f"peak, {verdict} {100 * api.OFF_TABLE_TOLERANCE:.1f}%"
-    )
+    tol = 100 * api.OFF_TABLE_TOLERANCE
+    verdict = "within" if off.within else "NOT within"
+    print(f"  off-table state at {where}: T0 within {100 * off.error:.2f}% of its peak, {verdict} {tol:.1f}%")
+    if not off.within and off.labeled <= api.OFF_TABLE_TOLERANCE:
+        print(
+            f"  FPV_FOLD: there C folds back; another state of the S-curve with its (Z, C) differs by "
+            f"{100 * off.ambiguity:.2g}% of its peak T, and the table's C is adjusted by "
+            f"{100 * off.adjustment:.2g}% of the range of C"
+        )
+        print(
+            f"  where C labels the states, within {100 * off.labeled:.2f}%; where it folds back, within "
+            f"{100 * off.excess:.2f}% of the farthest state with the same (Z, C)"
+        )
+        if off.passed:
+            print(f"  {off.cause}")
     path = args.output or config.output
     if not off.passed:
         print(f"{path} fails the off-table check: {off.cause}", file=sys.stderr)
