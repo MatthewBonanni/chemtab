@@ -1345,17 +1345,17 @@ L 344.197695 247.672938
    </g>
    <g id="legend_1">
     <g id="line2d_48">
-     <path d="M 64.732188 190.517625 
-L 77.732188 190.517625 
-L 90.732188 190.517625 
+     <path d="M 64.732188 122.854813 
+L 77.732188 122.854813 
+L 90.732188 122.854813 
 " style="fill: none; stroke: #d55e00; stroke-width: 1.8; stroke-linecap: square"/>
      <g>
-      <use xlink:href="#mf1c6867b97" x="77.732188" y="190.517625" style="fill: #d55e00; stroke: #d55e00"/>
+      <use xlink:href="#mf1c6867b97" x="77.732188" y="122.854813" style="fill: #d55e00; stroke: #d55e00"/>
      </g>
     </g>
     <g id="text_12">
      <!-- burning (38) -->
-     <g style="fill: #ece4e7" transform="translate(101.132188 195.067625) scale(0.13 -0.13)">
+     <g style="fill: #ece4e7" transform="translate(101.132188 127.404813) scale(0.13 -0.13)">
       <defs>
        <path id="Helvetica-45" d="M 369 4606 
 L 916 4606 
@@ -1543,20 +1543,20 @@ z
       <use xlink:href="#Helvetica-1b" transform="translate(450.25 0)"/>
       <use xlink:href="#Helvetica-c" transform="translate(505.859375 0)"/>
      </g>
-<text transform="translate(101.132188 195.067625)" x="0.7495" y="0" textLength="68.41" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">burning (38)</text>
+<text transform="translate(101.132188 127.404813)" x="0.7495" y="0" textLength="68.41" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">burning (38)</text>
     </g>
     <g id="line2d_49">
-     <path d="M 64.732188 209.643875 
-L 77.732188 209.643875 
-L 90.732188 209.643875 
+     <path d="M 64.732188 141.981063 
+L 77.732188 141.981063 
+L 90.732188 141.981063 
 " style="fill: none; stroke-dasharray: 6.66,2.88; stroke-dashoffset: 0; stroke: #56b4e9; stroke-width: 1.8"/>
      <g>
-      <use xlink:href="#mb579e5c823" x="77.732188" y="209.643875" style="fill: #56b4e9; stroke: #56b4e9; stroke-linejoin: miter"/>
+      <use xlink:href="#mb579e5c823" x="77.732188" y="141.981063" style="fill: #56b4e9; stroke: #56b4e9; stroke-linejoin: miter"/>
      </g>
     </g>
     <g id="text_13">
      <!-- unstable (82) -->
-     <g style="fill: #ece4e7" transform="translate(101.132188 214.193875) scale(0.13 -0.13)">
+     <g style="fill: #ece4e7" transform="translate(101.132188 146.531063) scale(0.13 -0.13)">
       <defs>
        <path id="Helvetica-4f" d="M 428 4591 
 L 991 4591 
@@ -1580,20 +1580,20 @@ z
       <use xlink:href="#Helvetica-15" transform="translate(494.734375 0)"/>
       <use xlink:href="#Helvetica-c" transform="translate(550.34375 0)"/>
      </g>
-<text transform="translate(101.132188 214.193875)" x="0.8125" y="0" textLength="74.13" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">unstable (82)</text>
+<text transform="translate(101.132188 146.531063)" x="0.8125" y="0" textLength="74.13" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">unstable (82)</text>
     </g>
     <g id="line2d_50">
-     <path d="M 64.732188 228.546688 
-L 77.732188 228.546688 
-L 90.732188 228.546688 
+     <path d="M 64.732188 160.883875 
+L 77.732188 160.883875 
+L 90.732188 160.883875 
 " style="fill: none; stroke-dasharray: 1.8,2.97; stroke-dashoffset: 0; stroke: #a99ea3; stroke-width: 1.8"/>
      <g>
-      <use xlink:href="#m3b52ca0ea1" x="77.732188" y="228.546688" style="fill: #a99ea3; stroke: #a99ea3; stroke-linejoin: miter"/>
+      <use xlink:href="#m3b52ca0ea1" x="77.732188" y="160.883875" style="fill: #a99ea3; stroke: #a99ea3; stroke-linejoin: miter"/>
      </g>
     </g>
     <g id="text_14">
      <!-- extinguished (22) -->
-     <g style="fill: #ece4e7" transform="translate(101.132188 233.096688) scale(0.13 -0.13)">
+     <g style="fill: #ece4e7" transform="translate(101.132188 165.433875) scale(0.13 -0.13)">
       <defs>
        <path id="Helvetica-5b" d="M 94 3347 
 L 822 3347 
@@ -1674,7 +1674,7 @@ z
       <use xlink:href="#Helvetica-15" transform="translate(678.171875 0)"/>
       <use xlink:href="#Helvetica-c" transform="translate(733.78125 0)"/>
      </g>
-<text transform="translate(101.132188 233.096688)" x="0.457" y="0" textLength="98.33" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">extinguished (22)</text>
+<text transform="translate(101.132188 165.433875)" x="0.457" y="0" textLength="98.33" lengthAdjust="spacingAndGlyphs" font-family="Helvetica, Arial, sans-serif" font-size="13" fill-opacity="0">extinguished (22)</text>
     </g>
    </g>
   </g>

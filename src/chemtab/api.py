@@ -28,6 +28,7 @@ from chemtab.states import StateSet, at_pressures, default_progress_variable
 from chemtab.table import Field, Provenance, Table
 
 OFF_TABLE_TOLERANCE = 0.005
+MOVED = 1e-6
 REFINEMENTS = 4
 FPV_FOLD = (
     "it misses only where C folds back along the S-curve: another state of the S-curve shares the "
@@ -39,14 +40,16 @@ FPV_FOLD = (
 
 @dataclass(frozen=True)
 class OffTable:
-    """The worst of the source's states, flamelets and those solved between two, each compared at its
-    own C with the table's lookup at S_Z = 0: its labels and largest temperature error relative to its
-    peak temperature; at its Z of largest error, the largest difference in temperature from another
+    """The source's states, flamelets and those solved between two, each compared at its own C with
+    the table's lookup at S_Z = 0: the largest temperature error relative to the state's peak
+    temperature (error), and the labels of the state that decides the check (off_table); at its Z of
+    largest error, the largest difference in temperature from another
     state of the S-curve with its (Z, C), relative to its peak (ambiguity: what C cannot tell apart),
     and the change of C the table's adjustment made there, relative to the range of C there
     (adjustment). Over every state: the largest error where C labels the state, its ambiguity within
-    OFF_TABLE_TOLERANCE (labeled), and the largest error beyond the ambiguity elsewhere (excess). And
-    what to change when it fails, or why it errs (cause)."""
+    OFF_TABLE_TOLERANCE and its C not adjusted (labeled); half the largest ambiguity, a lower bound on
+    the worst error of any (Z, C) table (bound); and by how much the largest error elsewhere exceeds
+    twice that bound (excess). And what to change when it fails, or why it errs (cause)."""
 
     labels: dict[str, float]
     error: float
@@ -54,6 +57,7 @@ class OffTable:
     ambiguity: float = 0.0
     adjustment: float = 0.0
     excess: float = 0.0
+    bound: float = 0.0
     cause: str = "refine its grid"
 
     @property
@@ -64,8 +68,8 @@ class OffTable:
     @property
     def passed(self) -> bool:
         """Whether the table is within OFF_TABLE_TOLERANCE of every state wherever C labels it, and
-        elsewhere within that of the farthest state with the same (Z, C), which no single-valued
-        (Z, C) table can tell apart from it."""
+        elsewhere within that of twice the bound: within a factor of two of the best any
+        single-valued (Z, C) table can do."""
         return self.within or (self.labeled <= OFF_TABLE_TOLERANCE and self.excess <= OFF_TABLE_TOLERANCE)
 
 
@@ -228,9 +232,21 @@ def build(
 
 
 def _worst(checks: list[OffTable]) -> OffTable:
-    """The worst of several checks, with the largest labeled error and excess of any of them."""
-    worst = max(checks, key=lambda c: c.error)
-    return replace(worst, labeled=max(c.labeled for c in checks), excess=max(c.excess for c in checks))
+    """The worst of several checks, with the largest labeled error, excess and bound of any of them."""
+    worst = max(
+        checks,
+        key=lambda c: (
+            c.labeled > OFF_TABLE_TOLERANCE,
+            c.labeled if c.labeled > OFF_TABLE_TOLERANCE else c.error,
+        ),
+    )
+    return replace(
+        worst,
+        error=max(c.error for c in checks),
+        labeled=max(c.labeled for c in checks),
+        excess=max(c.excess for c in checks),
+        bound=max(c.bound for c in checks),
+    )
 
 
 def _unseen(source: Source, states: StateSet, gas: ct.Solution) -> StateSet:
@@ -261,17 +277,18 @@ def _cause(check: OffTable, sources: list[Source], config: Config) -> str:
 
 def off_table_errors(
     extra: StateSet, gas: ct.Solution, table: Table, states: StateSet | None = None
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """At every node of every state, the error of the table's T0 at the state's own Z and C, S_Z = 0,
     its pressure on a P axis and its enthalpy on an H_NORM axis, relative to the state's peak
-    temperature; and with the table's states, the ambiguity of C there (OffTable), else zeros: two
-    arrays (n, n_points)."""
+    temperature; and with the table's states, the ambiguity of C there and the change of its C the
+    adjustment makes, relative to the range of C there (OffTable), else zeros: three arrays
+    (n, n_points)."""
     C = extra.progress(gas, table.progress_variable)
     T0 = table.fields["T0"]
     table = replace(table, fields={**table.fields, "T0": Field(T0.values, T0.axes, T0.units)})
     P = extra.pressure if "P" in table.axes else None
     H = fpv.enthalpy(gas, extra) if "H_NORM" in table.axes else None
-    error, ambiguity = np.zeros(extra.T.shape), np.zeros(extra.T.shape)
+    error, ambiguity, shift = (np.zeros(extra.T.shape) for _ in range(3))
     for i in range(len(extra)):
         h = None if H is None else H[i]
         looked_up = table.lookup("T0", extra.nodes, np.zeros_like(extra.nodes), C[i], P, h)
@@ -279,27 +296,28 @@ def off_table_errors(
         group = None if states is None else _group(extra, i, states)
         if group is not None:
             ambiguity[i] = _ambiguity(extra, i, C[i], group, gas, table)
-    return error, ambiguity
+            shift[i] = _shifts(extra, i, C[i], group, gas, table)
+    return error, ambiguity, shift
 
 
 def off_table(extra: StateSet, gas: ct.Solution, table: Table, states: StateSet | None = None) -> OffTable:
-    """The worst of the states by off_table_errors, with its labels (and P on a P axis); with the
-    table's states, also the largest error of any state only at the Z where C labels it, and the
-    worst's ambiguity and adjustment at the Z of its largest error (OffTable)."""
-    error, ambiguity = off_table_errors(extra, gas, table, states)
-    i, j = np.unravel_index(int(np.argmax(error)), error.shape)
+    """The states' largest error by off_table_errors and, with the table's states, the rest of
+    OffTable; the labels (and P on a P axis), ambiguity and adjustment are those of the state that
+    decides the check: the worst where C labels it when that misses OFF_TABLE_TOLERANCE, which a grid
+    or closer levels can fix, else the worst."""
+    error, ambiguity, shift = off_table_errors(extra, gas, table, states)
+    fold = (ambiguity > OFF_TABLE_TOLERANCE) | (shift > MOVED)
+    labeled = float(np.max(error[~fold], initial=0.0))
+    decisive = np.where(~fold, error, -1.0) if labeled > OFF_TABLE_TOLERANCE else error
+    i, j = np.unravel_index(int(np.argmax(decisive)), error.shape)
     labels = {k: float(v[i]) for k, v in extra.labels.items()}
     if "P" in table.axes:
         labels["P"] = extra.pressure
-    fold = ambiguity > OFF_TABLE_TOLERANCE
-    labeled = float(np.max(error[~fold], initial=0.0))
-    excess = float(np.max((error - ambiguity)[fold], initial=0.0))
-    check = OffTable(labels, float(error[i, j]), labeled, float(ambiguity[i, j]), excess=excess)
-    group = None if states is None else _group(extra, int(i), states)
-    if group is None:
-        return check
-    C = extra.progress(gas, table.progress_variable)[i]
-    return replace(check, adjustment=_adjustment(extra, int(i), C, group, gas, table, int(j)))
+    bound = 0.5 * float(np.max(ambiguity))
+    excess = max(0.0, float(np.max(error[fold], initial=0.0)) - 2.0 * bound)
+    return OffTable(
+        labels, float(np.max(error)), labeled, float(ambiguity[i, j]), float(shift[i, j]), excess, bound
+    )
 
 
 def _group(extra: StateSet, i: int, states: StateSet) -> StateSet | None:
@@ -360,17 +378,22 @@ def _ambiguity(
     return np.asarray(gap.max(axis=0) / np.max(extra.T[i]))
 
 
-def _adjustment(
-    extra: StateSet, i: int, C: NDArray[np.float64], group: StateSet, gas: ct.Solution, table: Table, j: int
-) -> float:
-    """The change of state i's C at node j that the adjustment of C along the S-curve (remap.adjusted)
-    makes, relative to the range of C there."""
+def _shifts(
+    extra: StateSet, i: int, C: NDArray[np.float64], group: StateSet, gas: ct.Solution, table: Table
+) -> NDArray[np.float64]:
+    """At each node, the change of state i's C that the adjustment of C along the S-curve
+    (remap.adjusted) makes among group's states, relative to the range of C there; zeros for a table
+    built without it."""
+    out = np.zeros(len(extra.nodes))
     if table.progress_adjustment == 0.0:
-        return 0.0
+        return out
     both, k = _with(group, extra, i)
-    c = both.progress(gas, table.progress_variable)[:, j]
-    span = float(np.max(c) - np.min(c))
-    return float(abs(adjusted(c)[k] - C[j]) / span) if span > 0 else 0.0
+    c = both.progress(gas, table.progress_variable)
+    for j in range(len(extra.nodes)):
+        span = float(np.max(c[:, j]) - np.min(c[:, j]))
+        if span > 0:
+            out[j] = abs(adjusted(c[:, j])[k] - C[j]) / span
+    return out
 
 
 def extinction(states: StateSet) -> tuple[float, float]:

@@ -416,13 +416,22 @@ def place(
         over = _over(manifolds, refined, memory_limit)
         if over is not None:
             if log is not None:
-                log(f"the next grid, {over}: the error stays at {largest:.2g}")
+                log(f"the next grid, {over}: the error stays at {largest:.2g}, {_where(axes, errors)}")
             return Placed(axes, tables, errors, iteration)
         axes = refined
     raise ValueError(
         f"the interpolation error is {errors.largest(controlled):.3g} after {max_iterations} iterations, "
         f"above the tolerance {tolerance:g}"
     )
+
+
+def _where(axes: Mapping[str, Array], errors: Errors) -> str:
+    """The interval of each axis where its error along that axis alone is largest."""
+    parts = []
+    for a in AXES:
+        k = int(np.argmax(errors.intervals[a]))
+        parts.append(f"{a} {axes[a][k]:.3g} to {axes[a][k + 1]:.3g} ({errors.intervals[a][k]:.2g})")
+    return "largest in " + ", ".join(parts)
 
 
 def _split_on(x: Array, parts: NDArray[np.int64], source: Array) -> Array:

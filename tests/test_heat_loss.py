@@ -51,8 +51,9 @@ def test_levels_hold_their_enthalpy(result: api.Result) -> None:
 
 def test_table_on_an_enthalpy_axis(result: api.Result, tmp_path: Path) -> None:
     """The levels are the H_NORM nodes, 1 - f / f_max; each level's burning flamelets are looked up
-    at their own enthalpy and not at the adiabatic one; the written table conforms to the format,
-    which Mallard does not read yet."""
+    at their own enthalpy and not at the adiabatic one; the off-table check misses only where C folds
+    back, at the deepest level (FPV_FOLD); the written table conforms to the format, which Mallard
+    does not read yet."""
     table, states = result.table, result.states
     gas = ct.Solution("h2o2.yaml")
     assert list(table.axes) == ["Z", "SZ", "H_NORM", "LAMBDA"] and table.model == "fpv-h"
@@ -70,7 +71,9 @@ def test_table_on_an_enthalpy_axis(result: api.Result, tmp_path: Path) -> None:
         here = table.lookup("T0", group.nodes, zeros, C, H=h)
         there = table.lookup("T0", group.nodes, zeros, C, H=adiabatic)
         assert np.max(np.abs(here - T)) < 0.01 * T.max() < np.max(np.abs(there - T))
-    assert result.off_table.passed
+    off = result.off_table
+    assert off.labeled <= api.OFF_TABLE_TOLERANCE and off.cause == api.FPV_FOLD
+    assert off.labels["heat_loss"] == LEVELS[-1] and off.adjustment > 0.0
     path = tmp_path / "h.h5"
     mallard.write(table, path)
     assert mallard.check(path) == [] and mallard.unread(path) == ["the fpv-h model"]

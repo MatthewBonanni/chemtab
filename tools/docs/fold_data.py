@@ -99,7 +99,8 @@ def main() -> None:
     controlled = [n for n in controlled if n not in ("H_MIN", "H_MAX")]
     rows, worst_fields = [], dict.fromkeys(controlled, 0.0)
     for extra in sets:
-        error, ambiguity = api.off_table_errors(extra, gas, table, states)
+        error, ambiguity, shift = api.off_table_errors(extra, gas, table, states)
+        fold = (ambiguity > api.OFF_TABLE_TOLERANCE) | (shift > api.MOVED)
         for i in range(len(extra)):
             j = int(np.argmax(error[i]))
             rows.append(
@@ -111,12 +112,9 @@ def main() -> None:
                     "error": float(error[i, j]),
                     "Z": float(extra.nodes[j]),
                     "ambiguity": float(ambiguity[i, j]),
-                    "labeled": float(np.max(error[i][ambiguity[i] <= api.OFF_TABLE_TOLERANCE], initial=0.0)),
-                    "labeled_Z": float(
-                        extra.nodes[
-                            np.argmax(np.where(ambiguity[i] <= api.OFF_TABLE_TOLERANCE, error[i], -1.0))
-                        ]
-                    ),
+                    "labeled": float(np.max(error[i][~fold[i]], initial=0.0)),
+                    "labeled_Z": float(extra.nodes[np.argmax(np.where(~fold[i], error[i], -1.0))]),
+                    "fold": bool(fold[i, j]),
                     "profile": error[i],
                 }
             )
@@ -124,7 +122,7 @@ def main() -> None:
             worst_fields[name] = max(worst_fields[name], e)
     errors = np.array([r["error"] for r in rows])
     tol = api.OFF_TABLE_TOLERANCE
-    fold = np.array([r["ambiguity"] > tol for r in rows])
+    fold = np.array([r["fold"] for r in rows])
     sizes = " x ".join(str(len(a.nodes)) for a in table.axes.values())
     adjustment = result.report.adjustment
     C_range = float(np.max(table.fields["C_MAX"].values) - np.min(table.fields["C_MIN"].values))
@@ -132,7 +130,8 @@ def main() -> None:
     off = result.off_table
     print(
         f"  check: {100 * off.error:.3g}% at {off.labels}, labeled {100 * off.labeled:.3g}%, "
-        f"excess {100 * off.excess:.3g}%, passed {off.passed}, cause {off.cause}"
+        f"excess {100 * off.excess:.3g}%, bound {100 * off.bound:.3g}%, passed {off.passed}, "
+        f"cause {off.cause}"
     )
     print(
         f"  T error, % of peak: worst {100 * errors.max():.3g}, median {100 * np.median(errors):.3g}, "

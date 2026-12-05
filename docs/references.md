@@ -1,9 +1,5 @@
 # References
 
-R. E. Barlow, D. J. Bartholomew, J. M. Bremner and H. D. Brunk. *Statistical Inference under Order
-Restrictions: The Theory and Application of Isotonic Regression*. Wiley (1972).
-{: #barlow1972 }
-
 R. W. Bilger, S. H. Stårner and R. J. Kee. On reduced mechanisms for methane-air combustion in
 nonpremixed flames. *Combustion and Flame* 80 (1990) 135-149.
 {: #bilger1990 }

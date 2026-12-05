@@ -21,7 +21,7 @@ from chemtab.grids import Grid
 from chemtab.io import mallard
 from chemtab.mechanism import Stream
 from chemtab.pdf import beta_weights
-from chemtab.remap import SLOPE, adjusted, remap
+from chemtab.remap import adjusted, remap
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
 from chemtab.states import StateSet
@@ -84,24 +84,21 @@ def test_remap_consistent_where_C_rises_along_the_s_curve() -> None:
     np.testing.assert_allclose(r.fields["F"], 3.0 * C_nodes + 2.0, rtol=0, atol=1e-14)
 
 
-def test_adjusted_C_is_the_nearest_increasing_sequence() -> None:
-    """Where C folds back along the S-curve, the adjustment is the isotonic regression of C with a least
-    rise SLOPE (range) |dC| / (total variation) per step: C itself where it rises, the pool of a fold at
-    the mean of C - D, every step rising at least that much, the bounds C's own, and no other such
-    sequence nearer."""
-    c = np.array([0.0, 0.1, 0.3, 0.2, 0.25, 0.5, 1.0])
-    D = SLOPE * np.concatenate([[0.0], np.cumsum(np.abs(np.diff(c)))]) / np.sum(np.abs(np.diff(c)))
+def test_adjusted_C_changes_only_the_values_another_flamelet_shares() -> None:
+    """Where C folds back along the S-curve, the adjustment changes exactly the flamelets whose C
+    another one shares (a larger C before them or a smaller after), to between C's monotone envelopes;
+    the rest keep their C, every step rises, and the bounds are C's own."""
+    c = np.array([0.0, 0.1, 0.18, 0.3, 0.2, 0.25, 0.5, 1.0])
     fit = adjusted(c)
-    np.testing.assert_allclose(fit[2:5] - D[2:5], np.mean(c[2:5] - D[2:5]), atol=1e-15)
-    np.testing.assert_allclose(np.delete(fit, [2, 3, 4]), np.delete(c, [2, 3, 4]), atol=1e-15)
-    assert np.all(np.diff(fit) >= np.diff(D) * (1 - 1e-12))
-    assert fit[0] == c.min() and fit[-1] == c.max()
-    rng = np.random.default_rng(7)
-    for _ in range(200):
-        other = np.maximum.accumulate(fit - D + rng.normal(scale=0.01, size=len(c))) + D
-        assert np.sum((other - c) ** 2) >= np.sum((fit - c) ** 2) - 1e-15
+    shared = np.array([False, False, False, True, True, True, False, False])
+    np.testing.assert_array_equal(fit[~shared], c[~shared])
+    assert np.all(fit[shared] != c[shared])
+    upper, lower = np.maximum.accumulate(c), np.minimum.accumulate(c[::-1])[::-1]
+    assert np.all((fit >= lower - 1e-15) & (fit <= upper + 1e-15))
+    assert np.all(np.diff(fit) > 0) and fit[0] == c.min() and fit[-1] == c.max()
     rising = np.array([0.0, 0.0, 0.1, 0.4, 0.4, 0.9])
     np.testing.assert_array_equal(adjusted(rising), rising)
+    np.testing.assert_allclose(adjusted(c + 1e-9 * np.sin(np.arange(len(c)))), fit, atol=1e-8)
 
 
 def test_remap_keeps_every_flamelet_of_a_folded_column() -> None:

@@ -100,33 +100,29 @@ of the S-curve, becomes the coordinate. For that, \(\tilde C\) must rise along t
 column. Where it does not, chemtab replaces the column's \(\tilde C\) by the nearest sequence that
 does, and keeps every flamelet.
 
-**The adjustment.** Let \(c_1, \dots, c_n\) be the column's \(\tilde C\) in S-curve order, with
-range \(R = \max c - \min c\) and total variation \(V = \sum_k |c_{k+1} - c_k|\). The adjusted
-\(\hat c\) minimizes
+**The adjustment.** Let \(c_1, \dots, c_n\) be the column's \(\tilde C\) in S-curve order. A
+flamelet's \(c_k\) is *shared* when another flamelet of the column has it too: when some flamelet
+before it has a larger \(c\), or some flamelet after it a smaller one. Only shared values change. The
+upper envelope \(U_k = \max_{j \le k} c_j\) and the lower envelope \(L_k = \min_{j \ge k} c_j\) are
+both nondecreasing, \(L_k \le c_k \le U_k\), and both equal \(c_k\) exactly where it is not shared.
+The adjusted value is
 
 \[
-\sum_{k=1}^{n} (\hat c_k - c_k)^2
-\quad\text{subject to}\quad
-\hat c_{k+1} - \hat c_k \ge \varepsilon \frac{R}{V} |c_{k+1} - c_k|,
-\qquad \min c \le \hat c_k \le \max c,
+\hat c_k = (1 - \varepsilon)\, \frac{U_k + L_k}{2} + \varepsilon\, \ell_k,
 \]
 
-with \(\varepsilon\) = 0.1. With \(D_k\) the least rise accumulated to flamelet \(k\), the
-substitution \(\hat c = D + y\) turns this into the isotonic regression of \(c - D\): the
-nondecreasing \(y\) nearest \(c - D\), which pool-adjacent-violators finds exactly
-([Barlow et al., 1972](../references.md#barlow1972)), clipped to the bounds. Its properties are the
-ones a table needs:
+where \(\ell_k\) rises linearly, in proportion to \(|c_{k+1} - c_k|\), between the unshared
+neighbors of the run of shared flamelets \(k\) belongs to, and \(\varepsilon\) = 0.1. Its
+properties are the ones a table needs:
 
-- where \(c\) rises, \(\hat c = c\) exactly, since \(R \le V\): the adjustment changes only
-  columns where \(C\) folds back, and there only the flamelets of the fold and the pool around it;
-- every flamelet keeps a distinct \(\hat c\) unless it shares \(c\) with its neighbor, so the
-  table passes through each of them;
-- \(\hat c\) is the Euclidean projection of \(c\) onto a convex set, so it changes continuously
-  with \(c\), from column to column: no flamelet is kept in one column and dropped in the next;
-- the bounds are \(C\)'s own, so \(C_{\min} \ge 0\).
+- a flamelet whose \(C\) no other flamelet shares keeps it exactly; the adjustment changes only the
+  folded states and the partners they share \(C\) with, each by at most the depth of its fold;
+- every step of \(\hat c\) rises where \(c\) changes, so the table passes through every flamelet;
+- maxima and minima are continuous, so \(\hat c\) changes continuously from column to column: no
+  flamelet is kept in one column and dropped in the next;
+- \(\hat c\) stays within \(C\)'s own bounds, so \(C_{\min} \ge 0\).
 
-\(\varepsilon\) sets how steeply the table crosses a fold: a pool of flamelets spans at least
-\(\varepsilon R\) times its share of the total variation in \(\hat c\). Only \(C\) changes;
+\(\varepsilon\) sets how steeply the table crosses a fold. Only \(C\) changes;
 every other field of every flamelet is the flamelet's. The column's least and largest \(\hat c\)
 are \(C_{\min}\) and \(C_{\max}\), and
 
@@ -145,8 +141,9 @@ the most burning flamelet.
 
 Example, the `ch4-air` preset at \(Z = 0.718\), \(S_Z = 0\), the column where \(C\) folds back
 most. Left: \(C\) of every flamelet against its position along the S-curve (the arc length of its
-temperature profile, normalized), and the adjusted \(C\). Along the unstable branch from its low-\(\chi_{st}\)
-end \(C\) falls before it rises; the pool replaces that stretch, and \(C\) is unchanged elsewhere.
+temperature profile, normalized), and the adjusted \(C\). Along the unstable branch from its
+low-\(\chi_{st}\) end \(C\) falls before it rises; only the flamelets whose \(C\) another shares
+change, and \(C\) is unchanged elsewhere.
 Right: the temperature there against \(C\). The S-curve doubles back; the table, single-valued in
 \(C\), crosses the fold steeply.
 
@@ -180,10 +177,10 @@ The off-table check measures the table against every state of the source at its 
 every flamelet, whose \(C\) the adjustment may have moved, and the flamelets solved between every
 two neighbors. It reports the worst error, and, at that state, its ambiguity and the adjustment of
 \(C\). It passes when every state is within 0.5% of its peak temperature, or when the states are
-within 0.5% wherever \(C\) labels them (ambiguity at most 0.5%) and, where it does not, within 0.5%
-of their ambiguity: no further from them than the farthest state that shares their \((Z, C)\).
-The second case is the single-valuedness limit (`FPV_FOLD`): `run` says so, with the sizes, and that
-no grid fixes it.
+within 0.5% wherever \(C\) labels them (ambiguity at most 0.5% and \(C\) not adjusted) and, where it
+does not, within 0.5% of twice the lower bound: within a factor of two of the best any \((Z, C)\)
+table can do. The second case is the single-valuedness limit (`FPV_FOLD`): `run` says so, with the
+sizes, and that no grid fixes it.
 
 ![The off-table check's error over Z and chi_st for the ch4-air preset](../images/fold-error-light.svg#gh-light-mode-only)
 ![The off-table check's error over Z and chi_st for the ch4-air preset](../images/fold-error-dark.svg#gh-dark-mode-only)
@@ -192,18 +189,22 @@ Example, the `ch4-air` preset: the temperature error of every state of the check
 \(C\), \(S_Z = 0\), over \(Z\) and \(\chi_{st}\), for the burning branch (left, the flamelets
 and the states between them) and the unstable branch (right); the line is 0.5%.
 
-**Example: the `ch4-air` preset** (FFCM-2, 201 nodes, every one of its 142 flamelets kept). The
-check measures 260 states. The burning branch is within 0.08%. On the unstable branch, 152 of 163
-states miss by more than 0.5%, up to 12.1% (the flamelet at \(\chi_{st}\) = 0.014 1/s, at
-\(Z = 0.097\)), median 1.8% over all states. The misses span the unstable branch below about 4 1/s
-and \(Z\) from 0.02 to 0.95, not only the rich side. The largest ambiguity is also 12.1%: no
-\((Z, C)\) table can miss this S-curve by less than 6.1% somewhere. The adjustment moves \(C\) by
-up to 7.5% of its range. Where \(C\) labels the states the table misses by up to 1.1%, and where it
-does not, by up to 0.7% beyond the ambiguity, so the check fails. The grid's placement also stops at
-the memory limit, at 296 × 170 × 547 nodes and an interpolation error of 0.025 (\(Y_{CO}\)), on the
-lean side near \(Z_{st}\) where \(C\) barely changes along the unstable branch between 0.3 and 0.4
-1/s. These numbers are this mixture's, mechanism's and progress variable's; another progress
-variable may fold less.
+**Example: the `ch4-air` preset** (FFCM-2, 201 nodes, every one of its 142 flamelets kept).
+**Its unstable branch below about 4 1/s carries an irreducible error of about 6% of the peak
+temperature for any \((Z, C)\) table with this progress variable**: its largest ambiguity is 12.4%,
+so no single-valued table can miss it by less than 6.2% somewhere, whatever its grid or adjustment.
+The check measures 260 states. Every unstable state misses by more than 0.5%, up to 10.8% (at
+\(\chi_{st}\) = 0.029 1/s, \(Z = 0.099\)), median 2.3% over all states; the misses span \(Z\) from
+0.02 to 0.95, not only the rich side. 14 burning states near extinction miss by up to 0.6%, where
+\(C\) folds back by 0.9%. The adjustment moves \(C\) by up to 8% of its range. Every state where
+\(C\) folds back is within twice the lower bound. Where \(C\) labels the states, all but one are
+within 0.5%; that one misses by 0.6% (at \(Z = 0.058\), \(\chi_{st}\) = 0.053 1/s), so the check
+fails. The grid's placement there stops at the memory limit, at 295 × 170 × 543 nodes and an
+interpolation error of 0.025 (\(Y_{CO}\)), worst in intervals already 0.001 wide in \(\Lambda\) and
+0.0002 in \(Z\) near \(Z_{st}\): along the unstable branch between 0.3 and 0.4 1/s, \(C\) there
+barely changes from one flamelet to the next while \(T\) and \(Y_{CO}\) do, so the table is nearly
+discontinuous in \(C\), and the place where it jumps moves with \(Z\) and \(S_Z\). These numbers are
+this mixture's, mechanism's and progress variable's; another progress variable may fold less.
 
 At 0.5 atm the same preset's unstable branch also folds back in \(\chi_{st}\), near 0.134 1/s, as its
 reaction zone moves from \(Z = 0.044\) to 0.032. \(C\) does not rise through that stretch at 187
@@ -211,6 +212,5 @@ of the 199 interior \(Z\) nodes, and the adjustment moves it there by up to 5.5%
 range (13% anywhere). The check fails the same way: 264 of 347 states over 0.5%, up to 12.5%, a lower
 bound of 6.2% for any \((Z, C)\) table, 1.4% where \(C\) labels the states.
 
-The `h2-air` preset (201 nodes) has no fold the check sees: its largest ambiguity is 0.08%, the
-adjustment moves \(C\) by at most 0.2% of its range, and every one of its 279 states is within
-0.34%.
+The `h2-air` preset (201 nodes) barely folds: its largest ambiguity is 0.1%, the adjustment moves
+\(C\) by at most 0.18% of its range, and every one of its 279 states is within 0.33%.

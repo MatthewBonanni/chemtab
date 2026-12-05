@@ -100,8 +100,9 @@ def _run(args: argparse.Namespace) -> int:
             f"{100 * off.adjustment:.2g}% of the range of C"
         )
         print(
-            f"  where C labels the states, within {100 * off.labeled:.2f}%; where it folds back, within "
-            f"{100 * off.excess:.2f}% of the farthest state with the same (Z, C)"
+            f"  no (Z, C) table can miss this S-curve by less than {100 * off.bound:.2g}% somewhere; where C "
+            f"labels the states, within {100 * off.labeled:.2f}%; elsewhere {100 * off.excess:.2f}% beyond "
+            "twice that"
         )
         if off.passed:
             print(f"  {off.cause}")
