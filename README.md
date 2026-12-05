@@ -32,9 +32,6 @@ Every source runs with any Cantera mechanism.
 | `fpv` | yes | yes | yes |
 | `fpv-h` | yes | no | no |
 
-Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
-[`docs/`](docs/index.md).
-
 ## Install
 
 ```bash
@@ -58,8 +55,6 @@ uv run pytest                      # tests, docstring coverage and a strict docs
 uv run ruff check . && uv run mypy
 uv run mkdocs serve                # the documentation at http://127.0.0.1:8000
 ```
-
-Figures in the documentation are light/dark SVG pairs drawn by `tools/docs/*.py`.
 
 ## Acknowledgments
 
