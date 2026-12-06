@@ -27,6 +27,10 @@ from chemtab.states import StateSet, Streams, join
 
 Array = NDArray[np.float64]
 
+SOLVER_VERSION = 1
+"""The solver's version in the flamelet store's key: bumped by every change to the solver that alters
+the states it solves, so that a store written before such a change is not reused."""
+
 
 @dataclass(frozen=True)
 class CounterflowZspaceSource:
@@ -101,6 +105,7 @@ class CounterflowZspaceSource:
         """Everything that determines the S-curve: the flamelet store's key."""
         settings = {
             "source": "counterflow_zspace",
+            "solver_version": SOLVER_VERSION,
             "mechanism_sha256": mechanism_sha256,
             "cantera": ct.__version__,
             "fuel": {"X": dict(self.fuel.X), "T": self.fuel.T},

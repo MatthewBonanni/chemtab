@@ -113,6 +113,16 @@ def test_builds_reuse_the_store_and_table_options_keep_its_key(
         assert len([k for k in f if isinstance(f[k], h5py.Group)]) == 2
 
 
+def test_a_change_of_solver_version_changes_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    src = parse(SMALL).source
+    gas = ct.Solution("h2o2.yaml")
+    before = src.curve(gas, "sha", None).problem
+    key = FlameletStore.curve
+    old = key(FlameletStore.__new__(FlameletStore), src.settings(before, "sha")).key
+    monkeypatch.setattr(source, "SOLVER_VERSION", source.SOLVER_VERSION + 1)
+    assert key(FlameletStore.__new__(FlameletStore), src.settings(before, "sha")).key != old
+
+
 def test_run_stores_next_to_the_table_unless_told_otherwise(tmp_path: Path) -> None:
     config = parse(SMALL)
     out = tmp_path / "h2.h5"
