@@ -85,9 +85,14 @@ def _run(args: argparse.Namespace) -> int:
     else:
         print("  every flamelet kept; C not adjusted (table.monotone_progress = false): columns ordered by C")
     errors = sorted(report.interpolation_error.items(), key=lambda kv: -kv[1])
-    print("  interpolation error, the largest relative to each field's range:")
-    for k in range(0, len(errors), 6):
-        print("    " + ", ".join(f"{name} {e:.2g}" for name, e in errors[k : k + 6]))
+    for heading, controlling in (
+        ("interpolation error, the largest relative to each field's range:", True),
+        ("not controlling the grid's placement:", False),
+    ):
+        listed = [(n, e) for n, e in errors if (n in report.controlled) == controlling]
+        print(f"  {heading}")
+        for k in range(0, len(listed), 6):
+            print("    " + ", ".join(f"{name} {e:.2g}" for name, e in listed[k : k + 6]))
     off = result.off_table
     where = ", ".join(f"{k} = {v:.4g}" for k, v in off.labels.items())
     tol = 100 * api.OFF_TABLE_TOLERANCE

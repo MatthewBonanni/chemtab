@@ -37,9 +37,11 @@ solving the S-curve on 201 nodes in Z with h2o2.yaml
   extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
   every flamelet kept; C adjusted to rise along the S-curve in 3201 of 6394 columns, by at most 0.2% of the range of C
   interpolation error, the largest relative to each field's range:
-    T_A 0.92, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.0056, GAMMA0 0.0043, E0 0.004
-    KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0021, OMEGA_C 0.002, HRR 0.0018
-    CP 0.0017, RHO0 0.0017, R 0.00068, C_MAX 0.00062, Y_H2O 0.00062, C_MIN 0
+    GAMMA0 0.0043, E0 0.004, KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0021
+    OMEGA_C 0.002, HRR 0.0018, CP 0.0017, RHO0 0.0017, R 0.00068, C_MAX 0.00062
+    Y_H2O 0.00062, C_MIN 0
+  not controlling the grid's placement:
+    T_A 0.92, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.0056
   off-table state at chi_st = 1.08, branch = 1: T0 within 0.34% of its peak, within 0.5%
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
@@ -102,6 +104,15 @@ with none inside is split at the split points themselves, since at \(S_Z > 0\) t
 past the flamelet nodes on either side. When 4 iterations have not lowered the error by a tenth,
 `run` stops and says the error stalls. The exponents `T_A` and `A_*` are reported but not controlled: they change abruptly where the source
 vanishes and would refine the grid without end.
+
+Mass fractions control the placement only for the species `table.species` names and those of the
+progress variable. With `species = "all"`, every species is stored, but only the progress variable's
+control the grid: minor species such as H<sub>2</sub>O<sub>2</sub> or the C<sub>3</sub> and
+C<sub>4</sub> intermediates of FFCM-2 vary steeply between neighboring flamelets in \(C\), so their
+error falls slowly and would refine the grid to the memory limit. `run` reports their error with the
+exponents'. A named species whose range on the flamelets is below 10<sup>-12</sup>, round-off of a
+species the streams lack (helium and argon in `ch4-air`), has no range to measure the tolerance
+against and does not control the grid either.
 
 ![The nodes of each axis of the h2-air table at each iteration of the grid's placement](../images/grid-placement-light.svg#gh-light-mode-only)
 ![The nodes of each axis of the h2-air table at each iteration of the grid's placement](../images/grid-placement-dark.svg#gh-dark-mode-only)
@@ -197,7 +208,7 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `table.model` | what the table tabulates: `"fpv"`, or `"fpv-h"` with [heat loss](#heat-loss) | `"fpv"` |
 | `table.progress_variable` | weights of the species' mass fractions in \(C\) | `{ H2O = 1 }` without carbon, `{ CO2 = 1, CO = 1, H2O = 1, H2 = 1 }` with carbon |
 | `table.output` | the table's path | required |
-| `table.species` | mass fractions stored for output, a list or `"all"`; the progress variable's species are always stored | `[]` |
+| `table.species` | mass fractions stored for output, a list or `"all"`; the progress variable's species are always stored; with `"all"`, only the progress variable's control the grid ([the table's grid](#the-tables-grid)) | `[]` |
 | `table.precision` | `"float64"` or `"float32"` for the fields; axes stay float64 | `"float64"` |
 | `table.tolerance` | largest interpolation error of each field but the exponents, relative to its range ([the table's grid](#the-tables-grid)) | 0.01 |
 | `table.memory_limit` | the largest memory the build's grid may need, estimated (GiB) ([the table's grid](#the-tables-grid)) | 8 |

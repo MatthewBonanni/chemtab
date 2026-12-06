@@ -6,6 +6,7 @@ import hashlib
 import shutil
 from pathlib import Path
 
+import cantera as ct
 import h5py
 import numpy as np
 import pytest
@@ -102,6 +103,13 @@ def test_run_writes_a_valid_table_with_its_provenance(run_h2: tuple[Path, api.Re
     assert axes["LAMBDA"].grid == "error-controlled"
     assert main(["check", str(out)]) == 0
     assert main(["info", str(out)]) == 0
+
+
+def test_all_species_are_stored_and_only_the_progress_variable_s_control_the_grid() -> None:
+    result = api.build(parse(SMALL.replace('species = ["OH", "H2O"]', 'species = "all"')))
+    assert result.table.species == ct.Solution("h2o2.yaml").species_names
+    species = [n for n in result.report.controlled if n.startswith("Y_")]
+    assert species == ["Y_H2O"] and "T0" in result.report.controlled
 
 
 def test_table_spans_all_three_branches(run_h2: tuple[Path, api.Result]) -> None:
