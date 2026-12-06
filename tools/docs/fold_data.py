@@ -26,7 +26,6 @@ from sources_data import short
 from chemtab import api, fpv, remap
 from chemtab.config import PRESETS, parse
 from chemtab.manifold import state_fields
-from chemtab.remap import adjusted
 from chemtab.solvers.counterflow_zspace import BURNING, UNSTABLE
 from chemtab.states import StateSet
 
@@ -239,10 +238,11 @@ def main() -> None:
     s = np.concatenate([[0.0], np.cumsum(np.sqrt(np.mean(np.diff(T_rel, axis=0) ** 2, axis=1)))])
     s /= s[-1]
     span = C.max(axis=0) - C.min(axis=0)
-    gap = np.zeros(len(ordered.nodes))
+    fitted = np.array(C)
     for j in range(len(ordered.nodes)):
-        if span[j] > 0:
-            gap[j] = np.max(np.abs(adjusted(C[:, j]) - C[:, j])) / span[j]
+        order, fit, _ = remap.plan(C[:, j], ordered.T[:, j])
+        fitted[order, j] = fit
+    gap = np.max(np.abs(fitted - C), axis=0) / np.where(span > 0, span, 1.0)
     j = int(np.argmax(gap))
     Z_st = ordered.streams.Z_st if ordered.streams is not None else 0.5
     data = {
@@ -257,7 +257,7 @@ def main() -> None:
         "column": {
             "Z": short(ordered.nodes[j]),
             "C": short(C[:, j]),
-            "adjusted": short(adjusted(C[:, j])),
+            "adjusted": short(fitted[:, j]),
             "s": short(s),
             "branch": [int(b) for b in ordered.labels["branch"]],
             "T": short(ordered.T[:, j]),

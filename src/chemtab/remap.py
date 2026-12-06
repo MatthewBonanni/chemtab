@@ -3,7 +3,9 @@
 At each (Z, SZ) the flamelets, in the order of the S-curve, must have increasing mean C for C to be a
 coordinate. Where C folds back, only the values another flamelet of the column shares are changed
 (adjusted): to the mean of C's upper and lower monotone envelopes along the S-curve, with a small rise
-in proportion to C's own change, within C's own bounds.
+in proportion to C's own change, within C's own bounds. A run of shared values at either end of the
+column whose sides agree in temperature, within TOLERANCE of it, is instead ordered by its true C
+(agreeing), which moves no C, so that the column keeps the S-curve's least and largest C.
 Every flamelet is kept. The adjusted C between C_MIN and C_MAX become
 LAMBDA = (C - C_MIN) / (C_MAX - C_MIN), and every field is interpolated linearly in the adjusted C, so
 that sum_k w_k Y_k at a node differs from C_MIN + LAMBDA (C_MAX - C_MIN) by at most the adjustment.
@@ -22,6 +24,7 @@ Array = NDArray[np.float64]
 
 SLOPE = 0.1
 LABELED = 1e-9
+TOLERANCE = 0.005
 
 
 def moved(c: Array, fit: Array) -> NDArray[np.bool_]:
@@ -70,6 +73,59 @@ def adjusted(c: Array, slope: float | None = None) -> Array:
     return np.asarray(out)
 
 
+def _runs(c: Array) -> list[tuple[int, int]]:
+    """The runs [a, b) of the values of c (n,) another value shares: those with a larger value before
+    them or a smaller one after."""
+    upper = np.maximum.accumulate(c)
+    lower = np.minimum.accumulate(c[::-1])[::-1]
+    shared = (upper > c) | (lower < c)
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], shared.astype(np.int8), [0]])))
+    return list(zip(edges[::2].tolist(), edges[1::2].tolist(), strict=True))
+
+
+def agree(c: Array, T: Array, tolerance: float) -> bool:
+    """Whether the curve (c, T), piecewise linear, is single-valued in c to within a fraction tolerance
+    of T: at each of its points, every segment of it that reaches the point's c does so within
+    tolerance times the point's T."""
+    if float(np.max(T) - np.min(T)) <= tolerance * float(np.min(T)):
+        return True
+    a, b = c[:-1, None] - c[None, :], c[1:, None] - c[None, :]
+    crosses = (a * b <= 0.0) & (a != b)
+    w = np.where(crosses, a / np.where(a != b, a - b, 1.0), 0.0)
+    T_root = T[:-1, None] + w * (T[1:, None] - T[:-1, None])
+    return bool(np.all(np.where(crosses, np.abs(T_root - T[None, :]), 0.0) <= tolerance * T[None, :]))
+
+
+def agreeing(c: Array, T: Array | None) -> tuple[NDArray[np.intp], NDArray[np.bool_]]:
+    """The order of the flamelets c (n,) along which a column is remapped, and which places of it lie
+    in a reordered run: the S-curve's order, with a run of shared values at either end of the column
+    whose sides agree in T (agree, within TOLERANCE times T, with the run's unshared neighbor) ordered
+    by its true C, so that adjusted moves none of it. Averaged, such a run would move the column's
+    least or largest C off the S-curve's, and the states beyond it would be looked up at the bound, at
+    another state's T; within the column, the adjustment keeps C's bounds, and the other fields need
+    not agree where T does. Without T, the S-curve's order."""
+    c = np.asarray(c, dtype=float)
+    order, reordered = np.arange(len(c)), np.zeros(len(c), dtype=bool)
+    if T is None or len(c) < 2:
+        return order, reordered
+    for a, b in _runs(c):
+        lo, hi = max(a - 1, 0), min(b + 1, len(c))
+        if (a == 0 or b == len(c)) and agree(c[lo:hi], T[lo:hi], TOLERANCE):
+            order[a:b] = a + np.argsort(c[a:b], kind="stable")
+            reordered[a:b] = True
+    return order, reordered
+
+
+def plan(c: Array, T: Array | None = None) -> tuple[NDArray[np.intp], Array, NDArray[np.bool_]]:
+    """A column c (n,) made to rise: the order of its flamelets (agreeing, with the column's T), the
+    adjusted C in that order, and which places of it C does not label: those adjusted moved, and those
+    reordered, where T agrees across the fold but the other fields need not."""
+    order, reordered = agreeing(c, T)
+    ordered = np.asarray(c, dtype=float)[order]
+    fit = adjusted(ordered)
+    return order, fit, moved(ordered, fit) | reordered
+
+
 @dataclass(frozen=True)
 class Remapped:
     """Bounds and remapped fields per column, and the largest change of C each column's adjustment
@@ -86,9 +142,10 @@ class Columns:
     """The remap of every column, which any field then follows: the bounds, the largest change of C
     the adjustment made, and at each LAMBDA node the flamelet lo whose adjusted C it lies between with
     the next, with the weight t of the next (*column_shape, n_lambda); and the number of flamelets
-    before each (and of all) that the adjustment moved, those C does not label
-    (*column_shape, n_flamelets + 1). Without the adjustment (columns(monotone=False)), lo counts in
-    each column's order by C, order (*column_shape, n_flamelets)."""
+    before each (and of all) that the adjustment moved or reordered, those C does not label
+    (*column_shape, n_flamelets + 1), counted in each column's order (*column_shape, n_flamelets),
+    in which lo counts too: the S-curve's with runs reordered (plan), or without the adjustment
+    (columns(monotone=False)) the order by C; None when every column keeps the S-curve's."""
 
     C_MIN: Array
     C_MAX: Array
@@ -114,33 +171,42 @@ class Columns:
         return np.asarray(out.reshape(self.t[rows].shape))
 
 
-def columns(C: Array, lam: Array, monotone: bool = True) -> Columns:
+def columns(C: Array, lam: Array, monotone: bool = True, T: Array | None = None) -> Columns:
     """The remap of the columns of C (n_flamelets, *column_shape), in S-curve order, onto lam: C
-    adjusted to rise along the S-curve, or, not monotone, every column's flamelets ordered by C as it
-    is, interleaving the parts of the S-curve where C folds back."""
+    adjusted to rise along the S-curve (plan, with the columns' temperatures T of the same shape, when
+    given), or, not monotone, every column's flamelets ordered by C as it is, interleaving the parts of
+    the S-curve where C folds back."""
     C = np.asarray(C, dtype=float)
     n_fl, cols = C.shape[0], C.shape[1:]
     flat_C = C.reshape(n_fl, -1)
+    flat_T = None if T is None else np.asarray(T, dtype=float).reshape(n_fl, -1)
     n_col = flat_C.shape[1]
     index = np.int16 if n_fl <= np.iinfo(np.int16).max else np.int32
     lo = np.zeros((n_col, len(lam)), dtype=index)
     t = np.zeros((n_col, len(lam)))
     count = np.zeros((n_col, n_fl + 1), dtype=index)
-    order = None if monotone else np.tile(np.arange(n_fl, dtype=index), (n_col, 1))
+    identity = np.arange(n_fl, dtype=index)
+    order = None if monotone else np.tile(identity, (n_col, 1))
     C_min, C_max, adjustment = np.empty(n_col), np.empty(n_col), np.zeros(n_col)
     for j in range(n_col):
         c = flat_C[:, j]
-        if order is None:
-            ck = adjusted(c)
+        if monotone:
+            k, ck, unlabeled = plan(c, None if flat_T is None else flat_T[:, j])
+            if order is None and np.any(k != identity):
+                order = np.tile(identity, (n_col, 1))
+            if order is not None:
+                order[j] = k
         else:
-            order[j] = np.argsort(c, kind="stable")
-            ck = c[order[j]]
+            assert order is not None
+            k = np.argsort(c, kind="stable")
+            order[j] = k
+            ck = c[k]
         C_min[j], C_max[j] = ck[0], ck[-1]
         if ck[-1] <= ck[0]:
             continue
-        if order is None:
-            adjustment[j] = np.max(np.abs(ck - c))
-            count[j, 1:] = np.cumsum(moved(c, ck))
+        if monotone:
+            adjustment[j] = np.max(np.abs(ck - c[k]))
+            count[j, 1:] = np.cumsum(unlabeled)
         target = ck[0] + lam * (ck[-1] - ck[0])
         target[-1] = ck[-1]
         i = np.clip(np.searchsorted(ck, target, side="right") - 1, 0, n_fl - 2)

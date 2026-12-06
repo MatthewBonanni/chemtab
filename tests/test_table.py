@@ -21,7 +21,7 @@ from chemtab.grids import Grid
 from chemtab.io import mallard
 from chemtab.mechanism import Stream
 from chemtab.pdf import beta_weights
-from chemtab.remap import adjusted, remap
+from chemtab.remap import adjusted, columns, remap
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
 from chemtab.states import StateSet
@@ -99,6 +99,24 @@ def test_adjusted_C_changes_only_the_values_another_flamelet_shares() -> None:
     rising = np.array([0.0, 0.0, 0.1, 0.4, 0.4, 0.9])
     np.testing.assert_array_equal(adjusted(rising), rising)
     np.testing.assert_allclose(adjusted(c + 1e-9 * np.sin(np.arange(len(c)))), fit, atol=1e-8)
+
+
+def test_a_fold_at_the_column_end_whose_sides_agree_in_T_keeps_the_true_bounds() -> None:
+    """A column whose C first falls along the S-curve, then rises, with T the same function of C on
+    both sides, is ordered by its true C: no C moves, C_MIN is the S-curve's least C, and the state
+    there is tabulated at its own T. Where the sides differ in T, or the fold is inside the column, C
+    is adjusted as before."""
+    c = np.array([0.5, 0.45, 0.4, 0.3, 0.35, 0.42, 0.6, 1.0])
+    T = 1000.0 + 500.0 * c
+    lam = np.linspace(0.0, 1.0, 11)
+    plan = columns(c[:, None], lam, True, T[:, None])
+    assert plan.C_MIN[0] == c.min() and plan.adjustment[0] == 0.0
+    assert plan(T[:, None])[0, 0] == T[3]
+    np.testing.assert_allclose(plan(T[:, None])[0], 1000.0 + 500.0 * (c.min() + lam * (1.0 - c.min())))
+    hot = T + np.where(np.arange(len(c)) < 3, 50.0, 0.0)
+    assert columns(c[:, None], lam, True, hot[:, None]).C_MIN[0] == adjusted(c)[0] > c.min()
+    inside = np.concatenate([[0.0], c])
+    assert columns(inside[:, None], lam, True, (1000.0 + 500.0 * inside)[:, None]).adjustment[0] > 0.0
 
 
 def test_remap_keeps_every_flamelet_of_a_folded_column() -> None:

@@ -94,11 +94,19 @@ def _run(args: argparse.Namespace) -> int:
     verdict = "within" if off.within else "NOT within"
     print(f"  off-table state at {where}: T0 within {100 * off.error:.2f}% of its peak, {verdict} {tol:.1f}%")
     if not off.within and off.labeled <= api.OFF_TABLE_TOLERANCE:
-        print(
-            f"  FPV_FOLD: there C folds back; another state of the S-curve with its (Z, C) differs by "
-            f"{100 * off.ambiguity:.2g}% of its peak T, and the table's C is adjusted by "
-            f"{100 * off.adjustment:.2g}% of the range of C"
-        )
+        if off.ambiguity > api.OFF_TABLE_TOLERANCE:
+            print(
+                f"  FPV_FOLD: there C folds back; another state of the S-curve with its (Z, C) differs by "
+                f"{100 * off.ambiguity:.2g}% of its peak T, and the table's C is adjusted by "
+                f"{100 * off.adjustment:.2g}% of the range of C"
+            )
+        else:
+            print(
+                f"  FPV_FOLD: there C folds back and the table's C is adjusted by "
+                f"{100 * off.adjustment:.2g}% of the range of C; no other state of the S-curve with its "
+                "(Z, C) differs by more than "
+                f"{100 * off.ambiguity:.2g}% of its peak T"
+            )
         print(
             f"  no (Z, C) table can miss this S-curve by less than {100 * off.bound:.2g}% somewhere; where C "
             f"labels the states, within {100 * off.labeled:.2f}% (at near-ties of C within a LAMBDA cell, "

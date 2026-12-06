@@ -106,7 +106,7 @@ class Config:
     table, or False for none. grids: the axes with fixed grids; the others are placed to meet
     tolerance. memory_limit: the largest estimated memory of the build (GiB), which bounds the
     placed grid. monotone_progress: whether the fpv model adjusts C to rise along the S-curve in each
-    (Z, SZ) column where it folds back (remap.adjusted); off, it orders each column by C instead.
+    (Z, SZ) column where it folds back (remap.plan); off, it orders each column by C instead.
     """
 
     mechanism: str

@@ -4,7 +4,7 @@ Every flamelet of the S-curve, closed by the mixing solution, is kept, in the or
 (s_curve_order). Every field of every flamelet is integrated over a beta PDF in Z at each node Z and
 normalized variance SZ of the table, and each (Z, SZ) column is remapped to LAMBDA between the
 column's least and largest mean C, adjusted to increase along the S-curve where it folds back
-(remap.adjusted).
+(remap.plan).
 Flamelets at several pressures (labeled P) give a leading axis P, logarithmic, on whose nodes the
 tables share the other axes' nodes.
 The report gives each field's interpolation error: the table's multilinear lookup against the
@@ -25,7 +25,7 @@ from numpy.typing import NDArray
 from chemtab.grids import Grid, split
 from chemtab.manifold import UNITS, state_fields
 from chemtab.pdf import beta_matrix
-from chemtab.remap import Columns, adjusted, columns, moved, none_moved
+from chemtab.remap import Columns, columns, none_moved, plan
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.states import StateSet
 from chemtab.table import Axis, Field, Provenance, Stream, Table
@@ -96,7 +96,8 @@ class Manifold:
     def evaluate(self, Z: Array, SZ: Array, LAMBDA: Array) -> Evaluation:
         """The manifold at the nodes (Z, SZ, LAMBDA): beta-PDF means, then the remap."""
         W = np.stack([beta_matrix(self.Z, Z, float(s)) for s in SZ], axis=1)
-        return Evaluation(W, columns(_means(W, self.C), LAMBDA, self.monotone))
+        T = _means(W, self.fields["T0"]) if "T0" in self.fields else None
+        return Evaluation(W, columns(_means(W, self.C), LAMBDA, self.monotone, T))
 
 
 def _means(W: Array, values: Array) -> Array:
@@ -203,7 +204,8 @@ def interpolation_error(
         compare("C_MIN", table.C_MIN[rows], fine.C_MIN, i0, i1)
         compare("C_MAX", table.C_MAX[rows], fine.C_MAX, i0, i1)
         mean_C = table.mean(manifold.C, rows)
-        points = _flamelet_points(mean_C, LAMBDA, table.columns, rows, manifold.monotone)
+        mean_T = table.mean(manifold.fields["T0"], rows) if "T0" in manifold.fields else None
+        points = _flamelet_points(mean_C, mean_T, LAMBDA, table.columns, rows, manifold.monotone)
         lo = fine.columns.lo
         labeled = none_moved(fine.columns.moved, lo, lo + 1) & _clean(table.columns, rows)
         for name, values in manifold.fields.items():
@@ -250,27 +252,33 @@ class _FlameletPoints:
 
 
 def _flamelet_points(
-    C: Array, LAMBDA: Array, table: Columns, rows: slice, monotone: bool = True
+    C: Array, T: Array | None, LAMBDA: Array, table: Columns, rows: slice, monotone: bool = True
 ) -> _FlameletPoints:
-    """The flamelets C labels in the columns of the mean C (n_flamelets, n_Z, n_SZ), those the
-    adjustment did not move, at their C on the LAMBDA nodes. The manifold is piecewise linear in C
-    between them and the table piecewise linear between its LAMBDA nodes, so the largest error along
-    LAMBDA is at one of them, however narrow the C range of neighboring flamelets, which midpoints can
-    miss. Only in the LAMBDA intervals of the table's columns (rows of table) whose flamelets C labels
-    (_clean)."""
+    """The flamelets C labels in the columns of the mean C (n_flamelets, n_Z, n_SZ), with the mean T
+    (remap.plan), those the adjustment neither moved nor reordered, at their C on the LAMBDA nodes.
+    The manifold is piecewise linear in C between them and the table piecewise linear between its
+    LAMBDA nodes, so the largest error along LAMBDA is at one of them, however narrow the C range of
+    neighboring flamelets, which midpoints can miss. Only in the LAMBDA intervals of the table's
+    columns (rows of table) whose flamelets C labels (_clean)."""
     n_fl = C.shape[0]
     flat = C.reshape(n_fl, -1)
+    flat_T = None if T is None else T.reshape(n_fl, -1)
     lo = table.lo[rows].reshape(flat.shape[1], -1)
     lo_rows = table.lo[rows]
     clean = none_moved(table.moved[rows], lo_rows[..., :-1], lo_rows[..., 1:] + 1).reshape(len(lo), -1)
     column, flamelet, k_all, t_all = [], [], [], []
     for j in range(flat.shape[1]):
-        ck = adjusted(flat[:, j]) if monotone else flat[:, j]
-        lo_c, hi_c = (ck[0], ck[-1]) if monotone else (float(np.min(ck)), float(np.max(ck)))
+        if monotone:
+            order, ck, unlabeled = plan(flat[:, j], None if flat_T is None else flat_T[:, j])
+            lo_c, hi_c = ck[0], ck[-1]
+            here, values = order[~unlabeled], ck[~unlabeled]
+        else:
+            values = flat[:, j]
+            lo_c, hi_c = float(np.min(values)), float(np.max(values))
+            here = np.arange(n_fl)
         if hi_c <= lo_c:
             continue
-        here = np.flatnonzero(~moved(flat[:, j], ck)) if monotone else np.arange(n_fl)
-        lam = (ck[here] - lo_c) / (hi_c - lo_c)
+        lam = (values - lo_c) / (hi_c - lo_c)
         k = np.clip(np.searchsorted(LAMBDA, lam, side="right") - 1, 0, len(LAMBDA) - 2)
         here, lam, k = here[clean[j, k]], lam[clean[j, k]], k[clean[j, k]]
         column.append(np.full(len(here), j))
@@ -454,18 +462,23 @@ def _clean(table: Columns, rows: slice) -> NDArray[np.bool_]:
     """On the midpoint grid of the table's rows, whether the node lies in cells whose corners'
     flamelets, and every flamelet between them in S-curve order, the adjustment moved none of: where
     the table interpolates between states C labels. A cell whose corners lie on either side of a fold
-    of C interpolates between different parts of the S-curve, which no grid resolves."""
+    of C interpolates between different parts of the S-curve, which no grid resolves. A column of
+    one C, where every flamelet is one state (at Z = 0 and 1), holds no flamelet of the range."""
     lo = table.lo[rows]
-    a, b = lo, lo
+    single = (table.C_MAX[rows] <= table.C_MIN[rows])[..., None]
+    a, b = np.where(single, np.iinfo(lo.dtype).max, lo), np.where(single, -1, lo)
     for axis in range(3):
         a = np.minimum(np.take(a, range(a.shape[axis] - 1), axis), np.take(a, range(1, a.shape[axis]), axis))
         b = np.maximum(np.take(b, range(b.shape[axis] - 1), axis), np.take(b, range(1, b.shape[axis]), axis))
     b = b + 1
+    empty = a > b
+    a, b = np.where(empty, 0, a), np.where(empty, 0, b)
     moved = table.moved[rows]
     clean = np.ones(a.shape, dtype=bool)
     for dz in (0, 1):
         for ds in (0, 1):
             clean &= none_moved(moved[dz : dz + a.shape[0], ds : ds + a.shape[1]], a, b)
+    clean |= empty
     for axis in range(3):
         n = clean.shape[axis]
         out = np.ones((*clean.shape[:axis], 2 * n + 1, *clean.shape[axis + 1 :]), dtype=bool)
@@ -634,7 +647,7 @@ def build(
     A_*) is at most tolerance, starting from start's nodes when given (a previous placement), on
     grids within memory_limit (bytes; place()). The fields on LAMBDA are computed when read
     (Tabulated), so the table holds the flamelets rather than its fields. With monotone (the
-    default), each column's C is adjusted to rise along the S-curve (remap.adjusted); without it,
+    default), each column's C is adjusted to rise along the S-curve (remap.plan); without it,
     each column orders every flamelet by C as it is (remap.columns).
     """
     heated = "heat_loss" in states.labels
