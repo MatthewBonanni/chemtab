@@ -124,7 +124,10 @@ whose matrix
 \begin{pmatrix} \partial F/\partial Y & \partial F/\partial \lambda \\ (w^2/n)\, t_Y^{\mathsf T} & t_\lambda \end{pmatrix}
 \]
 
-stays nonsingular at a simple turning point. It is factored with SuperLU. The new tangent solves
+stays nonsingular at a simple turning point. It is factored by block elimination (block Thomas),
+with LAPACK's LU on the \(K \times K\) blocks: the off-diagonal blocks are multiples of the
+identity, and the border is eliminated with the blocks and factored with the last of them, where
+the singularity of \(\partial F/\partial Y\) at the turning point appears. The new tangent solves
 the same matrix at the converged point with right-hand side \((0, 1)\), normalized; a change of
 sign of \(t_\lambda\) marks a turning point and increments the branch number.
 
@@ -169,6 +172,13 @@ meets there decides how the extinguished branch is found:
   cusp below, the ignition point lies so close to the frozen mixture that the curve hardly turns,
   and both continuations stall at it from either side; chemtab joins them there. Below the ignition
   point no extinguished flamelet exists, and `chemtab run` says so.
+
+  Not every lower turning point of the unstable branch is the ignition point. The unstable branch
+  can fold back on itself: it turns up, then down again a little higher. chemtab tells the two
+  apart by the ignition point's definition. Just below a lower turning point it solves for an
+  extinguished flamelet from the mixing solution. If one exists, cooler than the turning point,
+  the turn is a fold of the unstable branch, and the continuation goes on through it and the next
+  turn.
 - **The burning branch cools to the frozen mixture without turning.** Extinction and ignition have
   merged in a cusp, and past it the S-curve is monotonic: the mixture autoignites at every
   \(\chi_{st}\), and every flamelet is burning.
@@ -176,6 +186,21 @@ meets there decides how the extinguished branch is found:
 Either way the extinguished branch reaches past extinction, and the table's \(\Lambda = 0\) is the
 inert mixing solution. Below an ignition point that is not a steady flamelet but the unreacted
 mixture before it ignites, the lower bound of \(C\) that every table needs.
+
+Methane in air at 0.5 atm has such a fold, near 0.137 1/s, where the reaction zone of the unstable
+flamelet moves from the lean side toward the rich. The fold converges with the grid. On
+`z_grid`'s 201 nodes it spans 0.92% in \(\chi_{st}\), and 0.28% on 401 nodes. Splitting the
+intervals over the reaction zone of the 201-node grid 4 and 8 times gives 0.18% and 0.16%, and
+the fold moves from 0.1333 to 0.1373 1/s. At 1 atm the reaction zone moves smoothly, and the
+unstable branch does not fold. Coarse grids add folds of their own: on 21 nodes the 0.5 atm
+unstable branch has six turning points.
+
+![The ch4-air S-curve at 0.5 atm, and its unstable branch around the fold on four grids](../images/unstable-fold-light.svg#gh-light-mode-only)
+![The ch4-air S-curve at 0.5 atm, and its unstable branch around the fold on four grids](../images/unstable-fold-dark.svg#gh-dark-mode-only)
+
+The `ch4-air` preset at 0.5 atm on 201 nodes (left), with the window of the right panel shaded.
+On the right, the unstable branch through that window on four grids, continued from the same
+flamelet. \(\Delta Z\) is the node spacing over the reaction zone.
 
 For the [validation](../validation.md) cases, with streams at 300 K, the unstable branch reaches
 0.01 1/s without an ignition point (its peak temperature there is still about 900 K for hydrogen

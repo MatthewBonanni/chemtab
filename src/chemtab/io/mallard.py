@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -93,7 +94,9 @@ def write(table: Table, path: str | Path, precision: str = "float64") -> None:
             d.make_scale(name)
             scales[name] = d
         for name, fld in table.fields.items():
-            values = np.asarray(fld.values, dtype=dtype if fld.values.dtype.kind == "f" else fld.values.dtype)
+            values = fld.values
+            if values.dtype.kind == "f":
+                values = np.asarray(values, dtype=dtype)
             d = f.create_dataset(f"fields/{name}", data=values)
             d.attrs["axes"] = _string_array(list(fld.axes))
             d.attrs["units"] = fld.units
@@ -102,6 +105,8 @@ def write(table: Table, path: str | Path, precision: str = "float64") -> None:
         md = f.create_group("model_data")
         md.attrs["transport"] = table.transport
         md.attrs["stoichiometric_mixture_fraction"] = float(table.stoichiometric_mixture_fraction)
+        if table.progress_adjustment > 0.0:
+            md.attrs["progress_variable_adjustment"] = float(table.progress_adjustment)
         pv = md.create_group("progress_variable")
         for k, v in table.progress_variable.items():
             pv.attrs[k] = float(v)
@@ -190,6 +195,7 @@ def read(path: str | Path) -> Table:
             prov,
             {k: str(v) for k, v in md["pdf"].attrs.items()} if "pdf" in md else {},
             {k: d[()] for k, d in md["flamelets"].items()} if "flamelets" in md else {},
+            float(md.attrs.get("progress_variable_adjustment", 0.0)),
         )
 
 
@@ -336,6 +342,11 @@ def _check_model_data(f: h5py.File, p: _Problems) -> dict[str, float] | None:
     p.need(
         _is_number(zst) and 0 < float(zst) < 1, "/model_data: stoichiometric_mixture_fraction not in (0, 1)"
     )
+    adjustment = md.attrs.get("progress_variable_adjustment", 0.0)
+    p.need(
+        _is_number(adjustment) and float(adjustment) >= 0,
+        "/model_data: progress_variable_adjustment is not a nonnegative number",
+    )
     weights: dict[str, float] | None = None
     if p.need("progress_variable" in md, "/model_data/progress_variable is missing"):
         w = md["progress_variable"].attrs
@@ -383,12 +394,25 @@ def _check_provenance(f: h5py.File, p: _Problems) -> None:
     )
 
 
+BOUNDS = ("C_MIN", "C_MAX", "H_MIN", "H_MAX")
+
+
+@dataclass(frozen=True)
+class _Read:
+    """A field read and found finite: its least and largest values, and the values themselves only
+    for the bounds, so the check holds one field of a large table at a time."""
+
+    low: float
+    high: float
+    values: np.ndarray | None = None
+
+
 def _check_fields(
     f: h5py.File, axis_names: list[str], axes: dict[str, np.ndarray], species: list[str], p: _Problems
-) -> dict[str, np.ndarray] | None:
+) -> dict[str, _Read] | None:
     if not p.need("fields" in f, "/fields is missing"):
         return None
-    out: dict[str, np.ndarray] = {}
+    out: dict[str, _Read] = {}
     species_fields = {f"Y_{s}" for s in species} | {f"OMEGA_Y_{s}" for s in species}
     for name, d in f["fields"].items():
         where = f"/fields/{name}"
@@ -412,7 +436,9 @@ def _check_fields(
         if ok:
             v = d[()]
             if p.need(bool(np.all(np.isfinite(v))), f"{where}: has non-finite values"):
-                out[name] = v
+                low, high = (float(v.min()), float(v.max())) if v.size else (np.inf, -np.inf)
+                out[name] = _Read(low, high, v if name in BOUNDS else None)
+            del v
     return out
 
 
@@ -420,7 +446,7 @@ def _check_contract(
     f: h5py.File,
     axis_names: list[str],
     axes: dict[str, np.ndarray],
-    fields: dict[str, np.ndarray] | None,
+    fields: dict[str, _Read] | None,
     species: list[str],
     p: _Problems,
 ) -> None:
@@ -449,27 +475,26 @@ def _check_contract(
         v = fields.get(name)
         if v is None:
             continue
-        tests: dict[str, Callable[[np.ndarray], np.ndarray]] = {
-            ">0": lambda x: x > 0,
-            ">1": lambda x: x > 1,
-            ">=0": lambda x: x >= 0,
-            "finite": np.isfinite,
-            "[0,1]": lambda x: (x >= 0) & (x <= 1),
+        tests: dict[str, Callable[[_Read], bool]] = {
+            ">0": lambda x: x.low > 0,
+            ">1": lambda x: x.low > 1,
+            ">=0": lambda x: x.low >= 0,
+            "finite": lambda x: True,
+            "[0,1]": lambda x: x.low >= 0 and x.high <= 1,
         }
-        ok = tests[test](v)
-        p.need(bool(np.all(ok)), f"{where}: values fail {test}")
-    lo, hi = fields.get("C_MIN"), fields.get("C_MAX")
-    if lo is not None and hi is not None and lo.shape == hi.shape:
-        p.need(bool(np.all(hi >= lo)), "C_MAX < C_MIN at some node")
-    lo, hi = fields.get("H_MIN"), fields.get("H_MAX")
-    if lo is not None and hi is not None and lo.shape == hi.shape:
-        p.need(bool(np.all(hi >= lo)), "H_MAX < H_MIN at some node")
+        p.need(tests[test](v), f"{where}: values fail {test}")
+    for low, high in (("C_MIN", "C_MAX"), ("H_MIN", "H_MAX")):
+        lo, hi = fields.get(low), fields.get(high)
+        if lo is None or hi is None or lo.values is None or hi.values is None:
+            continue
+        if lo.values.shape == hi.values.shape:
+            p.need(bool(np.all(hi.values >= lo.values)), f"{high} < {low} at some node")
 
 
 def _check_progress(
     f: h5py.File,
     axes: dict[str, np.ndarray],
-    fields: dict[str, np.ndarray],
+    fields: dict[str, _Read],
     species: list[str],
     weights: dict[str, float],
     p: _Problems,
@@ -480,12 +505,19 @@ def _check_progress(
     names = ["C_MIN", "C_MAX", *(f"Y_{s}" for s in weights)]
     if not all(n in fields for n in names) or "LAMBDA" not in axes:
         return
-    lo, hi = fields["C_MIN"].astype(float), fields["C_MAX"].astype(float)
-    C_bounds = lo[..., None] + axes["LAMBDA"] * (hi - lo)[..., None]
-    C_species = sum(w * fields[f"Y_{s}"].astype(float) for s, w in weights.items())
-    if np.shape(C_species) != C_bounds.shape:
+    lo_read, hi_read = fields["C_MIN"].values, fields["C_MAX"].values
+    assert lo_read is not None and hi_read is not None
+    lo, hi = lo_read.astype(float), hi_read.astype(float)
+    lam = axes["LAMBDA"]
+    Y = [(w, f["fields"][f"Y_{s}"]) for s, w in weights.items()]
+    if lo.ndim == 0 or any(d.shape != (*lo.shape, len(lam)) for _, d in Y):
         return
+    err = 0.0
+    for i in range(lo.shape[0]):
+        C_bounds = lo[i][..., None] + lam * (hi[i] - lo[i])[..., None]
+        C_species = sum(w * d[i].astype(float) for w, d in Y)
+        err = max(err, float(np.max(np.abs(C_species - C_bounds))))
     f32 = any(f["fields"][n].dtype == np.float32 for n in names)
-    tol = 1e-6 if f32 else 1e-9
-    err = float(np.max(np.abs(C_species - C_bounds)))
+    adjustment = f["model_data"].attrs.get("progress_variable_adjustment", 0.0)
+    tol = (1e-6 if f32 else 1e-9) + (float(adjustment) if _is_number(adjustment) else 0.0)
     p.need(err <= tol, f"C_MIN + LAMBDA (C_MAX - C_MIN) differs from sum_k w_k Y_k by {err:.3g} > {tol:g}")

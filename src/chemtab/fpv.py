@@ -1,9 +1,10 @@
 """The fpv model: flamelets in Z (a StateSet) -> a table on (Z, SZ, LAMBDA) in Mallard's format.
 
-The flamelets, closed by the mixing solution, are ordered by C_st = C(Z_st). Every field of every
-flamelet is integrated over a beta PDF in Z at each node Z and normalized variance SZ of the table,
-and each (Z, SZ) column is remapped from that label to LAMBDA between the column's least and largest
-mean C.
+Every flamelet of the S-curve, closed by the mixing solution, is kept, in the order of the S-curve
+(s_curve_order). Every field of every flamelet is integrated over a beta PDF in Z at each node Z and
+normalized variance SZ of the table, and each (Z, SZ) column is remapped to LAMBDA between the
+column's least and largest mean C, adjusted to increase along the S-curve where it folds back
+(remap.adjusted).
 Flamelets at several pressures (labeled P) give a leading axis P, logarithmic, on whose nodes the
 tables share the other axes' nodes.
 The report gives each field's interpolation error: the table's multilinear lookup against the
@@ -24,7 +25,7 @@ from numpy.typing import NDArray
 from chemtab.grids import Grid, split
 from chemtab.manifold import UNITS, state_fields
 from chemtab.pdf import beta_matrix
-from chemtab.remap import Remapped, remap
+from chemtab.remap import Columns, adjusted, columns, moved, none_moved
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.states import StateSet
 from chemtab.table import Axis, Field, Provenance, Stream, Table
@@ -34,32 +35,74 @@ Array = NDArray[np.float64]
 
 @dataclass(frozen=True)
 class Report:
-    """What the build did: the flamelets in the order of C_st with the source's labels (chi_st and
-    branch for chemtab's flamelets, MIXING for the mixing solution), the flamelets dropped per (Z, SZ)
-    column, and the table's interpolation error per field (interpolation_error). On a P axis, the
-    flamelets of each pressure in turn, labeled P, and the dropped per (P, Z, SZ); with heat-loss
-    levels, those of each level in turn, labeled heat_loss, and the dropped per (Z, SZ, H_NORM)."""
+    """What the build did: the flamelets in the order of the S-curve with their C_st = C(Z_st) and the
+    source's labels (chi_st and branch for chemtab's flamelets, MIXING for the mixing solution), the
+    largest change of C the adjustment made per (Z, SZ) column, and the table's interpolation error
+    per field (interpolation_error). On a P axis, the flamelets of each pressure in turn, labeled P,
+    and the adjustment per (P, Z, SZ); with heat-loss levels, those of each level in turn, labeled
+    heat_loss, and the adjustment per (Z, SZ, H_NORM)."""
 
     C_st: Array
     labels: dict[str, Array]
-    dropped: NDArray[np.int64]
+    adjustment: Array
     interpolation_error: dict[str, float]
 
 
 @dataclass(frozen=True)
+class Evaluation:
+    """A manifold at a table's nodes (Z, SZ, LAMBDA): the beta-PDF weights of every (Z, SZ) on the
+    source's Z grid (n_Z, n_SZ, n_source) and the remap of every column, which give the table's values
+    of one field at a time."""
+
+    weights: Array
+    columns: Columns
+
+    @property
+    def C_MIN(self) -> Array:
+        """The least C of each (Z, SZ) column."""
+        return self.columns.C_MIN
+
+    @property
+    def C_MAX(self) -> Array:
+        """The largest C of each (Z, SZ) column."""
+        return self.columns.C_MAX
+
+    @property
+    def adjustment(self) -> Array:
+        """The largest change of C the adjustment makes in each (Z, SZ) column."""
+        return self.columns.adjustment
+
+    def mean(self, values: Array, rows: slice = slice(None)) -> Array:
+        """Beta-PDF means of values (n_flamelets, n_source): (n_flamelets, n_Z, n_SZ), or only the
+        rows of Z."""
+        return _means(self.weights[rows], values)
+
+    def __call__(self, values: Array, rows: slice = slice(None)) -> Array:
+        """The table's values of a field (n_flamelets, n_source): (n_Z, n_SZ, n_LAMBDA), or only the
+        rows of Z."""
+        return self.columns(self.mean(values, rows), rows)
+
+
+@dataclass(frozen=True)
 class Manifold:
-    """What the table tabulates: every field of every flamelet, in label order, and their progress
+    """What the table tabulates: every field of every flamelet, in S-curve order, and their progress
     variable C, on the source's Z grid. evaluate() gives the table's values at any nodes."""
 
     Z: Array
     fields: dict[str, Array]
     C: Array
+    monotone: bool = True
 
-    def evaluate(self, Z: Array, SZ: Array, LAMBDA: Array) -> Remapped:
-        """The bounds and fields at the nodes (Z, SZ, LAMBDA): beta-PDF means, then the remap."""
-        names = list(self.fields)
-        mean = integrate({"C": self.C, **self.fields}, self.Z, SZ, Z)
-        return remap(mean.pop("C"), {n: mean[n] for n in names}, LAMBDA)
+    def evaluate(self, Z: Array, SZ: Array, LAMBDA: Array) -> Evaluation:
+        """The manifold at the nodes (Z, SZ, LAMBDA): beta-PDF means, then the remap."""
+        W = np.stack([beta_matrix(self.Z, Z, float(s)) for s in SZ], axis=1)
+        return Evaluation(W, columns(_means(W, self.C), LAMBDA, self.monotone))
+
+
+def _means(W: Array, values: Array) -> Array:
+    """Means of values (n_flamelets, n_source) with the weights W (n_Z, n_SZ, n_source)."""
+    v = np.asarray(values, dtype=float)
+    return np.asarray((v @ W.reshape(-1, W.shape[-1]).T).reshape(len(v), *W.shape[:2]))
 
 
 def integrate(
@@ -108,93 +151,148 @@ class Errors:
 def interpolation_error(
     manifold: Manifold,
     axes: Mapping[str, Array],
-    table: Remapped,
+    table: Evaluation,
     controlled: Collection[str] = (),
     block: int = 8,
 ) -> Errors:
     """The error of the table on axes (Z, SZ, LAMBDA), multilinear, against the manifold at the
-    midpoints of its intervals and, along LAMBDA, at the flamelets (_at_flamelets), relative to each
-    field's range on the table's nodes.
+    midpoints of its intervals and, along LAMBDA, at the flamelets (_flamelet_points), relative to each
+    field's range on the table's nodes, the bounds' to the range of C. Only where C labels the
+    manifold: a midpoint between flamelets the adjustment of C moved (remap.Columns.labeled) holds no
+    single state of the S-curve at its C, and the off-table check measures what that costs.
 
-    table holds the table's values at the nodes. The bounds C_MIN and C_MAX are interpolated on
-    (Z, SZ), every other field on all three axes; the manifold is evaluated `block` Z intervals at a
-    time. A field constant on the table has error 0.
+    table is the manifold evaluated at the nodes. The bounds C_MIN and C_MAX are interpolated on
+    (Z, SZ), every other field on all three axes. The table and the manifold are evaluated one field
+    and at most `block` Z intervals at a time (_block: fewer on a short Z axis, where the midpoints of
+    SZ and LAMBDA would make one block larger than the table), so that memory does not grow with the
+    number of fields. A field constant on the table has error 0.
     """
     Z, SZ, LAMBDA = (np.asarray(axes[a]) for a in AXES)
-    coarse = {"C_MIN": table.C_MIN, "C_MAX": table.C_MAX, **table.fields}
-    scale = {n: float(np.max(v) - np.min(v)) for n, v in coarse.items()}
-    worst = dict.fromkeys(coarse, 0.0)
-    intervals = {a: np.zeros(len(axes[a]) - 1) for a in AXES}
+    names = ["C_MIN", "C_MAX", *manifold.fields]
+    worst = dict.fromkeys(names, 0.0)
+    low = dict.fromkeys(names, np.inf)
+    high = dict.fromkeys(names, -np.inf)
+    along = {n: {a: np.zeros(len(axes[a]) - 1) for a in AXES} for n in names if n in controlled}
     SZ_fine, LAMBDA_fine = midpoints(SZ), midpoints(LAMBDA)
+
+    def compare(name: str, coarse: Array, v: Array, i0: int, i1: int, labeled: Any = True) -> None:
+        low[name], high[name] = min(low[name], float(np.min(coarse))), max(high[name], float(np.max(coarse)))
+        interpolated = coarse
+        for axis in range(v.ndim):
+            interpolated = _refine(interpolated, axis)
+        error = np.where(labeled, np.abs(interpolated - v), 0.0)
+        worst[name] = max(worst[name], float(np.max(error)))
+        if name not in along:
+            return
+        for axis in range(v.ndim):
+            between = error[
+                tuple(slice(1, None, 2) if k == axis else slice(None, None, 2) for k in range(v.ndim))
+            ]
+            per = np.moveaxis(between, axis, 0).reshape(between.shape[axis], -1).max(axis=1)
+            target = along[name][AXES[axis]]
+            if axis == 0:
+                target[i0:i1] = np.maximum(target[i0:i1], per)
+            else:
+                np.maximum(target, per, out=target)
+
+    block = _block(len(Z), block)
     for i0 in range(0, len(Z) - 1, block):
         i1 = min(i0 + block, len(Z) - 1)
-        fine = manifold.evaluate(midpoints(Z[i0 : i1 + 1]), SZ_fine, LAMBDA_fine)
-        for name, v in {"C_MIN": fine.C_MIN, "C_MAX": fine.C_MAX, **fine.fields}.items():
-            interpolated = coarse[name][i0 : i1 + 1]
-            for axis in range(v.ndim):
-                interpolated = _refine(interpolated, axis)
-            error = np.abs(interpolated - v)
-            worst[name] = max(worst[name], float(np.max(error)))
-            if name not in controlled or scale[name] == 0:
-                continue
-            error /= scale[name]
-            for axis in range(v.ndim):
-                along = error[
-                    tuple(slice(1, None, 2) if k == axis else slice(None, None, 2) for k in range(v.ndim))
-                ]
-                per = np.moveaxis(along, axis, 0).reshape(along.shape[axis], -1).max(axis=1)
-                target = intervals[AXES[axis]]
-                if axis == 0:
-                    target[i0:i1] = np.maximum(target[i0:i1], per)
-                else:
-                    np.maximum(target, per, out=target)
-    flamelets = _at_flamelets(manifold, Z, SZ, LAMBDA, table)
-    for name, (largest, along) in flamelets.items():
-        worst[name] = max(worst[name], largest)
-        if name in controlled and scale[name] > 0:
-            np.maximum(intervals["LAMBDA"], along / scale[name], out=intervals["LAMBDA"])
-    return Errors({n: worst[n] / scale[n] if scale[n] > 0 else 0.0 for n in coarse}, intervals)
+        rows = slice(i0, i1 + 1)
+        fine = manifold.evaluate(midpoints(Z[rows]), SZ_fine, LAMBDA_fine)
+        compare("C_MIN", table.C_MIN[rows], fine.C_MIN, i0, i1)
+        compare("C_MAX", table.C_MAX[rows], fine.C_MAX, i0, i1)
+        mean_C = table.mean(manifold.C, rows)
+        points = _flamelet_points(mean_C, LAMBDA, table.columns, rows, manifold.monotone)
+        lo = fine.columns.lo
+        labeled = none_moved(fine.columns.moved, lo, lo + 1) & _clean(table.columns, rows)
+        for name, values in manifold.fields.items():
+            mean = table.mean(values, rows)
+            coarse = table.columns(mean, rows)
+            compare(name, coarse, fine(values), i0, i1, labeled)
+            largest, per = points.error(coarse, mean)
+            worst[name] = max(worst[name], largest)
+            if name in along:
+                np.maximum(along[name]["LAMBDA"], per, out=along[name]["LAMBDA"])
+    scale = {n: high[n] - low[n] for n in names}
+    scale["C_MIN"] = scale["C_MAX"] = float(np.max(table.C_MAX) - np.min(table.C_MIN))
+    intervals = {a: np.zeros(len(axes[a]) - 1) for a in AXES}
+    for n, per_axis in along.items():
+        if scale[n] > 0:
+            for a in AXES:
+                np.maximum(intervals[a], per_axis[a] / scale[n], out=intervals[a])
+    return Errors({n: worst[n] / scale[n] if scale[n] > 0 else 0.0 for n in names}, intervals)
 
 
-def _at_flamelets(
-    manifold: Manifold, Z: Array, SZ: Array, LAMBDA: Array, table: Remapped
-) -> dict[str, tuple[float, Array]]:
-    """Each field's largest error along LAMBDA at the table's (Z, SZ) nodes, at the flamelets the
-    remap keeps, and per LAMBDA interval. The manifold is piecewise linear in C between them and the
-    table piecewise linear between its LAMBDA nodes, so the largest error along LAMBDA is at one of
-    them, however narrow the C range of neighboring flamelets, which midpoints can miss."""
-    names = list(manifold.fields)
-    mean = integrate({"C": manifold.C, **manifold.fields}, manifold.Z, SZ, Z)
-    n_fl = manifold.C.shape[0]
-    C = mean.pop("C").reshape(n_fl, -1)
-    values = np.stack([mean[n].reshape(n_fl, -1) for n in names])
-    tabulated = np.stack([table.fields[n].reshape(-1, len(LAMBDA)) for n in names])
-    worst = np.zeros(len(names))
-    per = np.zeros((len(names), len(LAMBDA) - 1))
-    for j in range(C.shape[1]):
-        c = C[:, j]
-        keep = [0]
-        for i in range(1, n_fl):
-            if c[i] > c[keep[-1]]:
-                keep.append(i)
-        if len(keep) < 2:
+@dataclass(frozen=True)
+class _FlameletPoints:
+    """The flamelets C labels in each (Z, SZ) column with a range of C, as flat arrays: the column,
+    the flamelet, and the LAMBDA interval k and the weight t of its upper node at the flamelet's
+    LAMBDA."""
+
+    column: NDArray[np.intp]
+    flamelet: NDArray[np.intp]
+    k: NDArray[np.intp]
+    t: Array
+    n_intervals: int
+
+    def error(self, tabulated: Array, mean: Array) -> tuple[float, Array]:
+        """The largest error of the table's values (n_Z, n_SZ, n_LAMBDA) against the field's means
+        (n_flamelets, n_Z, n_SZ) at the flamelets, and per LAMBDA interval."""
+        per = np.zeros(self.n_intervals)
+        if len(self.t) == 0:
+            return 0.0, per
+        tab = tabulated.reshape(-1, self.n_intervals + 1)
+        looked_up = tab[self.column, self.k] * (1.0 - self.t) + tab[self.column, self.k + 1] * self.t
+        error = np.abs(looked_up - mean.reshape(len(mean), -1)[self.flamelet, self.column])
+        np.maximum.at(per, self.k, error)
+        return float(error.max()), per
+
+
+def _flamelet_points(
+    C: Array, LAMBDA: Array, table: Columns, rows: slice, monotone: bool = True
+) -> _FlameletPoints:
+    """The flamelets C labels in the columns of the mean C (n_flamelets, n_Z, n_SZ), those the
+    adjustment did not move, at their C on the LAMBDA nodes. The manifold is piecewise linear in C
+    between them and the table piecewise linear between its LAMBDA nodes, so the largest error along
+    LAMBDA is at one of them, however narrow the C range of neighboring flamelets, which midpoints can
+    miss. Only in the LAMBDA intervals of the table's columns (rows of table) whose flamelets C labels
+    (_clean)."""
+    n_fl = C.shape[0]
+    flat = C.reshape(n_fl, -1)
+    lo = table.lo[rows].reshape(flat.shape[1], -1)
+    lo_rows = table.lo[rows]
+    clean = none_moved(table.moved[rows], lo_rows[..., :-1], lo_rows[..., 1:] + 1).reshape(len(lo), -1)
+    column, flamelet, k_all, t_all = [], [], [], []
+    for j in range(flat.shape[1]):
+        ck = adjusted(flat[:, j]) if monotone else flat[:, j]
+        lo_c, hi_c = (ck[0], ck[-1]) if monotone else (float(np.min(ck)), float(np.max(ck)))
+        if hi_c <= lo_c:
             continue
-        ck = c[keep]
-        lam = (ck - ck[0]) / (ck[-1] - ck[0])
+        here = np.flatnonzero(~moved(flat[:, j], ck)) if monotone else np.arange(n_fl)
+        lam = (ck[here] - lo_c) / (hi_c - lo_c)
         k = np.clip(np.searchsorted(LAMBDA, lam, side="right") - 1, 0, len(LAMBDA) - 2)
-        t = (lam - LAMBDA[k]) / (LAMBDA[k + 1] - LAMBDA[k])
-        looked_up = tabulated[:, j, k] * (1.0 - t) + tabulated[:, j, k + 1] * t
-        error = np.abs(looked_up - values[:, keep, j])
-        worst = np.maximum(worst, error.max(axis=1))
-        for m in range(len(names)):
-            np.maximum.at(per[m], k, error[m])
-    return {n: (float(worst[m]), per[m]) for m, n in enumerate(names)}
+        here, lam, k = here[clean[j, k]], lam[clean[j, k]], k[clean[j, k]]
+        column.append(np.full(len(here), j))
+        flamelet.append(here)
+        k_all.append(k)
+        t_all.append((lam - LAMBDA[k]) / (LAMBDA[k + 1] - LAMBDA[k]))
+    if not column:
+        empty = np.zeros(0, dtype=np.intp)
+        return _FlameletPoints(empty, empty, empty, np.zeros(0), len(LAMBDA) - 1)
+    return _FlameletPoints(
+        np.concatenate(column),
+        np.concatenate(flamelet),
+        np.concatenate(k_all),
+        np.concatenate(t_all),
+        len(LAMBDA) - 1,
+    )
 
 
 def measure(
     manifolds: Sequence[Manifold], axes: Mapping[str, Array], controlled: Collection[str]
-) -> tuple[list[Remapped], Errors]:
-    """The table of each manifold on axes, and their interpolation error: the largest over them."""
+) -> tuple[list[Evaluation], Errors]:
+    """Each manifold evaluated on axes, and the table's interpolation error: the largest over them."""
     tables = [m.evaluate(*(axes[a] for a in AXES)) for m in manifolds]
     each = [interpolation_error(m, axes, t, controlled) for m, t in zip(manifolds, tables, strict=True)]
     errors = Errors(
@@ -206,16 +304,46 @@ def measure(
 
 @dataclass(frozen=True)
 class Placed:
-    """Error-controlled axes: the nodes, each manifold's table on them, their error and the
+    """Error-controlled axes: the nodes, each manifold evaluated on them, their error and the
     iterations."""
 
     axes: dict[str, Array]
-    tables: list[Remapped]
+    tables: list[Evaluation]
     errors: Errors
     iterations: int
 
 
 STALL = 4
+MEMORY_LIMIT = 8 * 2**30
+
+
+def _block(n_Z: int, block: int) -> int:
+    """The Z intervals interpolation_error evaluates at a time: at most block, and few enough that
+    the block's midpoint grid, (2 block + 1) Z rows of about 4 n_SZ n_LAMBDA nodes, is no larger than
+    the table's n_Z rows."""
+    return max(1, min(block, (n_Z // 4 - 1) // 2))
+
+
+def memory(manifolds: Sequence[Manifold], axes: Mapping[str, Array], block: int = 8) -> int:
+    """An estimate of the build's peak memory on axes (bytes): each manifold's evaluation (its beta-PDF
+    weights and remap), held by the table and by the best table before it, and, for one manifold at a
+    time, the larger of four copies of one field, while it is written or looked up, and one block of
+    interpolation_error's midpoint grid with its remap and three copies of one field. It does not
+    grow with the number of fields."""
+    n_Z, n_SZ, n_LAMBDA = (len(axes[a]) for a in AXES)
+    nodes = n_Z * n_SZ * n_LAMBDA
+    fine = (2 * _block(n_Z, block) + 1) * (2 * n_SZ - 1) * (2 * n_LAMBDA - 1)
+    transient = max(4 * 8 * nodes, fine * (2 * 4 + 8 + 3 * 8))
+    return sum(2 * (nodes * (2 * 4 + 8) + n_Z * n_SZ * len(m.Z) * 8) for m in manifolds) + transient
+
+
+def _over(manifolds: Sequence[Manifold], axes: Mapping[str, Array], limit: float) -> str | None:
+    """Why the grid axes needs more memory than limit, or None."""
+    need = memory(manifolds, axes)
+    if need <= limit:
+        return None
+    sizes = " x ".join(str(len(axes[a])) for a in AXES)
+    return f"{sizes} nodes need about {need / 2**30:.3g} GiB, above the memory limit {limit / 2**30:.3g} GiB"
 
 
 def place(
@@ -227,6 +355,7 @@ def place(
     max_iterations: int = 30,
     log: Callable[[str], None] | None = None,
     start: Mapping[str, Array] | None = None,
+    memory_limit: float = MEMORY_LIMIT,
 ) -> Placed:
     """Nodes for every axis not in fixed such that every controlled field's interpolation error is at
     most tolerance in every manifold (one per pressure, on the same Z nodes).
@@ -237,14 +366,15 @@ def place(
     axis, the error between nodes along that axis alone, and splits each interval whose error exceeds
     a third of the tolerance into ceil(sqrt(error / (tolerance / 3))) equal ones, as the error of
     linear interpolation goes as the square of the spacing. New Z nodes are the source's nodes
-    nearest to the split points, as the manifold is linear between them at S_Z = 0.
+    nearest to the split points, as the manifold is linear between them at S_Z = 0; in an interval
+    with no source node inside, the split points themselves, where the beta PDF of S_Z > 0 reaches
+    past the interval's ends.
 
-    Stops when the largest error is within tolerance, or when every placed axis is done: its own
-    error within a third of the tolerance, or Z with no source node inside the intervals to split.
-    Then the rest of the error is the fixed axes' or the source's. Also stops when STALL iterations
-    have not lowered the largest error by a tenth, or at once when an iteration leaves it unchanged:
-    refining cannot remove a jump, where the remap drops a flamelet in a column and keeps it in the
-    next.
+    Stops when the largest error is within tolerance, or when every placed axis is done, its own
+    error within a third of the tolerance; then the rest of the error is the fixed axes'. Also stops
+    when STALL iterations have not lowered the largest error by a tenth, or at once when an iteration
+    leaves it unchanged. A grid whose memory estimate (memory()) exceeds memory_limit is not
+    measured: the placement stops at the grid before it, or raises at the first.
     """
     fixed = dict(fixed or {})
     free = [a for a in AXES if a not in fixed]
@@ -258,7 +388,9 @@ def place(
         initial["Z"] = source_Z[np.unique(np.abs(initial["Z"][:, None] - source_Z[None, :]).argmin(axis=1))]
     initial.update(start or {})
     axes = {a: np.asarray(fixed.get(a, initial[a]), dtype=float) for a in AXES}
-    saturated = False
+    over = _over(manifolds, axes, memory_limit)
+    if over is not None:
+        raise ValueError(f"the table's first grid, {over}")
     history: list[float] = []
     for iteration in range(1, max_iterations + 1):
         tables, errors = measure(manifolds, axes, controlled)
@@ -266,47 +398,84 @@ def place(
             worst = max(controlled, key=lambda n: errors.fields[n])
             sizes = ", ".join(f"{a} {len(axes[a])}" for a in AXES)
             log(f"grid {iteration}: {sizes} nodes, largest error {errors.fields[worst]:.2g} ({worst})")
-        todo = [
-            a for a in free if np.max(errors.intervals[a]) > tolerance / 3.0 and not (a == "Z" and saturated)
-        ]
+        todo = [a for a in free if np.max(errors.intervals[a]) > tolerance / 3.0]
         largest = errors.largest(controlled)
         met = largest <= tolerance
         history.append(largest)
         unchanged = len(history) > 1 and abs(largest - history[-2]) <= 1e-3 * largest
         stalled = unchanged or len(history) > STALL and largest > 0.9 * history[-1 - STALL]
         if met or not todo or stalled:
-            if not met and log is not None:
-                if stalled:
-                    log(f"the error stalls at {largest:.2g}: a jump of the remap that refining cannot remove")
-                elif saturated:
-                    log("Z errs most between neighboring flamelet nodes; more source.nodes refine it")
+            if not met and stalled and log is not None:
+                log(f"the error stalls at {largest:.2g}")
             return Placed(axes, tables, errors, iteration)
+        refined = dict(axes)
         for a in todo:
             ratio = errors.intervals[a] / (tolerance / 3.0)
             parts = np.where(ratio > 1.0, np.ceil(np.sqrt(ratio)), 1.0).astype(np.int64)
-            if a == "Z":
-                nodes = _split_on(axes["Z"], parts, source_Z)
-                saturated = len(nodes) == len(axes["Z"])
-            else:
-                nodes = split(axes[a], parts)
-            axes[a] = nodes
+            refined[a] = _split_on(axes["Z"], parts, source_Z) if a == "Z" else split(axes[a], parts)
+        over = _over(manifolds, refined, memory_limit)
+        if over is not None:
+            if log is not None:
+                log(f"the next grid, {over}: the error stays at {largest:.2g}, {_where(axes, errors)}")
+            return Placed(axes, tables, errors, iteration)
+        axes = refined
     raise ValueError(
         f"the interpolation error is {errors.largest(controlled):.3g} after {max_iterations} iterations, "
         f"above the tolerance {tolerance:g}"
     )
 
 
+def _where(axes: Mapping[str, Array], errors: Errors) -> str:
+    """The interval of each axis where its error along that axis alone is largest."""
+    parts = []
+    for a in AXES:
+        k = int(np.argmax(errors.intervals[a]))
+        parts.append(f"{a} {axes[a][k]:.3g} to {axes[a][k + 1]:.3g} ({errors.intervals[a][k]:.2g})")
+    return "largest in " + ", ".join(parts)
+
+
 def _split_on(x: Array, parts: NDArray[np.int64], source: Array) -> Array:
     """split(x, parts), each new node moved to the nearest source node inside its interval; an
-    interval to split with source nodes inside gains at least one."""
+    interval to split with source nodes inside gains at least one, one without keeps the split
+    points."""
     out = [x[:1]]
     for i, k in enumerate(parts):
         inside = source[(source > x[i]) & (source < x[i + 1])]
-        if k > 1 and len(inside):
-            targets = np.linspace(x[i], x[i + 1], int(k) + 1)[1:-1]
+        targets = np.linspace(x[i], x[i + 1], int(k) + 1)[1:-1]
+        if len(inside):
             out.append(np.unique(inside[np.abs(targets[:, None] - inside[None, :]).argmin(axis=1)]))
+        else:
+            out.append(targets)
         out.append(x[i + 1 : i + 2])
     return np.concatenate(out)
+
+
+def _clean(table: Columns, rows: slice) -> NDArray[np.bool_]:
+    """On the midpoint grid of the table's rows, whether the node lies in cells whose corners'
+    flamelets, and every flamelet between them in S-curve order, the adjustment moved none of: where
+    the table interpolates between states C labels. A cell whose corners lie on either side of a fold
+    of C interpolates between different parts of the S-curve, which no grid resolves."""
+    lo = table.lo[rows]
+    a, b = lo, lo
+    for axis in range(3):
+        a = np.minimum(np.take(a, range(a.shape[axis] - 1), axis), np.take(a, range(1, a.shape[axis]), axis))
+        b = np.maximum(np.take(b, range(b.shape[axis] - 1), axis), np.take(b, range(1, b.shape[axis]), axis))
+    b = b + 1
+    moved = table.moved[rows]
+    clean = np.ones(a.shape, dtype=bool)
+    for dz in (0, 1):
+        for ds in (0, 1):
+            clean &= none_moved(moved[dz : dz + a.shape[0], ds : ds + a.shape[1]], a, b)
+    for axis in range(3):
+        n = clean.shape[axis]
+        out = np.ones((*clean.shape[:axis], 2 * n + 1, *clean.shape[axis + 1 :]), dtype=bool)
+        out = np.moveaxis(out, axis, 0)
+        cells = np.moveaxis(clean, axis, 0)
+        out[1::2] = cells
+        out[2:-1:2] = cells[1:] & cells[:-1]
+        out[0], out[-1] = cells[0], cells[-1]
+        clean = np.moveaxis(out, 0, axis)
+    return clean
 
 
 def _refine(v: Array, axis: int) -> Array:
@@ -341,8 +510,28 @@ def with_mixing(gas: ct.Solution, states: StateSet) -> StateSet:
     )
 
 
-def _field(name: str, table: Remapped) -> Array:
-    return table.fields[name]
+def _arrange(n_P: int, n_H: int, heated: bool, lead: bool, v: NDArray[Any]) -> NDArray[Any]:
+    """Each group's values on (Z, SZ[, LAMBDA]), stacked, as the table's: (P,) Z, SZ, (H_NORM,) ...,
+    with H_NORM from the deepest level up."""
+    v = v.reshape(n_P, n_H, *v.shape[1:])[:, ::-1]
+    v = np.moveaxis(v, 1, 3) if heated else v[:, 0]
+    return v if lead else v[0]
+
+
+@dataclass(frozen=True)
+class Tabulated:
+    """A field of an fpv table, computed each time it is read (table.Lazy) from each group's manifold
+    and its evaluation on the table's nodes: a table holds the flamelets, not its fields."""
+
+    name: str
+    manifolds: tuple[Manifold, ...]
+    tables: tuple[Evaluation, ...]
+    arrange: Callable[[NDArray[Any]], NDArray[Any]]
+    shape: tuple[int, ...]
+
+    def __call__(self) -> Array:
+        values = np.stack([t(m.fields[self.name]) for m, t in zip(self.manifolds, self.tables, strict=True)])
+        return np.asarray(self.arrange(values))
 
 
 def _stream(gas: ct.Solution, Y: Array, T: float) -> Stream:
@@ -395,24 +584,20 @@ def enthalpy(gas: ct.Solution, states: StateSet) -> Array:
     return h
 
 
-def labeled_by_C(states: StateSet, C: Array) -> NDArray[np.int64]:
-    """The indices of a heat-loss level's states whose progress variable C (n, n_points) labels them:
-    the burning branch, and the unstable branch from extinction down to the last flamelet whose C is
-    nowhere above that of the one before it, in order of C at Z_st. Below, with no extinguished branch
-    to reach low C, C turns up at some nodes while it falls at others, and the remap would keep and
-    drop those flamelets from column to column: a jump no grid resolves."""
-    Z_st = states.streams.Z_st if states.streams is not None else 0.5
-    at = np.array([np.interp(Z_st, states.nodes, c) for c in C])
-    burning = np.flatnonzero(states.labels["branch"] == BURNING)
-    unstable = np.flatnonzero(states.labels["branch"] == UNSTABLE)
-    previous = burning[np.argmin(at[burning])]
-    kept = list(burning)
-    for i in unstable[np.argsort(-at[unstable], kind="stable")]:
-        if np.any(C[i, 1:-1] > C[previous, 1:-1]):
-            break
-        kept.append(i)
-        previous = i
-    return np.sort(np.asarray(kept, dtype=np.int64))
+def s_curve_order(states: StateSet) -> NDArray[np.intp]:
+    """The indices of flamelets labeled by chi_st and branch in the order of the S-curve, along which
+    C rises: the mixing solution, the extinguished branch as chi_st falls, the unstable branch as it
+    rises, and the burning branch as it falls. Each branch keeps the order its states come in, a
+    continuation's, turned where needed, so that a branch which folds back in chi_st, such as the
+    unstable branch of methane at low pressure, is not interleaved."""
+    chi, branch = states.labels["chi_st"], states.labels["branch"]
+    out = []
+    for b, rising in ((MIXING, True), (EXTINGUISHED, False), (UNSTABLE, True), (BURNING, False)):
+        idx = np.flatnonzero(branch == b)
+        if len(idx) > 1 and (chi[idx[-1]] > chi[idx[0]]) != rising:
+            idx = idx[::-1]
+        out.append(idx)
+    return np.concatenate(out).astype(np.intp)
 
 
 def _level_enthalpy(gas: ct.Solution, states: StateSet) -> Array:
@@ -436,6 +621,8 @@ def build(
     controlled: Collection[str] | None = None,
     log: Callable[[str], None] | None = None,
     start: Mapping[str, Array] | None = None,
+    memory_limit: float = MEMORY_LIMIT,
+    monotone: bool = True,
 ) -> tuple[Table, Report]:
     """The fpv / saghafian2015 table of flamelets in Z; the progress variable's species join the
     species block. States labeled by heat_loss give the fpv-h table, with the axis H_NORM between
@@ -444,7 +631,11 @@ def build(
 
     Each axis in grids takes its nodes from it; the others are placed by place() so that the
     interpolation error of every controlled field (by default every field but the exponents T_A and
-    A_*) is at most tolerance, starting from start's nodes when given (a previous placement).
+    A_*) is at most tolerance, starting from start's nodes when given (a previous placement), on
+    grids within memory_limit (bytes; place()). The fields on LAMBDA are computed when read
+    (Tabulated), so the table holds the flamelets rather than its fields. With monotone (the
+    default), each column's C is adjusted to rise along the S-curve (remap.adjusted); without it,
+    each column orders every flamelet by C as it is (remap.columns).
     """
     heated = "heat_loss" in states.labels
     pressures = states.pressures()
@@ -471,21 +662,11 @@ def build(
             profiles.append(_level_enthalpy(gas, group))
         if not heated or f == 0.0:
             group = with_mixing(gas, group)
-        else:
-            kept = labeled_by_C(group, group.progress(gas, progress_weights))
-            if log is not None and len(kept) < len(group):
-                chi = group.labels["chi_st"][kept][group.labels["branch"][kept] == UNSTABLE]
-                below = f" below chi_st = {chi.min():.4g} 1/s" if len(chi) else ""
-                left = len(group) - len(kept)
-                log(f"heat loss {f:g}: {left} unstable flamelets{below} are not labeled by C")
-            group = group.select(kept)
+        group = group.select(s_curve_order(group))
         C = group.progress(gas, progress_weights)
-        C_lab = np.array([np.interp(Z_st, group.nodes, c) for c in C])
-        order = np.argsort(C_lab, kind="stable")
-        group = group.select(order)
         flat = state_fields(gas, group.T, group.Y, p, progress_weights, block)
-        manifolds.append(Manifold(group.nodes, flat, C[order]))
-        C_st.append(C_lab[order])
+        manifolds.append(Manifold(group.nodes, flat, C, monotone))
+        C_st.append(np.array([np.interp(Z_st, group.nodes, c) for c in C]))
         lab = dict(group.labels)
         if len(pressures) > 1:
             lab["P"] = np.full(len(group), p)
@@ -497,20 +678,22 @@ def build(
         controlled = ["C_MIN", "C_MAX"] + [n for n in manifolds[0].fields if n not in EXPONENTS]
     fixed = {a: g.nodes() for a, g in grids.items()}
     if len(fixed) == len(AXES):
+        over = _over(manifolds, fixed, memory_limit)
+        if over is not None:
+            raise ValueError(f"the table's grid, {over}: coarser table.grids or a larger table.memory_limit")
         placed = Placed(fixed, *measure(manifolds, fixed, controlled), 0)
     else:
-        placed = place(manifolds, Z_st, tolerance, controlled, fixed, log=log, start=start)
+        placed = place(
+            manifolds, Z_st, tolerance, controlled, fixed, log=log, start=start, memory_limit=memory_limit
+        )
     Z, SZ, LAMBDA = (placed.axes[a] for a in AXES)
     lead: tuple[str, ...] = ("P",) if len(pressures) > 1 else ()
     n_P, n_H = len(pressures), len(groups) // len(pressures)
 
-    def stacked(values: Callable[[Remapped], NDArray[Any]]) -> NDArray[Any]:
-        """Each group's values on (Z, SZ[, LAMBDA]) as the table's: (P,) Z, SZ, (H_NORM,) ..., with
-        H_NORM from the deepest level up."""
-        v = np.stack([values(t) for t in placed.tables])
-        v = v.reshape(n_P, n_H, *v.shape[1:])[:, ::-1]
-        v = np.moveaxis(v, 1, 3) if heated else v[:, 0]
-        return v if lead else v[0]
+    arrange = partial(_arrange, n_P, n_H, heated, bool(lead))
+
+    def stacked(values: Callable[[Evaluation], NDArray[Any]]) -> NDArray[Any]:
+        return arrange(np.stack([values(t) for t in placed.tables]))
 
     def grid(a: str) -> dict[str, Any]:
         if a in grids:
@@ -542,10 +725,11 @@ def build(
         fields["H_MIN"] = Field(H_MIN if lead else H_MIN[0], (*lead, "Z", "SZ"), "J kg-1")
         fields["H_MAX"] = Field(H_MAX if lead else H_MAX[0], (*lead, "Z", "SZ"), "J kg-1")
     axes["LAMBDA"] = Axis(LAMBDA, "1", "C", "bounds", **grid("LAMBDA"))
-    for name in placed.tables[0].fields:
-        fields[name] = Field(
-            stacked(partial(_field, name)), (*lead, "Z", "SZ", *middle, "LAMBDA"), UNITS.get(name, "1")
-        )
+    on = (*lead, "Z", "SZ", *middle, "LAMBDA")
+    shape = tuple(len(axes[a].nodes) for a in on)
+    for name in manifolds[0].fields:
+        values = Tabulated(name, tuple(manifolds), tuple(placed.tables), arrange, shape)
+        fields[name] = Field(values, on, UNITS.get(name, "1"))
     table = Table(
         model="fpv-h" if heated else "fpv",
         thermodynamics="saghafian2015",
@@ -562,11 +746,12 @@ def build(
         },
         provenance=provenance,
         pdf={"Z": "beta", "SZ": "none", **({"H_NORM": "delta"} if heated else {}), "LAMBDA": "delta"},
+        progress_adjustment=max(float(np.max(t.adjustment)) for t in placed.tables),
     )
     report = Report(
         np.concatenate(C_st),
         {k: np.concatenate([lab[k] for lab in labels]) for k in labels[0]},
-        stacked(lambda t: t.dropped),
+        stacked(lambda t: t.adjustment),
         placed.errors.fields,
     )
     return table, report

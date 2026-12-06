@@ -1,13 +1,11 @@
-"""Figures of heat loss, the fpv-h model, and of a manifold's single-valuedness in (Z, C).
+"""Figures of heat loss and the fpv-h model.
 
     uv run --extra dev python tools/docs/heat_loss_figures.py [name ...]
 
 Each case is a preset with the fpv-h model at the default heat-loss levels, 0 to 0.4. ch4-air
 (FFCM-2, 101 nodes) gives the S-curves, profiles and enthalpy figures from its source's states alone;
-h2-air (201 nodes) is built by chemtab.api.build for the table figure and for single-valued, the
-example of the theory's (Z, C) section. The flamelets at a fixed chi_st are solved at each level
-from that level's nearest burning flamelet, and the states labeled by C are those fpv.labeled_by_C
-keeps, as the build does.
+h2-air (201 nodes) is built by chemtab.api.build for the table figure. The flamelets at a fixed
+chi_st are solved at each level from that level's nearest burning flamelet.
 """
 
 from __future__ import annotations
@@ -19,12 +17,12 @@ from typing import Any
 import cantera as ct
 import matplotlib.pyplot as plt
 import numpy as np
-from figstyle import BRANCH_NAMES, BRANCH_STYLES, BURNING, UNSTABLE, branch_colors, save
+from figstyle import BRANCH_NAMES, BRANCH_STYLES, BURNING, UNSTABLE, save
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from numpy.typing import NDArray
 
-from chemtab import api, fpv
+from chemtab import api
 from chemtab.config import PRESETS, parse
 from chemtab.solvers.counterflow_zspace import solve_fixed
 
@@ -47,7 +45,7 @@ def config(case: str) -> str:
 @cache
 def built(case: str = "ch4") -> dict[str, Any]:
     """The fpv-h table where TABLES says so, else the source's states alone; and per level its
-    states, their C and C at Z_st, which are labeled by C, and the level's problem."""
+    states, their C and C at Z_st, and the level's problem."""
     cfg = parse(config(case))
     gas = ct.Solution(str(api.mechanism_file(cfg.mechanism)))
     source = cfg.source
@@ -60,13 +58,8 @@ def built(case: str = "ch4") -> dict[str, Any]:
     levels = []
     for f, group in states.split("heat_loss"):
         C = group.progress(gas, weights)
-        kept = np.arange(len(group)) if f == 0.0 else fpv.labeled_by_C(group, C)
-        labeled = np.zeros(len(group), dtype=bool)
-        labeled[kept] = True
         C_st = np.array([np.interp(Z_st, group.nodes, c) for c in C])
-        levels.append(
-            dict(f=f, states=group, C=C, C_st=C_st, labeled=labeled, problem=source.problem(gas, f))
-        )
+        levels.append(dict(f=f, states=group, C=C, C_st=C_st, problem=source.problem(gas, f)))
     return dict(result=result, levels=levels, gas=gas, source=source, Z_st=Z_st, weights=weights)
 
 
@@ -83,8 +76,7 @@ def level_handles(levels: list[dict[str, Any]], colors: list[Any]) -> tuple[list
 
 
 def s_curves(P: dict[str, Any]) -> Figure:
-    """Peak temperature and C at Z_st against chi_st at every level: every state, filled where C
-    labels it."""
+    """Peak temperature and C at Z_st against chi_st at every level: every state."""
     d = built()
     colors = level_colors(P, len(d["levels"]))
     fig, axes = plt.subplots(1, 2, figsize=(13, 5))
@@ -98,10 +90,7 @@ def s_curves(P: dict[str, Any]) -> Figure:
                 idx = idx[np.argsort(-chi[idx] if b == UNSTABLE else chi[idx], kind="stable")]
                 line = np.concatenate([[burning[np.argmax(chi[burning])]], idx]) if b == UNSTABLE else idx
                 ax.plot(chi[line], y[line], BRANCH_STYLES[b], color=colors[k], lw=0.9)
-                on = idx[lv["labeled"][idx]]
-                off = idx[~lv["labeled"][idx]]
-                ax.plot(chi[on], y[on], MARKERS[k], color=colors[k], ms=3.2, mew=0, ls="none")
-                ax.plot(chi[off], y[off], MARKERS[k], mfc="none", mec=colors[k], ms=3.6, mew=0.7, ls="none")
+                ax.plot(chi[idx], y[idx], MARKERS[k], color=colors[k], ms=3.2, mew=0, ls="none")
     for ax in axes:
         ax.set_xscale("log")
         ax.set_xlabel(CHI)
@@ -110,13 +99,8 @@ def s_curves(P: dict[str, Any]) -> Figure:
     handles, labels = level_handles(d["levels"], colors)
     fig.legend(handles, labels, loc="lower center", ncol=5, bbox_to_anchor=(0.5, 0.075))
     more = [Line2D([], [], color=P["fg"], ls=BRANCH_STYLES[b], lw=0.9) for b in (BURNING, UNSTABLE, 2)]
-    more += [
-        Line2D([], [], color=P["fg"], marker="o", ms=5, mew=0, ls="none"),
-        Line2D([], [], color=P["fg"], marker="o", ms=5, mfc="none", mew=0.8, ls="none"),
-    ]
     names = [f"{BRANCH_NAMES[b]} branch" for b in (BURNING, UNSTABLE, 2)]
-    names += ["labeled by $C$", "not labeled by $C$"]
-    fig.legend(more, names, loc="lower center", ncol=5, bbox_to_anchor=(0.5, 0.0))
+    fig.legend(more, names, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.0))
     fig.tight_layout(rect=(0, 0.15, 1, 1))
     return fig
 
@@ -242,72 +226,11 @@ def table_slices(P: dict[str, Any]) -> Figure:
     return fig
 
 
-def multivalued(P: dict[str, Any]) -> Figure:
-    """At the deepest level and the rich-side node where the first flamelet left out raises C the most:
-    C there against C at Z_st, and the temperature there against C there."""
-    d = built("h2")
-    lv = d["levels"][-1]
-    s, C, C_st, labeled = lv["states"], lv["C"], lv["C_st"], lv["labeled"]
-    order = np.argsort(C_st, kind="stable")[::-1]
-    on = order[labeled[order]]
-    last = on[-1]
-    first_off = order[list(order).index(last) + 1]
-    rich = np.flatnonzero(s.nodes > d["Z_st"])
-    rich = rich[rich < len(s.nodes) - 1]
-    j = rich[int(np.argmax(C[first_off, rich] - C[last, rich]))]
-    colors = branch_colors(P)
-    branch = s.labels["branch"]
-    fig, axes = plt.subplots(1, 2, figsize=(12.5, 5))
-    xs = (C_st, C[:, j])
-    ys = (C[:, j], s.T[:, j])
-    for ax, x, y in zip(axes, xs, ys, strict=True):
-        for b, marker in ((BURNING, "o"), (UNSTABLE, "s")):
-            for keep, filled in ((True, True), (False, False)):
-                sel = (branch == b) & (labeled == keep)
-                ax.plot(
-                    x[sel],
-                    y[sel],
-                    marker,
-                    ls="none",
-                    ms=4,
-                    color=colors[b],
-                    mfc=colors[b] if filled else "none",
-                    mec=colors[b],
-                    mew=0 if filled else 0.8,
-                )
-        ax.plot(x[order], y[order], color=P["muted"], lw=0.6, zorder=0)
-        ax.plot(x[last], y[last], "o", ms=11, mfc="none", mec=P["fg"], mew=1.0)
-    axes[0].set_xlabel(r"$C$ at $Z_\mathrm{st}$, the label")
-    axes[0].set_ylabel(rf"$C$ at $Z = {s.nodes[j]:.3g}$")
-    axes[1].set_xlabel(rf"$C$ at $Z = {s.nodes[j]:.3g}$")
-    axes[1].set_ylabel(rf"temperature at $Z = {s.nodes[j]:.3g}$ (K)")
-    fig.suptitle(
-        f"h2-air preset, heat loss {lv['f']:g}: every flamelet of the level, in the order of its label",
-        fontsize=14,
-    )
-    handles = [
-        Line2D([], [], color=colors[BURNING], marker="o", ms=5, mew=0, ls="none"),
-        Line2D([], [], color=colors[UNSTABLE], marker="s", ms=5, mew=0, ls="none"),
-        Line2D([], [], color=colors[UNSTABLE], marker="s", ms=5, mfc="none", mew=0.8, ls="none"),
-        Line2D([], [], marker="o", ms=10, mfc="none", mec=P["fg"], mew=1.0, ls="none"),
-    ]
-    names = [
-        "burning, labeled by $C$",
-        "unstable, labeled by $C$",
-        "unstable, not labeled by $C$",
-        "the last flamelet labeled by $C$",
-    ]
-    fig.legend(handles, names, loc="lower center", ncol=4)
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
-    return fig
-
-
 FIGURES = {
     "heat-loss-s-curves": s_curves,
     "heat-loss-profiles": profiles,
     "heat-loss-enthalpy": defect,
     "heat-loss-table": table_slices,
-    "single-valued": multivalued,
 }
 
 

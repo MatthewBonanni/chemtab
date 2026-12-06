@@ -16,8 +16,10 @@ from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED
 
 LEVELS = (0.0, 0.2, 0.4)
 SMALL = PRESETS["h2-air"].replace("[source]\n", "[source]\nnodes = 31\n")
-HEATED = SMALL.replace('model = "fpv"', 'model = "fpv-h"').replace(
-    "[source]\n", f"[source]\nheat_loss = {list(LEVELS)}\n"
+HEATED = (
+    SMALL.replace('model = "fpv"', 'model = "fpv-h"')
+    .replace("[source]\n", f"[source]\nheat_loss = {list(LEVELS)}\n")
+    .replace("[table]\n", "[table]\nmemory_limit = 0.5\n")
 )
 
 
@@ -49,8 +51,9 @@ def test_levels_hold_their_enthalpy(result: api.Result) -> None:
 
 def test_table_on_an_enthalpy_axis(result: api.Result, tmp_path: Path) -> None:
     """The levels are the H_NORM nodes, 1 - f / f_max; each level's burning flamelets are looked up
-    at their own enthalpy and not at the adiabatic one; the written table conforms to the format,
-    which Mallard does not read yet."""
+    at their own enthalpy and not at the adiabatic one; the off-table check misses only where C folds
+    back, at the deepest level (FPV_FOLD); the written table conforms to the format, which Mallard
+    does not read yet."""
     table, states = result.table, result.states
     gas = ct.Solution("h2o2.yaml")
     assert list(table.axes) == ["Z", "SZ", "H_NORM", "LAMBDA"] and table.model == "fpv-h"
@@ -68,7 +71,9 @@ def test_table_on_an_enthalpy_axis(result: api.Result, tmp_path: Path) -> None:
         here = table.lookup("T0", group.nodes, zeros, C, H=h)
         there = table.lookup("T0", group.nodes, zeros, C, H=adiabatic)
         assert np.max(np.abs(here - T)) < 0.01 * T.max() < np.max(np.abs(there - T))
-    assert result.off_table.passed
+    off = result.off_table
+    assert off.labeled <= api.OFF_TABLE_TOLERANCE and off.cause == api.FPV_FOLD
+    assert off.labels["heat_loss"] == LEVELS[-1] and off.adjustment > 0.0
     path = tmp_path / "h.h5"
     mallard.write(table, path)
     assert mallard.check(path) == [] and mallard.unread(path) == ["the fpv-h model"]
@@ -131,25 +136,11 @@ def test_heat_loss_input() -> None:
         parse(HEATED.replace("[source]\n", '[source]\nheat_loss_method = "radiative"\n'))
 
 
-def test_defect_levels_keep_the_states_C_labels(result: api.Result) -> None:
-    """A defect level's table takes its burning branch and the top of its unstable branch, along
-    which C falls at every node; the deepest level leaves out the rest, whose C turns up on the rich
-    side."""
-    gas = ct.Solution("h2o2.yaml")
+def test_defect_levels_keep_every_flamelet(result: api.Result) -> None:
+    """Every level's table keeps every flamelet of its S-curve, including those of the deepest level
+    whose C turns up on the rich side."""
     kept = result.report.labels
-    for f, group in result.states.split("heat_loss")[1:]:
+    for f, group in result.states.split("heat_loss"):
         mine = kept["heat_loss"] == f
-        burning = np.count_nonzero(group.labels["branch"] == BURNING)
-        assert np.count_nonzero(kept["branch"][mine] == BURNING) == burning
-        chosen = group.select(fpv.labeled_by_C(group, group.progress(gas, {"H2O": 1.0})))
-        C = chosen.progress(gas, {"H2O": 1.0})
-        Z_st = group.streams.Z_st
-        burning_C = C[chosen.labels["branch"] == BURNING]
-        top = burning_C[np.argmin([np.interp(Z_st, group.nodes, c) for c in burning_C])]
-        unstable = C[chosen.labels["branch"] != BURNING]
-        unstable = unstable[np.argsort([-np.interp(Z_st, group.nodes, c) for c in unstable])]
-        assert np.all(np.diff(np.vstack([top, unstable])[:, 1:-1], axis=0) <= 0)
-        assert np.count_nonzero(mine) == len(chosen)
-    assert np.count_nonzero(kept["heat_loss"] == LEVELS[-1]) < np.count_nonzero(
-        result.states.labels["heat_loss"] == LEVELS[-1]
-    )
+        own = kept["branch"][mine] != fpv.MIXING
+        np.testing.assert_array_equal(np.sort(kept["chi_st"][mine][own]), np.sort(group.labels["chi_st"]))

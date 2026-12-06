@@ -2,14 +2,16 @@
 
     uv run --extra dev python tools/docs/theory_figures.py [name ...]
 
-The H2/N2 flame of the validation is solved here on 201 nodes; the remap figure takes the h2-air
-preset's flamelets through the fpv model's own steps.
+The H2/N2 flame of the validation is solved here on 201 nodes. The figures of the single-valuedness
+limit are tools/docs/fold_figures.py's.
 """
 
 from __future__ import annotations
 
+import json
 import sys
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 import cantera as ct
@@ -21,10 +23,7 @@ from matplotlib.lines import Line2D
 from numpy.typing import NDArray
 from scipy.stats import beta
 
-from chemtab import fpv
-from chemtab.manifold import state_fields
 from chemtab.mechanism import Stream
-from chemtab.remap import remap
 from chemtab.solvers.counterflow_zspace import (
     UNSTABLE,
     CounterflowZspaceProblem,
@@ -33,13 +32,13 @@ from chemtab.solvers.counterflow_zspace import (
     s_curve,
     z_grid,
 )
-from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
 
 Array = NDArray[np.float64]
 FUEL = Stream({"H2": 0.5, "N2": 0.5}, 300.0)
 AIR = Stream({"O2": 0.21, "N2": 0.79}, 300.0)
 CHI = r"$\chi_\mathrm{st}$ (1/s)"
 Z_ST = {"H$_2$/N$_2$ and air": 0.3042, "CH$_4$ and air": 0.0552}
+FOLD_DATA = Path(__file__).resolve().parent / "data" / "unstable_fold_ch4.json"
 LEVEL_STYLES = ("-", "--", "-.", ":", (0, (5, 1, 1, 1, 1, 1)))
 
 
@@ -177,6 +176,51 @@ def fold(P: dict[str, Any]) -> Figure:
     return fig
 
 
+def unstable_fold(P: dict[str, Any]) -> Figure:
+    """The ch4-air S-curve at 0.5 atm, and its unstable branch around the fold on four grids, from
+    tools/docs/unstable_fold_data.py."""
+    data = json.loads(FOLD_DATA.read_text())
+    c = data["curve"]
+    chi, T, branch = (np.array(c[k]) for k in ("chi_st", "T_max", "branch"))
+    fig = plt.figure(figsize=(12.5, 4.8))
+    grid = fig.add_gridspec(1, 2, width_ratios=(1, 1.15), wspace=0.28)
+    whole = fig.add_subplot(grid[0])
+    s_curve_line(whole, chi, T, branch, P)
+    whole.set_xscale("log")
+    whole.set_xlabel(CHI)
+    whole.set_ylabel(r"peak temperature $T_\mathrm{max}$ (K)")
+    whole.set_title("CH$_4$ and air at 0.5 atm, 201 nodes", fontsize=13)
+    ax = fig.add_subplot(grid[1])
+    lo, hi = 0.1315, 0.1395
+    whole.axvspan(lo, hi, color=P["mesh"], lw=0)
+    colors, markers = ("muted", "blue", "orange", "vermillion"), ("o", "s", "^", "D")
+    for g, color, marker in zip(data["grids"], colors, markers, strict=True):
+        x, y = np.array(g["chi_st"]), np.array(g["T_max"])
+        near = (x > lo) & (x < hi)
+        turns = g["turns"]
+        width = 100 * (turns[1] / turns[0] - 1) if len(turns) == 2 else 0.0
+        ax.plot(
+            x[near],
+            y[near],
+            "-",
+            color=P[color],
+            lw=0.9,
+            marker=marker,
+            ms=3.5,
+            mew=0,
+            label=f"{g['label']}: $\\Delta Z$ = {g['dZ']:.1e}, fold {width:.2f}% wide",
+        )
+    ax.ticklabel_format(axis="x", style="plain", useOffset=False)
+    ax.set_xlim(lo, hi)
+    ax.set_xlabel(CHI)
+    ax.set_ylabel(r"$T_\mathrm{max}$ (K)")
+    ax.set_title("the unstable branch around its fold", fontsize=13)
+    ax.legend(loc="lower right", fontsize=10)
+    branch_legend(fig, P)
+    fig.subplots_adjust(left=0.07, right=0.99, top=0.92, bottom=0.22)
+    return fig
+
+
 # ------------------------------------------------------------------ tables
 
 
@@ -207,68 +251,11 @@ def beta_pdf(P: dict[str, Any]) -> Figure:
     return fig
 
 
-@cache
-def column() -> dict[str, Any]:
-    """The h2-air preset's flamelets through the fpv model's steps at the Z node nearest Z_st: the mean
-    C and T0 of each flamelet, in C_st order, at several S_Z, and each remapped column."""
-    gas = ct.Solution("h2o2.yaml")
-    states = CounterflowZspaceSource(FUEL, AIR, 101325.0).solve(gas, "h2o2.yaml", "")
-    states = fpv.with_mixing(gas, states)
-    weights = {"H2O": 1.0}
-    C = states.progress(gas, weights)
-    Z_st = states.streams.Z_st if states.streams is not None else 0.5
-    order = np.argsort([np.interp(Z_st, states.nodes, c) for c in C], kind="stable")
-    states = states.select(order)
-    T0 = state_fields(gas, states.T, states.Y, states.pressure, weights, ["H2O"])["T0"]
-    Z = states.nodes[np.argmin(np.abs(states.nodes - Z_st))]
-    SZ = np.array([0.0, 0.05, 0.3])
-    mean = fpv.integrate({"C": C[order], "T0": T0}, states.nodes, SZ, np.array([Z]))
-    lam = np.linspace(0.0, 1.0, 41)
-    r = remap(mean["C"][:, 0, :], {"T0": mean["T0"][:, 0, :]}, lam)
-    return dict(Z=Z, SZ=SZ, C=mean["C"][:, 0, :], T0=mean["T0"][:, 0, :], lam=lam, remapped=r)
-
-
-def remap_figure(P: dict[str, Any]) -> Figure:
-    """The mean C of each flamelet in label order, the flamelets the remap keeps and drops, and the
-    column of T0 against LAMBDA it gives."""
-    c = column()
-    cmap = plt.get_cmap(P["cmap"])
-    fig, axes = plt.subplots(1, 2, figsize=(12.5, 5))
-    index = np.arange(c["C"].shape[0])
-    for k, sz in enumerate(c["SZ"]):
-        color = cmap(k / 2)
-        Ck, Tk = c["C"][:, k], c["T0"][:, k]
-        keep = [0]
-        for i in range(1, len(Ck)):
-            if Ck[i] > Ck[keep[-1]]:
-                keep.append(i)
-        dropped = np.setdiff1d(index, keep)
-        assert len(dropped) == c["remapped"].dropped[k]
-        marker = ("o", "s", "D")[k]
-        axes[0].plot(index[keep], Ck[keep], marker, color=color, ms=3.5, mew=0, ls="none")
-        axes[0].plot(index[dropped], Ck[dropped], "x", color=color, ms=5, mew=1.0, ls="none")
-        lo, hi = c["remapped"].C_MIN[k], c["remapped"].C_MAX[k]
-        span = hi - lo if hi > lo else 1.0
-        axes[1].plot(c["lam"], c["remapped"].fields["T0"][k], ls=LEVEL_STYLES[k], color=color, lw=1.4)
-        axes[1].plot((Ck[keep] - lo) / span, Tk[keep], marker, color=color, ms=3.5, mew=0, ls="none")
-        axes[0].plot([], [], marker, color=color, ls=LEVEL_STYLES[k], lw=1.4, ms=5, label=f"$S_Z = {sz:.3g}$")
-    axes[0].plot([], [], "x", color=P["fg"], ms=5, mew=1.0, ls="none", label="dropped from the column")
-    axes[0].set_xlabel(r"flamelet, in the order of $C_\mathrm{st}$")
-    axes[0].set_ylabel(r"mean progress variable $\tilde C$")
-    axes[0].legend(loc="upper left", fontsize=12)
-    axes[0].set_title(rf"$\tilde Z = {c['Z']:.3g}$, the node nearest $Z_\mathrm{{st}}$", fontsize=13)
-    axes[1].set_xlabel(r"$\Lambda = (\tilde C - C_\mathrm{min}) / (C_\mathrm{max} - C_\mathrm{min})$")
-    axes[1].set_ylabel(r"$T_0$ (K)")
-    axes[1].set_title(r"the column on 41 $\Lambda$ nodes, and the kept flamelets", fontsize=13)
-    fig.tight_layout()
-    return fig
-
-
 FIGURES = {
     "chi-shape": chi_shape,
     "fold": fold,
+    "unstable-fold": unstable_fold,
     "beta-pdf": beta_pdf,
-    "remap": remap_figure,
 }
 
 

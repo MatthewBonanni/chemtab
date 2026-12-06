@@ -40,6 +40,8 @@
 
 ::: chemtab.solvers.counterflow_zspace.equations
 
+::: chemtab.solvers.counterflow_zspace.linear
+
 ::: chemtab.solvers.counterflow_zspace.continuation
 
 ::: chemtab.solvers.counterflow_zspace.tracing

@@ -22,51 +22,65 @@ three branches of the S-curve, the extinction point, the remap and the checks:
 solving the S-curve on 201 nodes in Z with h2o2.yaml
   flamelet store h2_fpv.flamelets.h5
   grid 1: Z 17, SZ 9, LAMBDA 17 nodes, largest error 0.21 (Y_OH)
-  grid 2: Z 56, SZ 21, LAMBDA 49 nodes, largest error 0.03 (E0)
-  grid 3: Z 85, SZ 27, LAMBDA 81 nodes, largest error 0.02 (E0)
-  grid 4: Z 91, SZ 30, LAMBDA 87 nodes, largest error 0.012 (E0)
-  grid 5: Z 91, SZ 31, LAMBDA 88 nodes, largest error 0.0092 (E0)
+  grid 2: Z 53, SZ 21, LAMBDA 49 nodes, largest error 0.03 (E0)
+  grid 3: Z 86, SZ 27, LAMBDA 81 nodes, largest error 0.02 (E0)
+  grid 4: Z 93, SZ 30, LAMBDA 87 nodes, largest error 0.012 (E0)
+  grid 5: Z 93, SZ 31, LAMBDA 88 nodes, largest error 0.0092 (E0)
   off-table error 0.76% at chi_st = 86.22, branch = 0: placing again at tolerance 0.00528
-  grid 1: Z 91, SZ 31, LAMBDA 88 nodes, largest error 0.0092 (E0)
-  grid 2: Z 122, SZ 46, LAMBDA 153 nodes, largest error 0.0078 (RHO0)
-  grid 3: Z 122, SZ 46, LAMBDA 156 nodes, largest error 0.0078 (RHO0)
-  the error stalls at 0.0078: a jump of the remap that refining cannot remove
+  grid 1: Z 93, SZ 31, LAMBDA 88 nodes, largest error 0.0092 (E0)
+  grid 2: Z 131, SZ 46, LAMBDA 152 nodes, largest error 0.006 (GAMMA0)
+  grid 3: Z 139, SZ 46, LAMBDA 156 nodes, largest error 0.0043 (GAMMA0)
+  peak memory 0.28 GiB
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
-  unstable     branch:   62 flamelets, chi_st 0.007896 to 2755 1/s
+  unstable     branch:   75 flamelets, chi_st 0.006296 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
   extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
-  the remap keeps 1 to 127 of 144 flamelets per (Z, SZ) column, median 121
+  every flamelet kept; C adjusted to rise along the S-curve in 3201 of 6394 columns, by at most 0.2% of the range of C
   interpolation error, the largest relative to each field's range:
-    T_A 0.92, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.016, RHO0 0.0078, GAMMA0 0.0043
-    E0 0.004, KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0023, OMEGA_C 0.0022
-    HRR 0.0018, CP 0.0017, R 0.00068, Y_H2O 0.00062, C_MAX 0.00062, C_MIN 0
-  off-table state at chi_st = 52.3, branch = 0: T0 within 0.33% of its peak, within 0.5%
+    T_A 0.92, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.0056, GAMMA0 0.0043, E0 0.004
+    KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0021, OMEGA_C 0.002, HRR 0.0018
+    CP 0.0017, RHO0 0.0017, R 0.00068, C_MAX 0.00062, Y_H2O 0.00062, C_MIN 0
+  off-table state at chi_st = 1.08, branch = 1: T0 within 0.34% of its peak, within 0.5%
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
-The remap keeps, in each \((Z, S_Z)\) column, the flamelets whose mean \(C\) exceeds every one
-before it. The extinguished branch and the mixing solution all sit at \(C = 0\) for these 300 K
-streams, so they collapse to one; at \(S_Z = 1\) every flamelet has the same mean and one is kept.
+The table keeps every flamelet of the S-curve. Where the mean \(C\) of a \((Z, S_Z)\) column
+does not rise along the S-curve, chemtab adjusts it to the nearest sequence that does and says by
+how much ([Remap to Λ](../theory/tables.md#remap-to)); for `h2-air` the adjustment is at most 0.2%
+of the range of \(C\).
+
+`table.monotone_progress = false` turns the adjustment off. The table still keeps every flamelet, but
+orders each column by \(C\) as it is, so where \(C\) folds back, flamelets from different parts of
+the S-curve interleave and the table jumps between them; the off-table check reports those states,
+and fails where \(C\) reverses. Turn it off to compare with tables built without the adjustment
+(FPVgen's default interpolation interleaves the same way), to see how much a progress variable folds
+before choosing it, or when \(\sum_k w_k \tilde Y_k\) must equal the table's \(C\) to rounding
+everywhere.
 
 Two numbers say how accurate the table is. The **interpolation error** of each field is the
 largest difference between Mallard's multilinear lookup in \((Z, S_Z, \Lambda)\) and the
 manifold the table samples, relative to the field's range. It is measured at the midpoints between
-the table's nodes, and along \(\Lambda\) also at every flamelet the remap keeps. Between those
-flamelets, the manifold is linear in \(C\). Neighboring flamelets can lie much closer in \(C\)
-than the nodes of \(\Lambda\), as they do on the rich side of a hydrogen flame at low pressure,
-where \(Y_{H_2O}\) barely changes along the burning branch while \(T\) does. Midpoints alone then
-miss the error. This is the error the grid adds to the flamelets'. The **off-table check** solves
-flamelets that the table was not built from, one halfway in \(\ln \chi_{st}\) between every two
-neighbors on the burning and unstable branches, and looks up each one's temperature in the table at
-its own \(Z\) and \(C\), \(S_Z = 0\). When the worst errs by more than 0.5% of its peak
-temperature, chemtab places the grid again at a tolerance tightened in proportion, up to 4 times,
-and stops early when a placement lowers the error by less than a tenth, or at once when the state
-misses only where \(C\) does not label it, which no grid fixes
-([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)); `run` fails if
-the check still does not pass, and says what to change. The interpolation error is relative to each field's
-range and the check to the peak temperature, so a table can meet its tolerance and still miss the
-check: the `h2-air` preset at the default tolerance errs by 0.76% at \(\chi_{st}\) = 86 1/s, and
-is placed once more, at 0.0053, from the first placement's nodes.
+the table's nodes, and along \(\Lambda\) also at every flamelet. Between flamelets, the manifold is
+linear in \(C\). Neighboring flamelets can lie much closer in \(C\) than the nodes of \(\Lambda\),
+as they do on the rich side of a hydrogen flame at low pressure, where \(Y_{H_2O}\) barely changes
+along the burning branch while \(T\) does. Midpoints alone then miss the error. It is measured only
+where \(C\) labels the manifold, between flamelets whose \(C\) the adjustment left as it is; across
+a fold the off-table check measures what the table costs. This is the error the grid adds to the
+flamelets'. The **off-table check** looks up, in the table at its own \(Z\) and true \(C\),
+\(S_Z = 0\), the temperature of every flamelet and of flamelets the table was not built from, one
+halfway in \(\ln \chi_{st}\) between every two neighbors on the burning and unstable branches.
+When a state where \(C\) labels it errs by more than 0.5% of its peak temperature, chemtab places the
+grid again at a tolerance tightened in proportion, up to 4 times, and stops early when a placement
+lowers the error by less than a tenth. A state where \(C\) folds back, so that another state of the
+S-curve shares its \((Z, C)\) at another temperature, is the single-valuedness limit (`FPV_FOLD`),
+which no grid fixes ([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)).
+A state whose \(C\) the S-curve comes back to within the same cell of \(\Lambda\) nodes, at another
+temperature, is a near-tie the grid cannot tell apart: the check holds the table there to the
+temperatures between the state's and those it ties with.
+`run` fails if the check does not pass, and says what to change. The interpolation error is relative
+to each field's range and the check to the peak temperature, so a table can meet its tolerance and
+still miss the check: the `h2-air` preset at the default tolerance errs by 0.76% at
+\(\chi_{st}\) = 86 1/s, and is placed once more, at 0.0053, from the first placement's nodes.
 
 ![Peak temperature of every flamelet of the ch4-air preset against the stoichiometric scalar dissipation rate](../images/ch4-s-curve-light.svg#gh-light-mode-only)
 ![Peak temperature of every flamelet of the ch4-air preset against the stoichiometric scalar dissipation rate](../images/ch4-s-curve-dark.svg#gh-dark-mode-only)
@@ -78,15 +92,15 @@ temperature of each against \(\chi_{st}\), on all three branches. Extinction is 
 ## The table's grid
 
 chemtab places each axis' nodes so that the interpolation error of every field is within
-`table.tolerance`, 1% of the field's range by default; the `grid` lines above are its iterations.
+`table.tolerance`, 1% of the field's range by default (of the range of \(C\) for the bounds
+`C_MIN` and `C_MAX`); the `grid` lines above are its iterations.
 It starts from a coarse grid (17 nodes in \(Z\), clustered below \(2 Z_{st}\), 9 in \(S_Z\) and
 17 in \(\Lambda\)), measures in each interval of each axis the error between nodes along that axis
 alone, and splits every interval whose error exceeds a third of the tolerance, more where it errs
-more. The \(Z\) nodes are always flamelet nodes: between two of them the flamelets are linear, so
-\(Z\) cannot be refined past `source.nodes`, and `run` says so when that limits the error. Nor
-can refining remove a jump: where the remap drops a flamelet in one \((Z, S_Z)\) column and keeps
-it in the next, the fields jump in between, and when 4 iterations have not lowered the error by a
-tenth, `run` stops and says the error stalls. The exponents `T_A` and `A_*` are reported but not controlled: they change abruptly where the source
+more. New \(Z\) nodes are flamelet nodes, between which the flamelets are linear; an interval
+with none inside is split at the split points themselves, since at \(S_Z > 0\) the beta PDF reaches
+past the flamelet nodes on either side. When 4 iterations have not lowered the error by a tenth,
+`run` stops and says the error stalls. The exponents `T_A` and `A_*` are reported but not controlled: they change abruptly where the source
 vanishes and would refine the grid without end.
 
 ![The nodes of each axis of the h2-air table at each iteration of the grid's placement](../images/grid-placement-light.svg#gh-light-mode-only)
@@ -101,6 +115,13 @@ in \(Z\), so the error falls only as fast as the spacing, and a tighter toleranc
 flamelets too. For the `h2-air` preset, the default gives 91 × 31 × 88 nodes in 7 s; with its 201
 flamelet nodes, `tolerance = 3e-3` stops at 140 × 63 × 259 nodes and the same 0.78% error in
 `RHO0`, limited by \(Z\).
+
+The table's memory does not grow with its number of fields: the build measures, writes and checks
+one field at a time, and computes each field from the flamelets when it is read, so a table with
+all of FFCM-2's species needs little more than one with four. It grows with the number of nodes,
+about 64 bytes per node per pressure and heat-loss level (more on a short Z axis), and the placement does not measure a grid
+whose estimate exceeds `table.memory_limit`, 8 GiB by default: it stops at the grid before and says
+so, as when the error stalls. `run` reports the build's peak memory.
 
 Any axis can instead take fixed nodes, the same for every table:
 
@@ -165,7 +186,7 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `streams.fuel.T`, `streams.oxidizer.T` | temperature of each stream (K) | required |
 | `source.type` | where the states come from: `"counterflow_zspace"` ([Sources and models](sources-and-models.md)) | `"counterflow_zspace"` |
 | `source.pressure` | pressure (Pa), or a list of pressures for a [pressure axis](#several-pressures) | required |
-| `source.nodes` | nodes in \(Z\) of the flamelets, from which the table's \(Z\) nodes are taken | 201 |
+| `source.nodes` | nodes in \(Z\) of the flamelets, on which the table's \(Z\) nodes are placed where an interval holds one | 201 |
 | `source.chi_start` | the smallest \(\chi_{st}\) of the S-curve (1/s) | 0.01 |
 | `source.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
 | `source.max_angle` | largest turn of the S-curve's tangent in one continuation step (rad); smaller puts more flamelets where the curve bends, at extinction above all | 0.1 |
@@ -179,6 +200,8 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `table.species` | mass fractions stored for output, a list or `"all"`; the progress variable's species are always stored | `[]` |
 | `table.precision` | `"float64"` or `"float32"` for the fields; axes stay float64 | `"float64"` |
 | `table.tolerance` | largest interpolation error of each field but the exponents, relative to its range ([the table's grid](#the-tables-grid)) | 0.01 |
+| `table.memory_limit` | the largest memory the build's grid may need, estimated (GiB) ([the table's grid](#the-tables-grid)) | 8 |
+| `table.monotone_progress` | adjust \(C\) to rise along the S-curve in each \((Z, S_Z)\) column where it folds back ([Remap to Λ](../theory/tables.md#remap-to)); `false` keeps \(C\) as it is and orders each column by it | `true` |
 | `table.grids.<axis>` | fixed nodes for the axis `Z`, `SZ` or `LAMBDA`: `nodes`, `kind` and its parameters | error-controlled |
 
 The flamelets are at unity Lewis number, which the table records as its `transport`, and which is
@@ -243,11 +266,8 @@ its `C_MIN` lies above the adiabatic level's. Its S-curve also stops at \(\chi_{
 `chi_start`, at the unstable branch's lower turning point, or where any node would fall below the
 mechanism's lowest temperature (`gas.min_temp`, 300 K for `h2o2.yaml`).
 
-Like any FPV manifold, a level keeps only the states \(C\) can label, single-valued in \((Z, C)\)
-([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)). With no extinguished branch to close
-it at low \(C\), a defect level keeps the burning branch and the unstable branch from extinction
-down to the last flamelet whose \(C\) is nowhere above the one before it, and `chemtab run` says how
-many it leaves out: 20, 29, 55 and 51 of the `h2-air` preset's levels 0.1 to 0.4. The
+Every level keeps every state of its S-curve, its \(C\) adjusted where it folds back, like the
+adiabatic manifold's ([Remap to Λ](../theory/tables.md#remap-to)). The
 [theory](../theory/heat-loss.md) derives the levels and shows them for methane.
 
 The table's axes are `Z`, `SZ`, `H_NORM`, `LAMBDA`, after `P` on a pressure axis. `H_NORM` is a
@@ -354,7 +374,7 @@ assert mallard.check("h2_fpv.h5") == []
 ```
 
 `result.states` are the flamelets the table came from (a `StateSet`, labeled by `chi_st` and
-`branch`), `result.report` lists them in the order of their label, how many each \((Z, S_Z)\)
-column dropped, and each field's interpolation error, and `result.off_table` is the off-table
-check. `table.lookup("T0", Z, SZ, C)` looks a field up as Mallard does, with `P=` on a pressure
+`branch`), `result.report` lists them in the order of the S-curve, the largest adjustment of \(C\)
+in each \((Z, S_Z)\) column, and each field's interpolation error, and `result.off_table` is the
+off-table check. `table.lookup("T0", Z, SZ, C)` looks a field up as Mallard does, with `P=` on a pressure
 axis and the enthalpy `H=` on an `H_NORM` axis.
