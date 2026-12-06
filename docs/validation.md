@@ -108,20 +108,27 @@ within 0.32 K from 51 nodes on.
 
 ## The table between flamelets
 
-An fpv table interpolates between the flamelets it was built from. Its build checks one flamelet
-the source solves between two of them, at the widest step in peak temperature on the burning
-branch, and requires the table's \(T_0\) at \(S_Z = 0\), at the flamelet's own \(Z\) and \(C\), to
-match its temperature within 0.5% of its peak ([FPV tables](guide/fpv-tables.md)).
+An fpv table interpolates between the flamelets it was built from. Its build checks it against
+every flamelet and against one more the source solves halfway in \(\ln \chi_{st}\) between every
+two neighbors on the burning and unstable branches. Each is compared at its own \(Z\) and \(C\)
+with the table's \(T_0\) at \(S_Z = 0\). Where \(C\) labels the state, the table must match
+its temperature within 0.5% of its peak. Where \(C\) folds back, it must stay within twice the
+bound no \((Z, C)\) table can beat there. When it misses, the grid is placed again, tighter
+([FPV tables](guide/fpv-tables.md)).
 
-![Flamelets solved between the h2-air table's flamelets, and the table's error at each](images/off-table-light.svg#gh-light-mode-only)
-![Flamelets solved between the h2-air table's flamelets, and the table's error at each](images/off-table-dark.svg#gh-dark-mode-only)
+![Flamelets solved between the ch4-air table's flamelets, and the table's error at each](images/off-table-light.svg#gh-light-mode-only)
+![Flamelets solved between the ch4-air table's flamelets, and the table's error at each](images/off-table-dark.svg#gh-dark-mode-only)
 
-The `h2-air` preset's table from the counterflow zspace source, with a flamelet solved halfway in
-\(\ln \chi_{st}\) between every two neighbors on the burning and unstable branches (left), and the
-error of each by the same measure (right). The build's check, at 1497 1/s, finds 0.10%. On the
-unstable branch the error stays below 0.09%, and on the burning branch below 0.1% outside 7 to
-530 1/s. Between them it peaks: 3 of the 110 flamelets exceed 0.5%, the largest 0.76% at 86 1/s. The extinguished branch is frozen mixing, which the table holds exactly at
-\(\Lambda = 0\).
+The `ch4-air` preset's table (FFCM-2, counterflow zspace source), with the 118 flamelets the check
+solves between its 142 (left), and each state's error by the check's own measure (right). The
+extinguished branch, frozen mixing that the table holds exactly at \(\Lambda = 0\) (errors below
+\(10^{-9}\)), is left out of the right panel. Where \(C\) labels the states, the largest error
+is 0.23%, so the first placement passes and is kept (297 × 170 × 543 nodes). The `h2-air`
+preset's first placement misses, by 0.76% at 86 1/s on the burning branch, and its grid is placed
+again ([the run's output](guide/fpv-tables.md)). Most of the unstable
+branch, and the burning branch's last flamelets before extinction, miss by up to 10.8% where
+\(C\) folds back, within twice the 6.2% bound
+([the single-valuedness limit](theory/tables.md#the-single-valuedness-limit)).
 
 ## Limits of this validation
 

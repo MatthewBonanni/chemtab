@@ -1,11 +1,11 @@
-"""Figures of the validation page (about two minutes).
+"""Figures of the validation page (about ten minutes).
 
     uv run --extra dev python tools/docs/validation_figures.py [name ...]
 
-off-table builds the h2-air preset's fpv table with the counterflow zspace source, solves a flamelet
-halfway in ln(chi_st) between every two neighbors of the burning and unstable branches, and compares
-each with the table's lookup as the build's own off-table check does. grid-convergence reads the
-grid study of validate_counterflow_zspace.py from data/.
+off-table builds the ch4-air preset's fpv table (FFCM-2) with the counterflow zspace source and
+records what the build's own off-table check measures: every flamelet, and the flamelet solved
+halfway in ln(chi_st) between every two neighbors of the burning and unstable branches.
+grid-convergence reads the grid study of validate_counterflow_zspace.py from data/.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-import cantera as ct
 import matplotlib.pyplot as plt
 import numpy as np
 from figstyle import (
@@ -36,11 +35,8 @@ from matplotlib.ticker import NullFormatter
 from numpy.typing import NDArray
 
 from chemtab import api
-from chemtab.config import parse
+from chemtab.config import PRESETS, parse
 from chemtab.mechanism import Stream
-from chemtab.solvers.counterflow_zspace import solve_fixed
-from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
-from chemtab.states import StateSet
 
 Array = NDArray[np.float64]
 DATA = Path(__file__).parent / "data"
@@ -72,50 +68,44 @@ CASES = {"h2": "H$_2$/N$_2$", "ch4": "CH$_4$"}
 
 
 @cache
-def between() -> dict[str, Any]:
-    """The table's states, and for every two neighbors on the burning and unstable branches the
-    flamelet solved halfway between them: its chi_st, peak temperature, branch and off-table error."""
-    result = api.build(parse(CONFIG))
-    states = result.states
-    gas = ct.Solution("h2o2.yaml")
-    source = CounterflowZspaceSource(FUEL, AIR, 101325.0)
-    problem = source.problem(gas)
-    assert np.allclose(problem.Z, states.nodes)
-    chi, branch = states.labels["chi_st"], states.labels["branch"]
-    peak = states.T.max(axis=1)
-    rows: list[tuple[float, float, int, float]] = []
-    for b in (BURNING, UNSTABLE):
-        idx = np.flatnonzero(branch == b)
-        idx = idx[np.argsort(chi[idx] if b == BURNING else -chi[idx], kind="stable")]
-        for a, c in zip(idx[:-1], idx[1:], strict=True):
-            lam = 0.5 * float(np.log(chi[a]) + np.log(chi[c]))
-            Y0 = 0.5 * (states.Y[a, 1:-1] + states.Y[c, 1:-1])
-            Y, _ = solve_fixed(problem.op, Y0, lam, source.continuation())
-            T = problem.temperature(Y)
-            lo, hi = sorted((peak[a], peak[c]))
-            assert lo - 1.0 <= T.max() <= hi + 1.0, (b, np.exp(lam), T.max(), lo, hi)
-            extra = StateSet(
-                states.mechanism,
-                states.pressure,
-                "Z",
-                problem.Z.copy(),
-                T[None],
-                np.maximum(problem.op.full(Y), 0.0)[None],
-                {"chi_st": np.array([np.exp(lam)]), "branch": np.array([b], dtype=np.int64)},
-                states.streams,
-                states.settings,
+def checked() -> dict[str, Any]:
+    """The ch4-air preset's build, with what its off-table check measured at every placement: each
+    state's largest error (the table's flamelets and the flamelet solved halfway in ln(chi_st) between
+    every two neighbors on the burning and unstable branches), and its largest error where C labels
+    it, as OffTable.labeled measures it."""
+    placements: list[dict[str, Array]] = []
+    real = api.off_table
+
+    def recording(extra, gas, table, states=None):  # type: ignore[no-untyped-def]
+        e = api.off_table_errors(extra, gas, table, states)
+        fold = (e.ambiguity > api.OFF_TABLE_TOLERANCE) | (e.shift > api.MOVED)
+        tied = ~fold & (e.tie > api.OFF_TABLE_TOLERANCE)
+        placements.append(
+            dict(
+                chi=extra.labels["chi_st"],
+                branch=extra.labels["branch"].astype(int),
+                peak=extra.T.max(axis=1),
+                error=e.error.max(axis=1),
+                labeled=np.where(fold, 0.0, np.where(tied, e.near, e.error)).max(axis=1),
+                bound=0.5 * float(e.ambiguity.max()),
             )
-            rows.append((np.exp(lam), float(T.max()), b, api.off_table(extra, gas, result.table).error))
-    mid = np.array(rows)
+        )
+        return real(extra, gas, table, states)
+
+    api.off_table = recording
+    try:
+        result = api.build(parse(PRESETS["ch4-air"]))
+    finally:
+        api.off_table = real
+    states = result.states
     return dict(
-        chi=chi,
-        peak=peak,
-        branch=branch,
-        mid_chi=mid[:, 0],
-        mid_peak=mid[:, 1],
-        mid_branch=mid[:, 2].astype(int),
-        error=mid[:, 3],
+        chi=states.labels["chi_st"],
+        peak=states.T.max(axis=1),
+        branch=states.labels["branch"],
+        n=len(states),
+        placements=placements,
         check=result.off_table,
+        grids=[{a: len(t.axes[a].nodes) for a in t.axes} for t in [result.table]],
     )
 
 
@@ -131,32 +121,52 @@ def s_curve(ax: Any, chi: Array, y: Array, branch: Array, P: dict[str, Any]) -> 
 
 
 def off_table(P: dict[str, Any]) -> Figure:
-    """The flamelets solved between the table's, on the S-curve, and their off-table errors."""
-    d = between()
+    """The states of the build's off-table check on the S-curve, and each one's error at the first
+    placement and at the one kept."""
+    d = checked()
     colors = branch_colors(P)
+    first, kept = d["placements"][0], d["placements"][-1]
+    mid = np.arange(len(kept["chi"])) < len(kept["chi"]) - d["n"]
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.9))
     s_curve(axes[0], d["chi"], d["peak"], d["branch"], P)
-    axes[0].plot(d["mid_chi"], d["mid_peak"], "x", color=P["fg"], ms=4.5, mew=0.9, ls="none")
+    axes[0].plot(kept["chi"][mid], kept["peak"][mid], "x", color=P["fg"], ms=4.5, mew=0.9, ls="none")
     axes[0].set_xscale("log")
     axes[0].set_xlabel(CHI)
     axes[0].set_ylabel(r"peak temperature $T_\mathrm{max}$ (K)")
-    axes[0].set_title(
-        f"{len(d['chi'])} flamelets of the table, {len(d['mid_chi'])} between them", fontsize=13
-    )
+    axes[0].set_title(f"{d['n']} flamelets of the table, {int(mid.sum())} between them", fontsize=13)
+    if len(d["placements"]) > 1:
+        axes[1].plot(first["chi"], 100 * first["labeled"], ".", color=P["muted"], ms=3, ls="none")
     for b in (BURNING, UNSTABLE):
-        sel = d["mid_branch"] == b
+        sel = kept["branch"] == b
+        folds = sel & (kept["error"] > kept["labeled"])
         axes[1].plot(
-            d["mid_chi"][sel],
-            100 * d["error"][sel],
+            kept["chi"][folds],
+            100 * kept["error"][folds],
             BRANCH_MARKERS[b],
-            color=colors[b],
+            mfc="none",
+            mec=colors[b],
+            mew=0.8,
             ms=4,
-            mew=0,
             ls="none",
         )
-    check = d["check"]
-    axes[1].plot(
-        check.labels["chi_st"], 100 * check.error, "o", ms=10, mfc="none", mec=P["fg"], mew=1.0, ls="none"
+        axes[1].plot(
+            kept["chi"][sel],
+            100 * kept["labeled"][sel],
+            BRANCH_MARKERS[b],
+            color=colors[b],
+            mew=0,
+            ms=4,
+            ls="none",
+        )
+    axes[1].axhline(200 * kept["bound"], color=P["muted"], lw=1.0, ls=":")
+    axes[1].text(
+        0.02,
+        200 * kept["bound"],
+        f" twice the bound, {200 * kept['bound']:.1f}%",
+        transform=axes[1].get_yaxis_transform(),
+        va="bottom",
+        fontsize=11,
+        color=P["muted"],
     )
     axes[1].axhline(100 * api.OFF_TABLE_TOLERANCE, color=P["muted"], lw=1.0, ls="--")
     axes[1].text(
@@ -170,11 +180,12 @@ def off_table(P: dict[str, Any]) -> Figure:
     )
     axes[1].set_xscale("log")
     axes[1].set_yscale("log")
-    axes[1].set_yticks([0.02, 0.05, 0.1, 0.2, 0.5, 1.0], ["0.02", "0.05", "0.1", "0.2", "0.5", "1"])
-    axes[1].yaxis.set_minor_formatter(NullFormatter())
     axes[1].set_xlabel(CHI)
     axes[1].set_ylabel(r"largest $|T_0 - T|$ / $T_\mathrm{max}$ (%)")
-    axes[1].set_title(r"table lookup at $S_Z = 0$ against the solved flamelet", fontsize=13)
+    axes[1].set_title(r"table lookup at $S_Z = 0$ against each state", fontsize=13)
+    axes[1].set_ylim(2e-4, 30.0)
+    axes[1].set_yticks([0.001, 0.01, 0.1, 0.5, 1.0, 10.0], ["0.001", "0.01", "0.1", "0.5", "1", "10"])
+    axes[1].yaxis.set_minor_formatter(NullFormatter())
     handles = [
         Line2D([], [], color=colors[b], ls=BRANCH_STYLES[b], lw=0.8, marker=BRANCH_MARKERS[b], ms=4.5, mew=0)
         for b in BRANCHES
@@ -182,9 +193,14 @@ def off_table(P: dict[str, Any]) -> Figure:
     labels = [f"{BRANCH_NAMES[b]} branch" for b in BRANCHES]
     handles += [
         Line2D([], [], color=P["fg"], marker="x", ms=5, mew=0.9, ls="none"),
-        Line2D([], [], marker="o", ms=9, mfc="none", mec=P["fg"], mew=1.0, ls="none"),
+        Line2D([], [], marker="o", ms=5, mfc="none", mec=P["fg"], mew=0.9, ls="none"),
     ]
-    labels += ["solved between two neighbors", "the build's own off-table check"]
+    labels += ["solved between two neighbors", r"largest error, where $C$ folds back"]
+    handles.append(Line2D([], [], color=P["fg"], marker="o", ms=5, mew=0, ls="none"))
+    labels.append(r"largest error where $C$ labels the state")
+    if len(d["placements"]) > 1:
+        handles.append(Line2D([], [], color=P["muted"], marker=".", ms=5, ls="none"))
+        labels.append("the same, first placement")
     fig.legend(handles, labels, loc="lower center", ncol=3)
     fig.tight_layout(rect=(0, 0.14, 1, 1))
     return fig

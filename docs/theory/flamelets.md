@@ -286,6 +286,19 @@ continuation then finds frozen steady states that do not exist, below the igniti
 mixture autoignites. chemtab evaluates the source, the temperature and the Jacobian at
 \(\max(Y, 0)\), and hands each flamelet on as \(\max(Y, 0)\), renormalized.
 
+![The lower branch at 1000 K air from the frozen mixture down, with rates at Y and at max(Y, 0), for methane and hydrogen](../images/clipping-light.svg#gh-light-mode-only)
+![The lower branch at 1000 K air from the frozen mixture down, with rates at Y and at max(Y, 0), for methane and hydrogen](../images/clipping-dark.svg#gh-dark-mode-only)
+
+The S-curve continued down from the frozen mixture at \(\chi_{st} = 10^5\) 1/s, with air at
+1000 K on 101 nodes, with the source evaluated at \(Y\), as chemtab did before, and at
+\(\max(Y, 0)\). For methane (left) the two agree: both turn at the ignition point, 0.0448 1/s,
+and at extinction, 191 1/s. For the `h2-air` preset's fuel (right), hydrogen's chain branching
+runs through H, O and OH. Evaluated at \(Y\), the branch never turns: it slides on spurious frozen
+states at 1000 K, with mass fractions down to \(-2.3 \times 10^{-5}\), until the continuation
+stops at 0.058 1/s after 1990 steps. Evaluated at \(\max(Y, 0)\), it turns at the ignition
+point, 251 1/s, and at extinction, 9301 1/s, and burns down to \(7 \times 10^{-4}\) 1/s. Data:
+`tools/docs/clipping_data.py`; figure: `tools/docs/clipping_figures.py`.
+
 ## The S-curve and tabulated chemistry
 
 The burning branch alone cannot represent a flame that is extinguishing or reigniting, because one
