@@ -6,12 +6,16 @@ the stored table beside its (Z, C) lookup.
 Every table is the ch4-air preset's (methane in air, FFCM-2), built here by chemtab.api.build: with
 the fpv model, with the fpv-h model at the default heat-loss levels, and with the source at four
 pressures. Every value drawn is a value the table stores, at its nodes, or one table.lookup returns.
+With CHEMTAB_FIGURE_STORES set to a directory, each table's flamelets are kept there in a flamelet
+store (fpv.flamelets.h5, fpv-h.flamelets.h5, pressure.flamelets.h5), and read from it when drawn again.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -59,9 +63,13 @@ def config(kind: str = "fpv") -> str:
     return text
 
 
+STORES = os.environ.get("CHEMTAB_FIGURE_STORES")
+
+
 @cache
 def result(kind: str = "fpv") -> api.Result:
-    return api.build(parse(config(kind)))
+    store = None if STORES is None else Path(STORES) / f"{kind}.flamelets.h5"
+    return api.build(parse(config(kind)), store)
 
 
 def built(kind: str = "fpv") -> Table:

@@ -128,6 +128,6 @@ The `ch4-air` preset's `fpv-h` table at the default levels, on fixed grids of 12
 \(\tilde Z = Z_{st}\), \(S_Z = 0\) and \(\Lambda = 0.84\), where \(\dot\omega_C\) peaks at the adiabatic
 level, one view per `H_NORM` node, deepest first, on one color scale per field (that of
 \(\dot\omega_C\) linear below 1 kg/(m³ s) and logarithmic above). The largest \(\dot\omega_C\) falls from
-505 kg/(m³ s) at the adiabatic level to 283, 132, 47.1 and 11.3 kg/(m³ s) at heat loss 0.1 to 0.4.
+505 kg/(m³ s) at the adiabatic level to 283, 132, 47.1 and 11.2 kg/(m³ s) at heat loss 0.1 to 0.4.
 Each level's \(\Lambda\) spans its own \([C_{\min}, C_{\max}]\), so \(\Lambda = 0.84\) is a
 different flamelet at each level. **\(\tilde Z\) spans [0, 1] on a square-root scale.**
