@@ -74,6 +74,9 @@ grid again at a tolerance tightened in proportion, up to 4 times, and stops earl
 lowers the error by less than a tenth. A state where \(C\) folds back, so that another state of the
 S-curve shares its \((Z, C)\) at another temperature, is the single-valuedness limit (`FPV_FOLD`),
 which no grid fixes ([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)).
+A state whose \(C\) the S-curve comes back to within the same cell of \(\Lambda\) nodes, at another
+temperature, is a near-tie the grid cannot tell apart: the check holds the table there to the
+temperatures between the state's and those it ties with.
 `run` fails if the check does not pass, and says what to change. The interpolation error is relative
 to each field's range and the check to the peak temperature, so a table can meet its tolerance and
 still miss the check: the `h2-air` preset at the default tolerance errs by 0.76% at

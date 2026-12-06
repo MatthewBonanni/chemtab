@@ -116,7 +116,45 @@ def error_map(P: dict[str, Any]) -> Figure:
     return fig
 
 
-FIGURES = {"fold-s-curve": s_curve, "fold-column": column, "fold-error": error_map}
+def near_tie(P: dict[str, Any]) -> Figure:
+    """T against C near the state the check holds to a near-tie with the largest error at its own T:
+    the S-curve passes twice through the LAMBDA cell that holds it, and the table, linear across the
+    cell, lies between the two passes."""
+    d = load()["tie"]
+    C, T, branch, k = np.array(d["C"]), np.array(d["T"]), np.array(d["branch"]), d["k"]
+    nodes, lo, hi = np.array(d["nodes"]), *d["cell"]
+    colors = branch_colors(P)
+    fig, ax = plt.subplots(figsize=(7.5, 4.6), layout="constrained")
+    for x in nodes:
+        ax.axvline(x, color=P["muted"], lw=0.5, alpha=0.5, zorder=0)
+    ax.axvspan(lo, hi, color=P["muted"], alpha=0.18, lw=0, zorder=0, label=r"the state's $\Lambda$ cell")
+    ax.plot(C, T, color=P["muted"], lw=1.0, zorder=1, label="the S-curve")
+    inside = (C >= nodes[0]) & (C <= nodes[-1])
+    for b in (BURNING, UNSTABLE, 2):
+        mine = inside & (branch == b)
+        mine[k] = False
+        if mine.any():
+            ax.plot(
+                C[mine], T[mine], BRANCH_MARKERS[b], ms=4, color=colors[b], ls="none", label=BRANCH_NAMES[b]
+            )
+    ax.plot(d["table"]["C"], d["table"]["T"], color=P["fg"], lw=1.6, label="the table")
+    ax.plot(C[k], T[k], "D", ms=7, mfc="none", mec=P["fg"], mew=1.4, ls="none", label="the state")
+    ax.set_xlim(nodes[0], nodes[-1])
+    near = inside | (np.arange(len(C)) == k)
+    pad = 0.08 * float(np.ptp(T[near]))
+    ax.set_ylim(float(T[near].min()) - pad, float(T[near].max()) + pad)
+    ax.set_xlabel(rf"$C$ at $Z = {d['Z']:.3g}$")
+    ax.set_ylabel(rf"temperature at $Z = {d['Z']:.3g}$ (K)")
+    ax.legend(loc="upper left", fontsize=10)
+    ax.set_title(
+        rf"ch4-air preset: a near-tie of $C$, unstable $\chi_\mathrm{{st}}$ = {d['chi_st']:.2g} 1/s, "
+        rf"{100 * d['error']:.2g}% at its own $T$",
+        fontsize=12,
+    )
+    return fig
+
+
+FIGURES = {"fold-s-curve": s_curve, "fold-column": column, "fold-error": error_map, "fold-near-tie": near_tie}
 
 
 if __name__ == "__main__":

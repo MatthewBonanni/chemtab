@@ -115,6 +115,25 @@ class Table:
         located from the axes before it: on an H_NORM axis, H_NORM = (H - H_MIN) / (H_MAX - H_MIN)
         at the points' enthalpy H (J/kg), then LAMBDA = (C - C_MIN) / (C_MAX - C_MIN), both clipped
         to [0, 1]. On a P axis, at pressure P, linear in ln P."""
+        grid, points, lo, hi = self._located(Z, SZ, P, H)
+        points.append(np.clip((np.asarray(C) - lo) / np.where(hi > lo, hi - lo, 1.0), 0.0, 1.0))
+        grid.append(self.axes["LAMBDA"].nodes)
+        values = self.fields[name].values.astype(float)
+        return np.asarray(
+            RegularGridInterpolator(tuple(grid), values)(np.stack(np.broadcast_arrays(*points), axis=-1))
+        )
+
+    def bounds(
+        self, Z: Array, SZ: Array, P: float | None = None, H: Array | None = None
+    ) -> tuple[Array, Array]:
+        """C_MIN and C_MAX at points (Z, SZ), as lookup locates them."""
+        _, _, lo, hi = self._located(Z, SZ, P, H)
+        return lo, hi
+
+    def _located(
+        self, Z: Array, SZ: Array, P: float | None, H: Array | None
+    ) -> tuple[list[Array], list[Any], Array, Array]:
+        """The axes before LAMBDA and the points located on them, and C_MIN and C_MAX there."""
         grid: list[Array] = []
         points: list[Any] = []
         if "P" in self.axes:
@@ -125,23 +144,20 @@ class Table:
         grid += [self.axes["Z"].nodes, self.axes["SZ"].nodes]
         points += [Z, SZ]
 
-        def locate(value: Any, lo_name: str, hi_name: str) -> Array:
+        def bounds(lo_name: str, hi_name: str) -> tuple[Array, Array]:
             at = np.stack(np.broadcast_arrays(*points), axis=-1)
             lo = RegularGridInterpolator(tuple(grid), self.fields[lo_name].values)(at)
             hi = RegularGridInterpolator(tuple(grid), self.fields[hi_name].values)(at)
-            return np.asarray(np.clip((np.asarray(value) - lo) / np.where(hi > lo, hi - lo, 1.0), 0.0, 1.0))
+            return np.asarray(lo), np.asarray(hi)
 
         if "H_NORM" in self.axes:
             if H is None:
                 raise ValueError("a table on an H_NORM axis is looked up at an enthalpy H")
-            points.append(locate(H, "H_MIN", "H_MAX"))
+            lo, hi = bounds("H_MIN", "H_MAX")
+            points.append(np.clip((np.asarray(H) - lo) / np.where(hi > lo, hi - lo, 1.0), 0.0, 1.0))
             grid.append(self.axes["H_NORM"].nodes)
-        points.append(locate(C, "C_MIN", "C_MAX"))
-        grid.append(self.axes["LAMBDA"].nodes)
-        values = self.fields[name].values.astype(float)
-        return np.asarray(
-            RegularGridInterpolator(tuple(grid), values)(np.stack(np.broadcast_arrays(*points), axis=-1))
-        )
+        lo, hi = bounds("C_MIN", "C_MAX")
+        return grid, points, lo, hi
 
     def C(self) -> Array:
         """The mean progress variable at every node, from the bounds."""

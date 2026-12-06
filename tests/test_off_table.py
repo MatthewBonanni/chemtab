@@ -105,3 +105,18 @@ def test_a_moved_flamelet_fails_where_C_folds_back() -> None:
     check = api.off_table(folded.select(np.array([bad])), gas, table, folded)
     assert check.error > api.OFF_TABLE_TOLERANCE and check.labeled <= api.OFF_TABLE_TOLERANCE
     assert check.ambiguity > api.OFF_TABLE_TOLERANCE and check.adjustment > 0.0
+
+
+def test_a_second_pass_through_the_cell_ties_the_state_with_it() -> None:
+    """Where the S-curve leaves the LAMBDA cell of a state and comes back into it, short of the state's
+    own C, the state ties with the returning pass: the largest difference in T from it, and the range
+    of T between them; a curve that passes through the cell once ties nothing."""
+    T = np.array([0.0, 100.0, 110.0, 200.0, 300.0, 400.0])[:, None]
+    lo, hi = np.array([0.4]), np.array([0.5])
+    folded = np.array([0.0, 0.40, 0.45, 0.9, 0.46, 1.0])[:, None]
+    tie, below, above = api.other_passes(folded, T, 2, lo, hi)
+    top = 300.0 + 100.0 * 0.04 / 0.54
+    np.testing.assert_allclose([tie[0], below[0], above[0]], [top - 110.0, 110.0, top])
+    rising = np.array([0.0, 0.40, 0.45, 0.48, 0.9, 1.0])[:, None]
+    tie, below, above = api.other_passes(rising, T, 2, lo, hi)
+    np.testing.assert_allclose([tie[0], below[0], above[0]], [0.0, 110.0, 110.0])

@@ -101,8 +101,9 @@ def _run(args: argparse.Namespace) -> int:
         )
         print(
             f"  no (Z, C) table can miss this S-curve by less than {100 * off.bound:.2g}% somewhere; where C "
-            f"labels the states, within {100 * off.labeled:.2f}%; elsewhere {100 * off.excess:.2f}% beyond "
-            "twice that"
+            f"labels the states, within {100 * off.labeled:.2f}% (at near-ties of C within a LAMBDA cell, "
+            f"{100 * off.near:.2f}% from the temperatures they tie); elsewhere {100 * off.excess:.2f}% "
+            "beyond twice that"
         )
         if off.passed:
             print(f"  {off.cause}")

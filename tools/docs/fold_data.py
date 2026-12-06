@@ -73,6 +73,41 @@ def field_errors(extra: StateSet, gas: ct.Solution, result: api.Result, names: l
     return out
 
 
+def near_tie(
+    row: dict[str, Any], sets: list[StateSet], gas: ct.Solution, result: api.Result
+) -> dict[str, Any]:
+    """The column of the state the check holds to a near-tie with the largest error at its own T: the
+    S-curve's C and T at its Z with the state in place, the state, the LAMBDA cell that holds it and
+    the table across that cell."""
+    extra, i, j = sets[row["set"]], row["index"], row["tied_j"]
+    table = result.table
+    group = api._group(extra, i, result.states)
+    assert group is not None
+    both, k = api._with(group, extra, i)
+    C = both.progress(gas, table.progress_variable)[:, j]
+    Z = extra.nodes[j : j + 1]
+    lam = table.axes["LAMBDA"].nodes
+    C_MIN, C_MAX = (float(v[0]) for v in table.bounds(Z, np.zeros(1)))
+    m = int(np.searchsorted(lam, (C[k] - C_MIN) / (C_MAX - C_MIN), side="right")) - 1
+    lo, hi = C_MIN + lam[m] * (C_MAX - C_MIN), C_MIN + lam[m + 1] * (C_MAX - C_MIN)
+    nodes = C_MIN + lam * (C_MAX - C_MIN)
+    window = (nodes > lo - 3 * (hi - lo)) & (nodes < hi + 3 * (hi - lo))
+    C_tab = np.linspace(float(nodes[window][0]), float(nodes[window][-1]), 241)
+    T_tab = table.lookup("T0", np.full(len(C_tab), Z[0]), np.zeros(len(C_tab)), C_tab)
+    return {
+        "Z": short(float(Z[0])),
+        "chi_st": short(row["chi_st"]),
+        "branch": [int(b) for b in both.labels["branch"]],
+        "C": short(C),
+        "T": short(both.T[:, j]),
+        "k": int(k),
+        "cell": [short(lo), short(hi)],
+        "nodes": short(nodes[window]),
+        "table": {"C": short(C_tab), "T": short(T_tab)},
+        "error": short(row["tied_error"]),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("case", nargs="?", default="ch4", choices=["ch4", "h2", "ch4-h", "ch4-P", "ch4-half"])
@@ -98,9 +133,12 @@ def main() -> None:
     controlled = [n for n in table.fields if n not in fpv.EXPONENTS and n not in ("C_MIN", "C_MAX")]
     controlled = [n for n in controlled if n not in ("H_MIN", "H_MAX")]
     rows, worst_fields = [], dict.fromkeys(controlled, 0.0)
-    for extra in sets:
-        error, ambiguity, shift = api.off_table_errors(extra, gas, table, states)
-        fold = (ambiguity > api.OFF_TABLE_TOLERANCE) | (shift > api.MOVED)
+    for n_set, extra in enumerate(sets):
+        e = api.off_table_errors(extra, gas, table, states)
+        error, ambiguity = e.error, e.ambiguity
+        fold = (ambiguity > api.OFF_TABLE_TOLERANCE) | (e.shift > api.MOVED)
+        tied = ~fold & (e.tie > api.OFF_TABLE_TOLERANCE)
+        unique = ~fold & ~tied
         for i in range(len(extra)):
             j = int(np.argmax(error[i]))
             rows.append(
@@ -112,8 +150,14 @@ def main() -> None:
                     "error": float(error[i, j]),
                     "Z": float(extra.nodes[j]),
                     "ambiguity": float(ambiguity[i, j]),
-                    "labeled": float(np.max(error[i][~fold[i]], initial=0.0)),
-                    "labeled_Z": float(extra.nodes[np.argmax(np.where(~fold[i], error[i], -1.0))]),
+                    "labeled": float(np.max(error[i][unique[i]], initial=0.0)),
+                    "labeled_Z": float(extra.nodes[np.argmax(np.where(unique[i], error[i], -1.0))]),
+                    "tied": bool(tied[i].any()),
+                    "tied_error": float(np.max(error[i][tied[i]], initial=0.0)),
+                    "tied_j": int(np.argmax(np.where(tied[i], error[i], -1.0))),
+                    "set": n_set,
+                    "index": i,
+                    "near": float(np.max(e.near[i][tied[i]], initial=0.0)),
                     "fold": bool(fold[i, j]),
                     "profile": error[i],
                 }
@@ -130,6 +174,7 @@ def main() -> None:
     off = result.off_table
     print(
         f"  check: {100 * off.error:.3g}% at {off.labels}, labeled {100 * off.labeled:.3g}%, "
+        f"near-ties {100 * off.near:.3g}%, "
         f"excess {100 * off.excess:.3g}%, bound {100 * off.bound:.3g}%, passed {off.passed}, "
         f"cause {off.cause}"
     )
@@ -139,10 +184,19 @@ def main() -> None:
     )
     top = max(rows, key=lambda r: r["labeled"])
     print(
-        f"  where C labels the state: worst {100 * top['labeled']:.3g}% at Z {top['labeled_Z']:.3g}, "
+        f"  labeled uniquely: worst {100 * top['labeled']:.3g}% at Z {top['labeled_Z']:.3g}, "
         f"{NAMES[top['branch']]}, chi_st {top['chi_st']:.3g}; "
         f"{sum(r['labeled'] > tol for r in rows)} states over"
     )
+    ties = [r for r in rows if r["tied"]]
+    if ties:
+        top = max(ties, key=lambda r: r["tied_error"])
+        print(
+            f"  near-ties of C within a LAMBDA cell, {len(ties)} states: worst at its own T "
+            f"{100 * top['tied_error']:.3g}% ({NAMES[top['branch']]}, chi_st {top['chi_st']:.3g}), "
+            f"from the nearest T between it and those it ties with "
+            f"{100 * max(r['near'] for r in ties):.3g}%"
+        )
     print(
         f"  states whose worst Z is in a fold (ambiguity > {100 * tol:g}%): {int(fold.sum())}, "
         f"over tolerance {int(np.sum(fold & (errors > tol)))}"
@@ -215,6 +269,7 @@ def main() -> None:
             "error": [short(np.round(r["profile"], 6)) for r in rows],
         },
         "check": {"tolerance": tol, "worst": short(float(errors.max()))},
+        "tie": near_tie(max(rows, key=lambda r: r["tied_error"]), sets, gas, result),
     }
     out.write_text(json.dumps(data, separators=(",", ":")) + "\n")
     print(f"wrote {out}")

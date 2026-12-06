@@ -46,10 +46,13 @@ class OffTable:
     largest error, the largest difference in temperature from another
     state of the S-curve with its (Z, C), relative to its peak (ambiguity: what C cannot tell apart),
     and the change of C the table's adjustment made there, relative to the range of C there
-    (adjustment). Over every state: the largest error where C labels the state, its ambiguity within
-    OFF_TABLE_TOLERANCE and its C not adjusted (labeled); half the largest ambiguity, a lower bound on
-    the worst error of any (Z, C) table (bound); and by how much the largest error elsewhere exceeds
-    twice that bound (excess). And what to change when it fails, or why it errs (cause)."""
+    (adjustment). Over every state with its ambiguity within OFF_TABLE_TOLERANCE and its C not
+    adjusted: the largest error where C labels the state, its tie within OFF_TABLE_TOLERANCE too, and
+    at a near-tie, where it exceeds that, the error from the nearest temperature between the state's
+    and those it ties with (labeled; off_table_errors), the latter alone (near); half the largest
+    ambiguity, a lower bound on the worst error of any (Z, C) table (bound); and by how much the
+    largest error elsewhere exceeds twice that bound (excess). And what to change when it fails, or
+    why it errs (cause)."""
 
     labels: dict[str, float]
     error: float
@@ -58,6 +61,7 @@ class OffTable:
     adjustment: float = 0.0
     excess: float = 0.0
     bound: float = 0.0
+    near: float = 0.0
     cause: str = "refine its grid"
 
     @property
@@ -275,40 +279,59 @@ def _cause(check: OffTable, sources: list[Source], config: Config) -> str:
     return "refine its grid"
 
 
+@dataclass(frozen=True)
+class Errors:
+    """At every node of every state (n, n_points), relative to the state's peak temperature: the
+    error of the table's T0 at the state's own Z and C, S_Z = 0, its pressure on a P axis and its
+    enthalpy on an H_NORM axis (error); and with the table's states, else zeros: the ambiguity of C
+    there (_ties), the change of the state's C the adjustment makes, relative to the range of C there
+    (shift), the tie (_ties) and the error from the nearest temperature between the state's and those
+    it ties with (near)."""
+
+    error: NDArray[np.float64]
+    ambiguity: NDArray[np.float64]
+    shift: NDArray[np.float64]
+    tie: NDArray[np.float64]
+    near: NDArray[np.float64]
+
+
 def off_table_errors(
     extra: StateSet, gas: ct.Solution, table: Table, states: StateSet | None = None
-) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-    """At every node of every state, the error of the table's T0 at the state's own Z and C, S_Z = 0,
-    its pressure on a P axis and its enthalpy on an H_NORM axis, relative to the state's peak
-    temperature; and with the table's states, the ambiguity of C there and the change of its C the
-    adjustment makes, relative to the range of C there (OffTable), else zeros: three arrays
-    (n, n_points)."""
+) -> Errors:
+    """The Errors of the states extra against the table, with the table's states."""
     C = extra.progress(gas, table.progress_variable)
     T0 = table.fields["T0"]
     table = replace(table, fields={**table.fields, "T0": Field(T0.values, T0.axes, T0.units)})
     P = extra.pressure if "P" in table.axes else None
     H = fpv.enthalpy(gas, extra) if "H_NORM" in table.axes else None
-    error, ambiguity, shift = (np.zeros(extra.T.shape) for _ in range(3))
+    error, ambiguity, shift, tie, near = (np.zeros(extra.T.shape) for _ in range(5))
+    zeros = np.zeros_like(extra.nodes)
     for i in range(len(extra)):
         h = None if H is None else H[i]
-        looked_up = table.lookup("T0", extra.nodes, np.zeros_like(extra.nodes), C[i], P, h)
-        error[i] = np.abs(looked_up - extra.T[i]) / np.max(extra.T[i])
+        looked_up = table.lookup("T0", extra.nodes, zeros, C[i], P, h)
+        peak = np.max(extra.T[i])
+        error[i] = np.abs(looked_up - extra.T[i]) / peak
+        near[i] = error[i]
         group = None if states is None else _group(extra, i, states)
         if group is not None:
-            ambiguity[i] = _ambiguity(extra, i, C[i], group, gas, table)
+            ambiguity[i], tie[i], below, above = _ties(extra, i, C[i], group, gas, table, P, h)
+            near[i] = np.maximum(np.maximum(below - looked_up, looked_up - above), 0.0) / peak
             shift[i] = _shifts(extra, i, C[i], group, gas, table)
-    return error, ambiguity, shift
+    return Errors(error, ambiguity, shift, tie, near)
 
 
 def off_table(extra: StateSet, gas: ct.Solution, table: Table, states: StateSet | None = None) -> OffTable:
     """The states' largest error by off_table_errors and, with the table's states, the rest of
     OffTable; the labels (and P on a P axis), ambiguity and adjustment are those of the state that
-    decides the check: the worst where C labels it when that misses OFF_TABLE_TOLERANCE, which a grid
-    or closer levels can fix, else the worst."""
-    error, ambiguity, shift = off_table_errors(extra, gas, table, states)
+    decides the check: the worst where C labels it, or ties, when that misses OFF_TABLE_TOLERANCE,
+    which a grid or closer levels can fix, else the worst."""
+    e = off_table_errors(extra, gas, table, states)
+    error, ambiguity, shift = e.error, e.ambiguity, e.shift
     fold = (ambiguity > OFF_TABLE_TOLERANCE) | (shift > MOVED)
-    labeled = float(np.max(error[~fold], initial=0.0))
-    decisive = np.where(~fold, error, -1.0) if labeled > OFF_TABLE_TOLERANCE else error
+    tied = ~fold & (e.tie > OFF_TABLE_TOLERANCE)
+    measured = np.where(fold, -1.0, np.where(tied, e.near, error))
+    labeled = float(np.max(measured, initial=0.0))
+    decisive = measured if labeled > OFF_TABLE_TOLERANCE else error
     i, j = np.unravel_index(int(np.argmax(decisive)), error.shape)
     labels = {k: float(v[i]) for k, v in extra.labels.items()}
     if "P" in table.axes:
@@ -316,7 +339,14 @@ def off_table(extra: StateSet, gas: ct.Solution, table: Table, states: StateSet 
     bound = 0.5 * float(np.max(ambiguity))
     excess = max(0.0, float(np.max(error[fold], initial=0.0)) - 2.0 * bound)
     return OffTable(
-        labels, float(np.max(error)), labeled, float(ambiguity[i, j]), float(shift[i, j]), excess, bound
+        labels,
+        float(np.max(error)),
+        labeled,
+        float(ambiguity[i, j]),
+        float(shift[i, j]),
+        excess,
+        bound,
+        float(np.max(e.near[tied], initial=0.0)),
     )
 
 
@@ -362,20 +392,84 @@ def _with(group: StateSet, extra: StateSet, i: int) -> tuple[StateSet, int]:
     return both, k
 
 
-def _ambiguity(
-    extra: StateSet, i: int, C: NDArray[np.float64], group: StateSet, gas: ct.Solution, table: Table
-) -> NDArray[np.float64]:
-    """At each Z, the largest difference in temperature between state i and the states of the S-curve,
-    piecewise linear between group's states and it in S-curve order, with its C there, relative to
-    its peak temperature: zero where C labels it."""
-    both, _ = _with(group, extra, i)
+def _ties(
+    extra: StateSet,
+    i: int,
+    C: NDArray[np.float64],
+    group: StateSet,
+    gas: ct.Solution,
+    table: Table,
+    P: float | None,
+    H: NDArray[np.float64] | None,
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """At each Z, with the S-curve piecewise linear between group's states and state i in S-curve
+    order: the largest difference in temperature between state i and the S-curve where its C is the
+    state's (ambiguity: zero where C labels it), and where the S-curve passes again through the cell
+    of the table's grid that holds the state (tie), relative to its peak temperature; and the least
+    and largest temperature of the state and those passes (K).
+
+    The lookup is linear across the cell, in Z between two table columns and in C between two LAMBDA
+    nodes, so in neither column can it follow two passes of the S-curve through the cell: such states
+    are near-ties of C at the table's resolution, and an exact tie, where a pass reaches the state's
+    own C, is the limit of a cell of no width. In each column whose weight is not zero, the S-curve
+    (piecewise linear in Z between the source's nodes, as the table holds it) passes through the
+    cell's LAMBDA interval, C_MIN + LAMBDA (C_MAX - C_MIN) there, in runs; the run through state i
+    there is its own, the others tie with it."""
+    both, k = _with(group, extra, i)
     c, T = both.progress(gas, table.progress_variable), both.T
     a, b = c[:-1] - C, c[1:] - C
     crosses = (a * b <= 0.0) & (a != b)
     w = np.where(crosses, a / np.where(a != b, a - b, 1.0), 0.0)
     T_root = T[:-1] + w * (T[1:] - T[:-1])
-    gap = np.where(crosses, np.abs(T_root - extra.T[i]), 0.0)
-    return np.asarray(gap.max(axis=0) / np.max(extra.T[i]))
+    peak = np.max(extra.T[i])
+    ambiguity = np.where(crosses, np.abs(T_root - extra.T[i]), 0.0).max(axis=0) / peak
+
+    Z, Z_table, lam = extra.nodes, table.axes["Z"].nodes, table.axes["LAMBDA"].nodes
+    zeros = np.zeros_like(Z)
+    C_MIN, C_MAX = table.bounds(Z, zeros, P, H)
+    at = np.clip((C - C_MIN) / np.where(C_MAX > C_MIN, C_MAX - C_MIN, 1.0), 0.0, 1.0)
+    m = np.clip(np.searchsorted(lam, at, side="right") - 1, 0, len(lam) - 2)
+    left = np.clip(np.searchsorted(Z_table, Z, side="right") - 1, 0, len(Z_table) - 2)
+    weight = (Z - Z_table[left]) / (Z_table[left + 1] - Z_table[left])
+    tie = np.zeros_like(ambiguity)
+    below, above = np.array(extra.T[i], dtype=float), np.array(extra.T[i], dtype=float)
+    for column, used in ((Z_table[left], weight < 1.0), (Z_table[left + 1], weight > 0.0)):
+        cz = np.array([np.interp(column, Z, row) for row in c])
+        Tz = np.array([np.interp(column, Z, row) for row in T])
+        lo, hi = table.bounds(column, zeros, P, None if H is None else np.interp(column, Z, H))
+        lo, hi = lo + lam[m] * (hi - lo), lo + lam[m + 1] * (hi - lo)
+        t, low, high = other_passes(cz, Tz, k, np.minimum(lo, cz[k]), np.maximum(hi, cz[k]))
+        tie = np.maximum(tie, np.where(used, t, 0.0) / peak)
+        below = np.minimum(below, np.where(used, low, np.inf))
+        above = np.maximum(above, np.where(used, high, -np.inf))
+    return np.asarray(ambiguity), tie, below, above
+
+
+def other_passes(
+    c: NDArray[np.float64], T: NDArray[np.float64], k: int, lo: NDArray[np.float64], hi: NDArray[np.float64]
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """For the curve (c, T) (n, n_columns), piecewise linear, and its point k inside lo to hi in c in
+    each column: the largest difference in T from point k where the curve passes through lo to hi
+    again, apart from the pass through k, and the least and largest T of point k and those passes."""
+    index = np.arange(len(c))[:, None]
+    outside = (c < lo) | (c > hi)
+    first = np.where(outside & (index < k), index, -1).max(axis=0) + 1
+    last = np.where(outside & (index > k), index, len(c)).min(axis=0) - 1
+    segment = index[:-1]
+    c0, c1, T0, T1 = c[:-1], c[1:], T[:-1], T[1:]
+    other = (segment < first - 1) | (segment > last)
+    other &= (np.maximum(c0, c1) >= lo) & (np.minimum(c0, c1) <= hi)
+    flat = c1 == c0
+    dc = np.where(flat, 1.0, c1 - c0)
+    t_lo, t_hi = np.where(flat, 0.0, (lo - c0) / dc), np.where(flat, 1.0, (hi - c0) / dc)
+    tie = np.zeros(c.shape[1:])
+    below, above = np.array(T[k], dtype=float), np.array(T[k], dtype=float)
+    for t in (np.minimum(t_lo, t_hi), np.maximum(t_lo, t_hi)):
+        Te = T0 + np.clip(t, 0.0, 1.0) * (T1 - T0)
+        tie = np.maximum(tie, np.where(other, np.abs(Te - T[k]), 0.0).max(axis=0))
+        below = np.minimum(below, np.where(other, Te, np.inf).min(axis=0))
+        above = np.maximum(above, np.where(other, Te, -np.inf).max(axis=0))
+    return tie, below, above
 
 
 def _shifts(

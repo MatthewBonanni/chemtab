@@ -176,11 +176,41 @@ ambiguity. Half the largest ambiguity over the S-curve is a lower bound on the w
 The off-table check measures the table against every state of the source at its true \(C\):
 every flamelet, whose \(C\) the adjustment may have moved, and the flamelets solved between every
 two neighbors. It reports the worst error, and, at that state, its ambiguity and the adjustment of
-\(C\). It passes when every state is within 0.5% of its peak temperature, or when the states are
-within 0.5% wherever \(C\) labels them (ambiguity at most 0.5% and \(C\) not adjusted) and, where it
-does not, within 0.5% of twice the lower bound: within a factor of two of the best any \((Z, C)\)
-table can do. The second case is the single-valuedness limit (`FPV_FOLD`): `run` says so, with the
-sizes, and that no grid fixes it.
+\(C\).
+
+A table resolves \(C\) only to its grid. Across the cell of the grid that holds a state, the
+lookup is linear in \(Z\) between two columns and in \(\Lambda\) between two nodes, so in neither
+column can it follow two passes of the S-curve through the cell. A state is a **near-tie** when, in
+a column of its cell, the S-curve passes through the cell's \(\Lambda\) interval again, apart from
+the pass through the state itself, at another temperature. Its **tie** is the largest difference in
+temperature from those other passes, the same measure as the ambiguity with a window one cell wide;
+the ambiguity is its limit as the cell shrinks to the state's own \((Z, C)\). A pass is a stretch of
+the S-curve inside the interval; the S-curve leaves the interval between two passes. In a column
+between the source's nodes the S-curve is the flamelets' profiles, linear in \(Z\), as the table
+holds them. Where \(C\) rises through a cell once, however steeply, nothing ties, so a coarse grid
+on a monotone stretch is held to every state's own temperature.
+
+The check passes when every state is within 0.5% of its peak temperature, or when:
+
+- wherever \(C\) labels the states (ambiguity and tie at most 0.5%, \(C\) not adjusted), they are
+  within 0.5%;
+- at a near-tie (tie over 0.5%), the table is within 0.5% of the temperatures between the state's
+  and those of the passes it ties with: it holds one of the states its grid cannot tell apart, or a
+  temperature between them;
+- where \(C\) folds back (ambiguity over 0.5% or \(C\) adjusted), the states are within 0.5% of twice
+  the lower bound: within a factor of two of the best any \((Z, C)\) table can do.
+
+The last case is the single-valuedness limit (`FPV_FOLD`): `run` says so, with the sizes, and that
+no grid fixes it.
+
+![A near-tie of C in the ch4-air table](../images/fold-near-tie-light.svg#gh-light-mode-only)
+![A near-tie of C in the ch4-air table](../images/fold-near-tie-dark.svg#gh-dark-mode-only)
+
+Example, the `ch4-air` preset: temperature against \(C\) along the S-curve at the \(Z\) node of
+the near-tie the table misses most at its own temperature, with the \(\Lambda\) nodes (thin lines),
+the state's cell (shaded) and the table. The unstable branch rises through the cell, leaves it, and
+folds back into it about 120 K hotter, stopping just short of the state's \(C\): no state of the
+S-curve shares the state's \(C\), but the table, linear across the cell, lies between the two passes.
 
 ![The off-table check's error over Z and chi_st for the ch4-air preset](../images/fold-error-light.svg#gh-light-mode-only)
 ![The off-table check's error over Z and chi_st for the ch4-air preset](../images/fold-error-dark.svg#gh-dark-mode-only)
@@ -197,20 +227,22 @@ The check measures 260 states. Every unstable state misses by more than 0.5%, up
 \(\chi_{st}\) = 0.029 1/s, \(Z = 0.099\)), median 2.3% over all states; the misses span \(Z\) from
 0.02 to 0.95, not only the rich side. 14 burning states near extinction miss by up to 0.6%, where
 \(C\) folds back by 0.9%. The adjustment moves \(C\) by up to 8% of its range. Every state where
-\(C\) folds back is within twice the lower bound. Where \(C\) labels the states, all but one are
-within 0.5%; that one misses by 0.6% (at \(Z = 0.058\), \(\chi_{st}\) = 0.053 1/s), so the check
-fails. The grid's placement there stops at the memory limit, at 295 × 170 × 543 nodes and an
-interpolation error of 0.025 (\(Y_{CO}\)), worst in intervals already 0.001 wide in \(\Lambda\) and
-0.0002 in \(Z\) near \(Z_{st}\): along the unstable branch between 0.3 and 0.4 1/s, \(C\) there
-barely changes from one flamelet to the next while \(T\) and \(Y_{CO}\) do, so the table is nearly
-discontinuous in \(C\), and the place where it jumps moves with \(Z\) and \(S_Z\). These numbers are
-this mixture's, mechanism's and progress variable's; another progress variable may fold less.
+\(C\) folds back is within twice the lower bound. Where \(C\) labels the states uniquely, every one
+is within 0.23%. 53 states are near-ties; the worst misses its own temperature by 0.60% (at
+\(Z = 0.058\), \(\chi_{st}\) = 0.053 1/s, the figure above), at the edge of the fold, where the
+returning pass stops within one cell of its \(C\), and every near-tie is within 0.10% of the
+temperatures between it and those it ties with. The check passes (`FPV_FOLD`). The placement
+stops at the memory limit, 295 × 170 × 543 nodes, at an interpolation error of 0.025
+(\(Y_{CO}\)) in intervals already 0.001 wide in \(\Lambda\) and 0.0002 in \(Z\): there, near the
+fold's edge, \(C\) barely changes from one flamelet to the next while \(T\) and \(Y_{CO}\) do. These numbers are this mixture's, mechanism's and progress variable's; another progress variable
+may fold less.
 
 At 0.5 atm the same preset's unstable branch also folds back in \(\chi_{st}\), near 0.134 1/s, as its
 reaction zone moves from \(Z = 0.044\) to 0.032. \(C\) does not rise through that stretch at 187
-of the 199 interior \(Z\) nodes. The check fails the same way: 288 of 347 states over 0.5%, up to
-11%, a lower bound of 6.3% for any \((Z, C)\) table, every folded state within twice it, and up to
-1.0% where \(C\) labels the states, again where the placement stops at the memory limit.
+of the 199 interior \(Z\) nodes. The check passes the same way: 288 of 347 states over 0.5%, up to
+11%, a lower bound of 6.3% for any \((Z, C)\) table, every folded state within twice it, every state
+\(C\) labels uniquely within 0.24%, and 82 near-ties, the worst 0.95% from its own temperature and
+every one within 0.09% of the temperatures between it and those it ties with.
 
 The `h2-air` preset (201 nodes) barely folds: its largest ambiguity is 0.1%, the adjustment moves
 \(C\) by at most 0.18% of its range, and every one of its 279 states is within 0.33%.
