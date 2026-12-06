@@ -364,6 +364,13 @@ def test_fpv_laminar_and_fully_segregated_columns(h2_table: tuple[fpv.Table, fpv
     assert np.all(np.diff(T0[:, :, -1].max(axis=0)) < 0)
 
 
+def test_controlled_fields_skip_exponents_unnamed_species_and_round_off() -> None:
+    C = np.linspace(0.0, 1.0, 3)[:, None] * np.ones(4)
+    fields = {"T0": C, "T_A": C, "Y_OH": 1e-3 * C, "Y_HE": 1e-24 * C, "Y_H2O2": 1e-4 * C}
+    manifolds = [fpv.Manifold(np.linspace(0.0, 1.0, 4), fields, C)]
+    assert fpv.controlled_fields(manifolds, ["OH", "HE"]) == ["C_MIN", "C_MAX", "T0", "Y_OH"]
+
+
 def test_interpolation_error_of_a_field_quadratic_in_lambda() -> None:
     """Flamelets with C = k / (n - 1) everywhere and a field C^2: in LAMBDA the field is (C_MAX LAMBDA)^2,
     whose linear interpolation errs by h^2 / 4 of its range at the midpoints; in Z and SZ it is exact."""

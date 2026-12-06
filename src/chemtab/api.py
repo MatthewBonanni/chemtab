@@ -177,8 +177,9 @@ def build(
     unknown = [s for s in weights if s not in gas.species_names]
     if unknown:
         raise ConfigError(f"progress variable species {unknown} are not in {config.mechanism}")
+    controlled = None
     if config.species == "all":
-        species = list(gas.species_names)
+        species, controlled = list(gas.species_names), list(weights)
     else:
         species = list(config.species)
         unknown = [s for s in species if s not in gas.species_names]
@@ -209,6 +210,7 @@ def build(
             prov,
             grids=grids,
             tolerance=tolerance,
+            controlled=controlled,
             log=log,
             start=start,
             memory_limit=config.memory_limit * 2**30,

@@ -38,7 +38,8 @@ class Report:
     """What the build did: the flamelets in the order of the S-curve with their C_st = C(Z_st) and the
     source's labels (chi_st and branch for chemtab's flamelets, MIXING for the mixing solution), the
     largest change of C the adjustment made per (Z, SZ) column, and the table's interpolation error
-    per field (interpolation_error). On a P axis, the flamelets of each pressure in turn, labeled P,
+    per field (interpolation_error) and the fields that controlled the grid's placement (controlled).
+    On a P axis, the flamelets of each pressure in turn, labeled P,
     and the adjustment per (P, Z, SZ); with heat-loss levels, those of each level in turn, labeled
     heat_loss, and the adjustment per (Z, SZ, H_NORM)."""
 
@@ -46,6 +47,7 @@ class Report:
     labels: dict[str, Array]
     adjustment: Array
     interpolation_error: dict[str, float]
+    controlled: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -133,6 +135,20 @@ def midpoints(x: Array) -> Array:
 
 AXES = ("Z", "SZ", "LAMBDA")
 EXPONENTS = ("T_A", "A_GAMMA", "A_MU", "A_KAPPA_CP")
+ROUND_OFF = 1e-12
+
+
+def controlled_fields(manifolds: Sequence[Manifold], species: Collection[str]) -> list[str]:
+    """The fields that control the grid's placement: the bounds C_MIN and C_MAX, every field but the
+    exponents and the mass fractions, and the mass fractions of species, but those whose range over
+    the manifolds is below ROUND_OFF: a species the streams lack, which the solver leaves at
+    round-off, has no range the tolerance can be relative to."""
+    fields = manifolds[0].fields
+    out = ["C_MIN", "C_MAX"] + [n for n in fields if n not in EXPONENTS and not n.startswith("Y_")]
+    for s in species:
+        if max(float(np.ptp(m.fields[f"Y_{s}"])) for m in manifolds) >= ROUND_OFF:
+            out.append(f"Y_{s}")
+    return out
 
 
 @dataclass(frozen=True)
@@ -643,9 +659,10 @@ def build(
     one's (H_MIN), its states only those that hold its enthalpy.
 
     Each axis in grids takes its nodes from it; the others are placed by place() so that the
-    interpolation error of every controlled field (by default every field but the exponents T_A and
-    A_*) is at most tolerance, starting from start's nodes when given (a previous placement), on
-    grids within memory_limit (bytes; place()). The fields on LAMBDA are computed when read
+    interpolation error of every controlled field (controlled_fields: the mass fractions of the
+    species in controlled, by default every species of the table, and every other field but the
+    exponents T_A and A_*) is at most tolerance, starting from start's nodes when given (a previous
+    placement), on grids within memory_limit (bytes; place()). The fields on LAMBDA are computed when read
     (Tabulated), so the table holds the flamelets rather than its fields. With monotone (the
     default), each column's C is adjusted to rise along the S-curve (remap.plan); without it,
     each column orders every flamelet by C as it is (remap.columns).
@@ -687,17 +704,16 @@ def build(
             lab["heat_loss"] = np.full(len(group), f)
         labels.append(lab)
     grids = dict(grids or {})
-    if controlled is None:
-        controlled = ["C_MIN", "C_MAX"] + [n for n in manifolds[0].fields if n not in EXPONENTS]
+    controlling = controlled_fields(manifolds, block if controlled is None else controlled)
     fixed = {a: g.nodes() for a, g in grids.items()}
     if len(fixed) == len(AXES):
         over = _over(manifolds, fixed, memory_limit)
         if over is not None:
             raise ValueError(f"the table's grid, {over}: coarser table.grids or a larger table.memory_limit")
-        placed = Placed(fixed, *measure(manifolds, fixed, controlled), 0)
+        placed = Placed(fixed, *measure(manifolds, fixed, controlling), 0)
     else:
         placed = place(
-            manifolds, Z_st, tolerance, controlled, fixed, log=log, start=start, memory_limit=memory_limit
+            manifolds, Z_st, tolerance, controlling, fixed, log=log, start=start, memory_limit=memory_limit
         )
     Z, SZ, LAMBDA = (placed.axes[a] for a in AXES)
     lead: tuple[str, ...] = ("P",) if len(pressures) > 1 else ()
@@ -766,5 +782,6 @@ def build(
         {k: np.concatenate([lab[k] for lab in labels]) for k in labels[0]},
         stacked(lambda t: t.adjustment),
         placed.errors.fields,
+        tuple(controlling),
     )
     return table, report
