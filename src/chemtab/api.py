@@ -21,7 +21,7 @@ from chemtab.grids import PARAMETERS, Grid
 from chemtab.io import mallard
 from chemtab.mechanism import mechanism_path
 from chemtab.models import MODELS
-from chemtab.remap import adjusted
+from chemtab.remap import plan
 from chemtab.solvers.counterflow_zspace import fold
 from chemtab.sources import Source
 from chemtab.states import StateSet, at_pressures, default_progress_variable
@@ -31,10 +31,10 @@ OFF_TABLE_TOLERANCE = 0.005
 MOVED = 1e-6
 REFINEMENTS = 4
 FPV_FOLD = (
-    "it misses only where C folds back along the S-curve: another state of the S-curve shares the "
-    "state's (Z, C) at another temperature, and no single-valued (Z, C) table holds both, the "
-    "single-valuedness limit of FPV (docs/theory/tables.md#the-single-valuedness-limit); no grid fixes it, "
-    "another progress variable may"
+    "it misses only where C folds back along the S-curve, where the table adjusts C to rise or another "
+    "state of the S-curve shares the state's (Z, C) at another temperature: the single-valuedness limit "
+    "of FPV (docs/theory/tables.md#the-single-valuedness-limit); no grid fixes it, another progress "
+    "variable may"
 )
 
 
@@ -475,9 +475,8 @@ def other_passes(
 def _shifts(
     extra: StateSet, i: int, C: NDArray[np.float64], group: StateSet, gas: ct.Solution, table: Table
 ) -> NDArray[np.float64]:
-    """At each node, the change of state i's C that the adjustment of C along the S-curve
-    (remap.adjusted) makes among group's states, relative to the range of C there; zeros for a table
-    built without it."""
+    """At each node, the change of state i's C that the adjustment of C along the S-curve (remap.plan)
+    makes among group's states, relative to the range of C there; zeros for a table built without it."""
     out = np.zeros(len(extra.nodes))
     if table.progress_adjustment == 0.0:
         return out
@@ -486,7 +485,8 @@ def _shifts(
     for j in range(len(extra.nodes)):
         span = float(np.max(c[:, j]) - np.min(c[:, j]))
         if span > 0:
-            out[j] = abs(adjusted(c[:, j])[k] - C[j]) / span
+            order, fit, _ = plan(c[:, j], both.T[:, j])
+            out[j] = abs(fit[int(np.flatnonzero(order == k)[0])] - C[j]) / span
     return out
 
 

@@ -122,6 +122,17 @@ properties are the ones a table needs:
   flamelet is kept in one column and dropped in the next;
 - \(\hat c\) stays within \(C\)'s own bounds, so \(C_{\min} \ge 0\).
 
+**At the ends of a column.** A run of shared flamelets that starts the column, or ends it, sets
+\(C_{\min}\) or \(C_{\max}\), and averaged, it moves that bound inside the S-curve's own range:
+a state of the S-curve beyond the bound is then looked up at the bound, at another flamelet's
+temperature. Where the run's sides agree in temperature, within 0.5% at every \(c\) they share
+(with the run's unshared neighbor), \(C\) labels the temperature there despite the fold, and
+chemtab orders the run by its true \(c\) instead of adjusting it: no \(C\) moves, and the
+column keeps the S-curve's least and largest \(C\). Inside a column, and where the sides differ in
+temperature, the adjustment stays: the bounds do not move, and the other fields, which need not
+agree where the temperature does, are not interleaved. The interpolation error is measured only
+between flamelets neither adjusted nor reordered.
+
 \(\varepsilon\) sets how steeply the table crosses a fold. Only \(C\) changes;
 every other field of every flamelet is the flamelet's. The column's least and largest \(\hat c\)
 are \(C_{\min}\) and \(C_{\max}\), and
