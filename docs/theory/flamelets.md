@@ -235,6 +235,31 @@ The ignition point rises steadily, about four decades from 1000 to 2000 K, and a
 rises far more slowly; the cusp lies between 2500 and 3000 K. Each S-curve takes about 4 minutes
 on one thread.
 
+![The ch4-air S-curve at six oxidizer temperatures, from 300 K to past the cusp](../images/preheat-s-curves-light.svg#gh-light-mode-only)
+![The ch4-air S-curve at six oxidizer temperatures, from 300 K to past the cusp](../images/preheat-s-curves-dark.svg#gh-dark-mode-only)
+
+Six of these S-curves, every flamelet marked. At 300 K the unstable branch runs down to
+`chi_start` and the extinguished branch is the mixing solution. From 1000 K up, the unstable branch
+turns back at the ignition point and the extinguished branch starts there, its peak temperature
+the oxidizer's. The two turning points close in on each other as the oxidizer heats, and at 3000 K
+the curve falls from the burning flame to the hot mixture without turning.
+
+![The ignition and extinction chi_st of the ch4-air preset against the oxidizer temperature](../images/preheat-regimes-light.svg#gh-light-mode-only)
+![The ignition and extinction chi_st of the ch4-air preset against the oxidizer temperature](../images/preheat-regimes-dark.svg#gh-dark-mode-only)
+
+The ignition and extinction points of the table above. Below the ignition point the mixture
+autoignites, and only the burning branch exists; between the two, all three branches; above
+extinction, only the extinguished branch. At 300 K the ignition point lies below `chi_start`
+(arrow). The shaded band holds the cusp, where the two points merge.
+
+![T against Z of the ch4-air flamelet below the ignition point at 1000 K, and the mixing solution](../images/preheat-profile-light.svg#gh-light-mode-only)
+![T against Z of the ch4-air flamelet below the ignition point at 1000 K, and the mixing solution](../images/preheat-profile-dark.svg#gh-dark-mode-only)
+
+Below the ignition point the table still needs its least \(C\). With the oxidizer at 1000 K, the
+burning flamelet at `chi_start`, below the ignition point, next to the mixing solution that the
+table takes as \(C_\mathrm{MIN}\): the streams mixed without reacting, which no steady flamelet
+reaches there.
+
 For the diluted hydrogen flame of the `h2-air` preset, on 101 nodes:
 
 | oxidizer \(T\) (K) | ignition \(\chi_{st}\) (1/s) | extinction \(\chi_{st}\) (1/s) |
