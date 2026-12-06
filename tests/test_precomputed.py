@@ -13,6 +13,7 @@ from chemtab import api, fpv
 from chemtab.config import PRESETS, ConfigError, parse
 from chemtab.mechanism import Stream, stream_states
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
+from chemtab.sources import counterflow_zspace as zspace_source
 from chemtab.sources.precomputed import PrecomputedSource, infer_branches
 from chemtab.states import StateSet, Streams
 
@@ -159,3 +160,12 @@ def test_cantera_solutions(tmp_path: Path) -> None:
     flamelets = source.read(gas, "")
     assert [fl.chi_st for fl in flamelets] == pytest.approx(expected, rel=1e-12)
     assert flamelets[0].T.max() > 1900.0 and flamelets[0].branch is None
+
+
+def test_a_store_of_another_solver_version_is_refused(
+    solved: tuple[Path, api.Result], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, _ = solved
+    monkeypatch.setattr(zspace_source, "SOLVER_VERSION", zspace_source.SOLVER_VERSION + 1)
+    with pytest.raises(ConfigError, match="another version of the counterflow_zspace solver"):
+        api.build(parse(config("store", str(store))))

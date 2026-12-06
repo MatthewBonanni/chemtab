@@ -307,9 +307,11 @@ and `chemtab run` say so.
 
 `chemtab run` writes every flamelet it solves to a store next to the table, `h2_fpv.flamelets.h5`
 for `h2_fpv.h5`, and the next run reads them from it instead of solving them again. A store holds
-any number of S-curves, each under the SHA-256 of what determines it: the mechanism's checksum,
-Cantera's version, the streams, the pressure, the \(Z\) grid, and the other `source` keys. Changing a
-`table` key reuses the S-curve; changing anything that determines it solves a new one beside it.
+any number of S-curves, each under the SHA-256 of what determines it: the solver's version, the mechanism's
+checksum, Cantera's version, the streams, the pressure, the \(Z\) grid, and the other `source` keys.
+Changing a `table` key reuses the S-curve; changing anything that determines it solves a new one beside
+it. Every change to the solver that alters the states it solves raises its version, so a store written
+by an older solver is not reused.
 Each continuation step is written as it is taken, so an interrupted run resumes from its last
 flamelet and takes the same steps it would have taken. Builds from the same store give bitwise
 equal tables.

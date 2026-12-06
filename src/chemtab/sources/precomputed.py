@@ -112,7 +112,7 @@ class PrecomputedSource:
         return out
 
     def _store(self, gas: ct.Solution, mechanism_sha256: str) -> list[Flamelet]:
-        from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
+        from chemtab.sources.counterflow_zspace import SOLVER_VERSION, CounterflowZspaceSource
         from chemtab.store import FlameletStore
 
         [file] = self.files()
@@ -129,6 +129,11 @@ class PrecomputedSource:
         if s["mechanism_sha256"] != mechanism_sha256:
             raise ConfigError(
                 f"{file} was solved with another mechanism (sha256 {s['mechanism_sha256'][:12]}...)"
+            )
+        if s.get("solver_version") != SOLVER_VERSION:
+            raise ConfigError(
+                f"{file} was solved by another version of the counterflow_zspace solver; "
+                "solve it again with this one"
             )
         source = CounterflowZspaceSource(
             Stream(s["fuel"]["X"], s["fuel"]["T"]),
