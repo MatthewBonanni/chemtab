@@ -234,10 +234,15 @@ solved pressures are 0.39%, 0.25%, 0.50% and 0.35% of the peak temperature where
 states. They reach 10.5% to 11.1% only where \(C\) folds back, within twice the 5.7% to 6.3% that no
 \((Z, C)\) table can beat there, so each passes as `FPV_FOLD`
 ([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)). Between pressures,
-at 0.71 atm, the S-curve misses the table by 10.6% on its unstable branch at
-\(\chi_{st}\) = 0.015 1/s, where \(C\) folds back just as it does at the solved pressures. The check
-does not yet tell a fold apart at a pressure the table does not hold, so it fails: "the pressures
-are too far apart" ([#81](https://github.com/MatthewBonanni/chemtab/issues/81)). The grid stops at 310 × 173 × 492 nodes against `table.memory_limit`, with
+at 0.71 atm, the check measures each state against the S-curve solved there. There the largest
+error, 10.6%, also lies where \(C\) folds back, within twice that S-curve's own 6.3% bound. Where
+\(C\) labels the states, though, the table misses by up to 3.35%, on the unstable branch at
+\(\chi_{st}\) = 0.011 1/s. On the lean side, at \(\tilde Z\) = 0.03 to 0.04, the table is exact
+against each solved S-curve. Its interpolation linear in \(\ln P\) at fixed \(\Lambda\) still misses
+by up to 2.9%, so the check fails: "the pressures are too far apart". Halving the interval in
+\(\ln P\) (0.5 and 0.71 atm, on a fixed coarse grid) lowers the check's error where \(C\) labels
+the states only from 3.1% to 2.3%. The
+grid stops at 310 × 173 × 492 nodes against `table.memory_limit`, with
 `Y_CO` erring by 4.5%. Solving the four S-curves and placing the grid take 34 min on 2 threads,
 with a peak memory of 7.2 GB.
 

@@ -160,7 +160,9 @@ def build(
     were interrupted, and writes them as it solves; the table is the same as without a store. log,
     if given, gets a line per iteration of the grid's placement.
 
-    The source's off-table states are solved once. While the worst of them misses
+    The source's off-table states are solved once, and each pressure's are checked against its own
+    S-curve, the one solved between pressures too, so that a fold of C is told apart there as at the
+    table's pressures. While the worst of them misses
     OFF_TABLE_TOLERANCE where C labels it (OffTable.labeled), the table is placed again at a tolerance
     scaled by 0.8 times the ratio of OFF_TABLE_TOLERANCE to that error (at least a quarter), from the
     nodes of the placement before, up to REFINEMENTS times, and kept at its best; it stops when a
@@ -191,13 +193,13 @@ def build(
     states = solved[0] if len(solved) == 1 else at_pressures(solved)
     Z_st = states.streams.Z_st if states.streams is not None else 0.5
     grids = {a: grid(a, g, Z_st) for a, g in config.grids.items()}
-    extra = [_unseen(src, s, gas) for src, s in zip(sources, solved, strict=True)]
+    checked = [(_unseen(src, s, gas), s) for src, s in zip(sources, solved, strict=True)]
     if len(sources) > 1:
         lnP = np.log([s.pressure for s in sources])
         k = int(np.argmax(np.diff(lnP)))
         between = replace(config.source, pressure=float(np.exp(0.5 * (lnP[k] + lnP[k + 1]))))
         middle = between.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store))
-        extra.append(_unseen(between, middle, gas))
+        checked.append((_unseen(between, middle, gas), middle))
     tolerance = config.tolerance
     best: tuple[Table, fpv.Report, OffTable] | None = None
     start = None
@@ -217,7 +219,7 @@ def build(
             monotone=config.monotone_progress,
         )
         start = {a: table.axes[a].nodes for a in fpv.AXES}
-        check = _worst([off_table(e, gas, table, states) for e in extra])
+        check = _worst([off_table(e, gas, table, s) for e, s in checked])
         stalled = best is not None and check.labeled > 0.9 * best[2].labeled
         if best is None or check.labeled < best[2].labeled:
             best = (table, report, check)
@@ -300,7 +302,8 @@ class Errors:
 def off_table_errors(
     extra: StateSet, gas: ct.Solution, table: Table, states: StateSet | None = None
 ) -> Errors:
-    """The Errors of the states extra against the table, with the table's states."""
+    """The Errors of the states extra against the table, with the states of their S-curve: the
+    table's, or at a pressure between the table's, those the source solves there."""
     C = extra.progress(gas, table.progress_variable)
     T0 = table.fields["T0"]
     table = replace(table, fields={**table.fields, "T0": Field(T0.values, T0.axes, T0.units)})
