@@ -9,7 +9,7 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from figstyle import branch_colors, save
+from figstyle import save
 from matplotlib.figure import Figure
 
 from chemtab import api
@@ -35,29 +35,6 @@ LEVEL_STYLES = ("-", "--", "-.", ":", (0, (5, 1, 1, 1, 1, 1)), (0, (1, 3)))
 def nearest(nodes: np.ndarray, values: tuple[float, ...]) -> list[int]:
     """The indices of the nodes nearest to each value."""
     return [int(np.argmin(np.abs(nodes - v))) for v in values]
-
-
-def s_curve(P: dict[str, Any]) -> Figure:
-    """The table's flamelets: peak temperature and C_st against chi_st, all three branches."""
-    states, r = RESULT.states, RESULT.report
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    colors = branch_colors(P)
-    T_max = states.T.max(axis=1)
-    chi, branch = states.labels["chi_st"], states.labels["branch"]
-    for b, ls, marker, name in BRANCHES:
-        style = dict(ls=ls, lw=0.8, marker=marker, ms=3.0, mew=0, color=colors[b])
-        m = branch == b
-        axes[0].plot(chi[m], T_max[m], label=f"chemtab flamelets, {name} branch", **style)
-        m2 = r.labels["branch"] == b
-        axes[1].plot(r.labels["chi_st"][m2], r.C_st[m2], **style)
-    for ax in axes:
-        ax.set_xscale("log")
-        ax.set_xlabel(r"$\chi_\mathrm{st}$ (1/s)")
-    axes[0].set_ylabel(r"peak temperature $T_\mathrm{max}$ (K)")
-    axes[1].set_ylabel(r"$C_\mathrm{st}$, the flamelets' label")
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3)
-    fig.tight_layout(rect=(0, 0.09, 1, 1))
-    return fig
 
 
 def slices(P: dict[str, Any]) -> Figure:
@@ -113,6 +90,5 @@ def source(P: dict[str, Any]) -> Figure:
 
 
 if __name__ == "__main__":
-    save("fpv-s-curve", s_curve)
     save("fpv-slices", slices)
     save("fpv-source", source)

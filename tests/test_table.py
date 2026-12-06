@@ -16,11 +16,12 @@ from scipy.integrate import quad
 from scipy.special import betainc
 
 from chemtab import fpv
+from chemtab.config import PRESETS, parse
 from chemtab.grids import Grid
 from chemtab.io import mallard
 from chemtab.mechanism import Stream
 from chemtab.pdf import beta_weights
-from chemtab.remap import remap
+from chemtab.remap import adjusted, remap
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.sources.counterflow_zspace import CounterflowZspaceSource
 from chemtab.states import StateSet
@@ -72,24 +73,69 @@ def test_beta_weights_limits() -> None:
     assert beta_weights(Z, 1.0, 0.3) @ PHI == pytest.approx(PHI[-1], abs=1e-14)
 
 
-def test_remap_consistent_and_repairs_non_monotone_columns() -> None:
+def test_remap_consistent_where_C_rises_along_the_s_curve() -> None:
     lam = np.linspace(0.0, 1.0, 7)
-    C = np.array([[0.0, 0.0], [0.1, 0.3], [0.05, 0.5], [0.4, 0.45], [0.7, 0.9]])
-    f = 3.0 * C + 2.0
-    r = remap(C, {"F": f, "Y": C}, lam)
-    assert r.dropped.tolist() == [1, 1]
+    C = np.array([[0.0, 0.0], [0.1, 0.3], [0.2, 0.5], [0.4, 0.6], [0.7, 0.9]])
+    r = remap(C, {"F": 3.0 * C + 2.0, "Y": C}, lam)
+    assert r.adjustment.tolist() == [0.0, 0.0]
     assert r.C_MIN.tolist() == [0.0, 0.0] and r.C_MAX.tolist() == [0.7, 0.9]
     C_nodes = r.C_MIN[:, None] + lam * (r.C_MAX - r.C_MIN)[:, None]
     np.testing.assert_allclose(r.fields["Y"], C_nodes, rtol=0, atol=1e-15)
     np.testing.assert_allclose(r.fields["F"], 3.0 * C_nodes + 2.0, rtol=0, atol=1e-14)
-    kept = [0.0, 0.1, 0.4, 0.7]
-    np.testing.assert_allclose(r.fields["F"][0], 3.0 * np.interp(C_nodes[0], kept, kept) + 2.0, atol=1e-14)
+
+
+def test_adjusted_C_changes_only_the_values_another_flamelet_shares() -> None:
+    """Where C folds back along the S-curve, the adjustment changes exactly the flamelets whose C
+    another one shares (a larger C before them or a smaller after), to between C's monotone envelopes;
+    the rest keep their C, every step rises, and the bounds are C's own."""
+    c = np.array([0.0, 0.1, 0.18, 0.3, 0.2, 0.25, 0.5, 1.0])
+    fit = adjusted(c)
+    shared = np.array([False, False, False, True, True, True, False, False])
+    np.testing.assert_array_equal(fit[~shared], c[~shared])
+    assert np.all(fit[shared] != c[shared])
+    upper, lower = np.maximum.accumulate(c), np.minimum.accumulate(c[::-1])[::-1]
+    assert np.all((fit >= lower - 1e-15) & (fit <= upper + 1e-15))
+    assert np.all(np.diff(fit) > 0) and fit[0] == c.min() and fit[-1] == c.max()
+    rising = np.array([0.0, 0.0, 0.1, 0.4, 0.4, 0.9])
+    np.testing.assert_array_equal(adjusted(rising), rising)
+    np.testing.assert_allclose(adjusted(c + 1e-9 * np.sin(np.arange(len(c)))), fit, atol=1e-8)
+
+
+def test_remap_keeps_every_flamelet_of_a_folded_column() -> None:
+    """A column whose C folds back keeps every flamelet: LAMBDA passes through each at its adjusted C,
+    and the bounds' C differs from the flamelets' by at most the adjustment."""
+    C = np.array([[0.0], [0.1], [0.3], [0.2], [0.25], [0.5], [1.0]])
+    F = np.arange(len(C), dtype=float)[:, None] ** 2
+    fit = adjusted(C[:, 0])
+    lam = np.sort(np.concatenate([np.linspace(0, 1, 5), (fit - fit[0]) / (fit[-1] - fit[0])]))
+    r = remap(C, {"F": F, "Y": C}, np.unique(lam))
+    at = np.unique(lam)
+    for k in range(len(C)):
+        node = int(np.argmin(np.abs(at - (fit[k] - fit[0]) / (fit[-1] - fit[0]))))
+        assert r.fields["F"][0, node] == pytest.approx(F[k, 0], abs=1e-12)
+    assert r.adjustment[0] == pytest.approx(np.max(np.abs(fit - C[:, 0])), abs=1e-15)
+    C_nodes = r.C_MIN[0] + at * (r.C_MAX[0] - r.C_MIN[0])
+    assert np.max(np.abs(r.fields["Y"][0] - C_nodes)) <= r.adjustment[0] + 1e-15
+
+
+def test_opt_out_leaves_C_unadjusted() -> None:
+    """Without the adjustment, a folded column keeps every flamelet ordered by its C as it is: nothing
+    is adjusted, and sum_k w_k Y_k is the node's C to rounding."""
+    C = np.array([[0.0], [0.1], [0.3], [0.2], [0.25], [0.5], [1.0]])
+    F = np.arange(len(C), dtype=float)[:, None]
+    lam = np.linspace(0.0, 1.0, 11)
+    r = remap(C, {"F": F, "Y": C}, lam, monotone=False)
+    assert r.adjustment[0] == 0.0 and (r.C_MIN[0], r.C_MAX[0]) == (0.0, 1.0)
+    np.testing.assert_allclose(r.fields["Y"][0], lam, rtol=0, atol=1e-15)
+    order = np.argsort(C[:, 0], kind="stable")
+    np.testing.assert_allclose(r.fields["F"][0], np.interp(lam, C[order, 0], F[order, 0]), atol=1e-14)
+    assert remap(C, {"F": F}, lam).adjustment[0] > 0.0
 
 
 def test_remap_single_flamelet_column() -> None:
     r = remap(np.zeros((3, 1)), {"F": np.array([[5.0], [6.0], [7.0]])}, np.linspace(0, 1, 4))
     assert r.C_MIN[0] == r.C_MAX[0] == 0.0
-    assert r.fields["F"][0].tolist() == [5.0] * 4 and r.dropped[0] == 2
+    assert r.fields["F"][0].tolist() == [5.0] * 4 and r.adjustment[0] == 0.0
 
 
 @pytest.mark.parametrize("fixture", [FIXTURE, FIXTURE_F32])
@@ -226,29 +272,53 @@ def h2_table(h2_states: StateSet) -> tuple[fpv.Table, fpv.Report]:
     return fpv.build(ct.Solution("h2o2.yaml"), h2_states, {"H2O": 1.0}, ["OH"], PROVENANCE, grids=GRIDS)
 
 
-def test_unstable_flamelets_C_does_not_label_are_left_out(h2_states: StateSet) -> None:
-    """An unstable flamelet whose C rises above the one before it at one node, and every unstable
-    flamelet below it, are left out of the adiabatic table: the remap would keep them in some columns
-    and drop them in others. The burning and extinguished branches and the mixing solution stay."""
+def test_every_flamelet_is_kept_and_C_rises_in_every_column(h2_states: StateSet) -> None:
+    """The adiabatic table keeps every flamelet of all three branches and the mixing solution, in the
+    order of the S-curve, even where C folds back; and in every (Z, SZ) column their adjusted C rises
+    along the S-curve."""
     gas = ct.Solution("h2o2.yaml")
     k, n2 = gas.species_index("H2O"), gas.species_index("N2")
     branch, Y = h2_states.labels["branch"], h2_states.Y.copy()
     unstable = np.flatnonzero(branch == UNSTABLE)
     Z, Z_st = h2_states.nodes, h2_states.streams.Z_st
-    order = unstable[np.argsort([-np.interp(Z_st, Z, y) for y in Y[unstable, :, k]])]
-    previous, bad = order[len(order) // 2 - 1], order[len(order) // 2]
-    j = int(np.argmax(np.where(np.abs(Z - Z_st) > 0.1, Y[previous, :, k] - Y[bad, :, k], -1.0)))
-    rise = 1.01 * Y[previous, j, k] - Y[bad, j, k]
+    j = int(np.argmin(np.abs(Z - min(3 * Z_st, 0.8))))
+    bad = unstable[len(unstable) // 2]
+    rise = 0.3 * Y[bad, j, k]
     Y[bad, j, k] += rise
     Y[bad, j, n2] -= rise
     states = replace(h2_states, Y=Y)
-    lines: list[str] = []
-    _, report = fpv.build(gas, states, {"H2O": 1.0}, ["OH"], PROVENANCE, grids=GRIDS, log=lines.append)
+    table, report = fpv.build(
+        gas, states, {"H2O": 1.0}, ["OH"], PROVENANCE, grids={**GRIDS, "Z": Grid("uniform", 21)}
+    )
     kept = report.labels["branch"]
-    assert np.count_nonzero(kept == UNSTABLE) == len(order) // 2
-    for b in (BURNING, EXTINGUISHED, fpv.MIXING):
+    for b in (BURNING, UNSTABLE, EXTINGUISHED, fpv.MIXING):
         assert np.count_nonzero(kept == b) == np.count_nonzero(np.append(branch, fpv.MIXING) == b)
-    assert f"{len(order) - len(order) // 2} unstable flamelets below" in lines[0]
+    np.testing.assert_array_equal(
+        np.sort(report.labels["chi_st"][kept != fpv.MIXING]), np.sort(h2_states.labels["chi_st"])
+    )
+    assert np.max(report.adjustment) > 0.0 and table.progress_adjustment == np.max(report.adjustment)
+    ordered = fpv.with_mixing(gas, states)
+    ordered = ordered.select(fpv.s_curve_order(ordered))
+    C = ordered.progress(gas, {"H2O": 1.0})
+    nodes = table.axes["Z"].nodes, table.axes["SZ"].nodes, table.axes["LAMBDA"].nodes
+    means = fpv.Manifold(ordered.nodes, {}, C).evaluate(*nodes).mean(C)
+    for column in means.reshape(len(means), -1).T:
+        rise = np.diff(adjusted(column))
+        assert np.all(rise >= 0.0)
+        assert np.all(rise[np.diff(column) != 0] > 0)
+
+
+def test_opt_out_table_keeps_every_flamelet_with_C_as_it_is(h2_states: StateSet) -> None:
+    """table.monotone_progress = false: the table keeps every flamelet, adjusts nothing, and its mass
+    fractions give the C of its nodes to rounding; the default adjusts."""
+    gas = ct.Solution("h2o2.yaml")
+    table, report = fpv.build(gas, h2_states, {"H2O": 1.0}, ["OH"], PROVENANCE, grids=GRIDS, monotone=False)
+    assert table.progress_adjustment == 0.0 and np.max(report.adjustment) == 0.0
+    assert len(report.labels["branch"]) == len(h2_states) + 1
+    np.testing.assert_allclose(table.C(), table.fields["Y_H2O"].values, rtol=0, atol=1e-12)
+    preset = PRESETS["h2-air"]
+    assert parse(preset).monotone_progress
+    assert not parse(preset.replace("[table]\n", "[table]\nmonotone_progress = false\n")).monotone_progress
 
 
 def test_fpv_table_is_valid_and_consistent(tmp_path: Path, h2_table: tuple[fpv.Table, fpv.Report]) -> None:
@@ -258,11 +328,10 @@ def test_fpv_table_is_valid_and_consistent(tmp_path: Path, h2_table: tuple[fpv.T
     assert set(branch) == {fpv.MIXING, BURNING, UNSTABLE, EXTINGUISHED}
     frozen = np.isin(branch, [fpv.MIXING, EXTINGUISHED])
     assert np.all(np.abs(report.C_st[frozen]) < 1e-12) and np.all(report.C_st[~frozen] > 0.01)
-    assert np.all(np.diff(report.C_st) >= 0)
     path = tmp_path / "h2.h5"
     mallard.write(table, path)
     assert mallard.check(path) == []
-    np.testing.assert_allclose(table.C(), table.fields["Y_H2O"].values, rtol=0, atol=1e-12)
+    assert np.max(np.abs(table.C() - table.fields["Y_H2O"].values)) <= table.progress_adjustment + 1e-12
 
 
 def test_fpv_laminar_and_fully_segregated_columns(h2_table: tuple[fpv.Table, fpv.Report]) -> None:

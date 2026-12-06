@@ -64,7 +64,8 @@ def test_the_streams_stay_at_the_inlets() -> None:
 
 def test_the_two_sources_tables_agree(tmp_path: Path, results: tuple[api.Result, api.Result]) -> None:
     """Each table looks up the other source's burning and unstable flamelets, within the chi_st both
-    cover, to within 1% of their peak temperature."""
+    cover, to within 1% of their peak temperature; the cantera table passes its own off-table check,
+    whose worst state lies within the burning branch's chi_st."""
     zspace, counterflow = results
     reacting = counterflow.states.select(counterflow.states.labels["branch"] != EXTINGUISHED)
     assert lookup_error(zspace.table, reacting) < 0.01
@@ -73,9 +74,7 @@ def test_the_two_sources_tables_agree(tmp_path: Path, results: tuple[api.Result,
     inside = (z.labels["branch"] != EXTINGUISHED) & (z.labels["chi_st"] >= chi.min())
     assert lookup_error(counterflow.table, z.select(inside)) < 0.01
     off = counterflow.off_table
-    assert off.passed and np.all(
-        np.abs(counterflow.states.labels["chi_st"] / off.labels["chi_st"] - 1) > 1e-6
-    )
+    assert off.passed
     chi = counterflow.states.labels["chi_st"][counterflow.states.labels["branch"] == BURNING]
     assert chi.min() < off.labels["chi_st"] < chi.max()
     mallard.write(counterflow.table, tmp_path / "cf.h5")
@@ -105,7 +104,7 @@ def test_differential_diffusion(tmp_path: Path, results: tuple[api.Result, api.R
     mallard.write(result.table, tmp_path / "dd.h5")
     assert mallard.check(tmp_path / "dd.h5") == []
     off = result.off_table
-    assert not off.passed and off.labeled <= api.OFF_TABLE_TOLERANCE and off.cause == api.FPV_LIMIT
+    assert not off.within and off.labeled <= api.OFF_TABLE_TOLERANCE and off.cause == api.FPV_FOLD
     (chi, T), (chi_unity, T_unity) = api.extinction(result.states), api.extinction(unity.states)
     assert chi < 0.95 * chi_unity and T > T_unity + 40.0
     with pytest.raises(ConfigError, match="source.transport"):

@@ -54,16 +54,26 @@ level); none is extrapolated or filled in.
 ![The S-curves of the ch4-air preset at every heat-loss level](../images/heat-loss-s-curves-dark.svg#gh-dark-mode-only)
 
 Every state the counterflow zspace source returns at each level: peak temperature (left) and
-\(C\) at \(Z_{st}\) (right) against \(\chi_{st}\). Filled markers are the states the table keeps,
-open ones those \(C\) cannot label. Only the adiabatic level has the extinguished branch and the
+\(C\) at \(Z_{st}\) (right) against \(\chi_{st}\). The table keeps every one. Only the adiabatic level has the extinguished branch and the
 mixing state. Extinction falls from 29.4 1/s and 1790 K at \(f = 0\) to 0.125 1/s and 1468 K at
 \(f = 0.4\). The unstable branch of level 0.1 stops at 0.034 1/s, the others near
 0.01 1/s.
 
-Like any FPV manifold, a level keeps only the states \(C\) can label, single-valued in \((Z, C)\)
-([the single-valuedness limit](tables.md#the-single-valuedness-limit)): the burning branch and the
-unstable branch from extinction down to the last flamelet whose \(C\) is nowhere above the one
-before it. With no extinguished branch, the least \(C\) of a defect level is that flamelet's.
+Like any FPV manifold, a level keeps every one of its states, its \(C\) adjusted where it folds back
+along the S-curve ([Remap to Λ](tables.md#remap-to)); where it does, the table is subject to
+[the single-valuedness limit](tables.md#the-single-valuedness-limit). With no extinguished branch,
+the S-curve of a defect level starts at the lowest flamelet of its unstable branch, not at \(C = 0\).
+Where \(C\) first falls along that branch before it rises, that first flamelet is not the column's
+least \(C\): the adjustment raises the start of the column to the mean of \(C\)'s envelopes, so
+\(C_\mathrm{MIN}\) lies above the S-curve's least \(C\), and the states below it are looked up at
+\(\Lambda = 0\), the first flamelet's temperature. Their temperature may agree on both sides of the
+fold, so that no state of the S-curve shares their \((Z, C)\) at another temperature; the error is
+then the adjustment's, not the progress variable's. Example: the `h2-air` preset on 31 nodes at
+levels 0, 0.2 and 0.4: at \(f = 0.4\) and \(Z = 0.53\), \(C\) falls from 0.1167 to 0.1143 along the
+unstable branch up to \(\chi_{st}\) = 0.078 1/s, then rises. The two sides differ by under 0.2% of
+the peak temperature at one \(C\), but the adjustment moves the least \(C\) by 14% of the column's
+range, and the state at 0.078 1/s, 886 K, is looked up at 906 K: 2.0% of its peak, while the largest
+ambiguity of that S-curve bounds any \((Z, C)\) table only at 0.73%.
 
 ![Temperature and progress variable of the burning flamelets at one strain rate across the levels](../images/heat-loss-profiles-light.svg#gh-light-mode-only)
 ![Temperature and progress variable of the burning flamelets at one strain rate across the levels](../images/heat-loss-profiles-dark.svg#gh-dark-mode-only)
@@ -97,6 +107,5 @@ nodes of `H_NORM` are the levels themselves, deepest first. `C_MIN` and `C_MAX` 
 The `h2-air` preset's `fpv-h` table at \(S_Z = 0\), on its five `H_NORM` nodes, one per
 level: \(T_0\) at \(\Lambda = 1\) against \(\tilde Z\) (left), and \(T_0\) (middle) and the source of
 \(C\) (right) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\). On a defect level
-\(\Lambda = 0\) is the level's own least \(C\), the last flamelet labeled by \(C\), not frozen mixing,
-so \(T_0\) there is well above the adiabatic level's 300 K, and at the deepest levels the source of
-\(C\) there is not zero.
+\(\Lambda = 0\) is the level's own least \(C\), on the lowest flamelet of its unstable branch, not
+frozen mixing, so \(T_0\) there is above the adiabatic level's 300 K.

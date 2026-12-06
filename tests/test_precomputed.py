@@ -78,7 +78,7 @@ def test_each_format_reads_back_the_solved_flamelets(
     tmp_path: Path, solved: tuple[Path, api.Result], fmt: str
 ) -> None:
     """Written on the source's own Z nodes, every format reads back the solved states exactly, but for
-    the held-out flamelet, which the off-table check compares with the table."""
+    the held-out flamelet; the table passes the off-table check, which measures every flamelet."""
     store, result = solved
     path = str(store) if fmt == "store" else write(result.states, fmt, tmp_path)
     read = api.build(parse(config(fmt, path)))
@@ -90,7 +90,7 @@ def test_each_format_reads_back_the_solved_flamelets(
     np.testing.assert_allclose(mine.T, states.T[keep][order], rtol=0, atol=1e-9)
     np.testing.assert_allclose(mine.Y, states.Y[keep][order], rtol=0, atol=1e-12)
     np.testing.assert_array_equal(mine.labels["branch"], states.labels["branch"][keep][order])
-    assert read.off_table.passed and read.off_table.labels["chi_st"] == states.labels["chi_st"][held[0]]
+    assert read.off_table.passed
 
 
 def test_branches_are_inferred_when_not_given(tmp_path: Path, solved: tuple[Path, api.Result]) -> None:
