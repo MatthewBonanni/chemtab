@@ -218,19 +218,26 @@ The off-table check runs at every pressure, and once more between pressures. Tha
 the source at the geometric mean of the widest interval of \(P\) and compares the table's lookup,
 linear in \(\ln P\), with it. When this check fails, the pressures are too far apart.
 
-For the `h2-air` preset at 0.5, 1, 2 and 4 atm, the off-table errors at the solved pressures are
-0.27%, 0.16%, 0.09% and 0.07% of the peak temperature, after the grid is placed once more (at
-0.5 atm the first placement errs by 0.64%). Between pressures, at 0.71 atm, the error is 0.40%.
-`chemtab run` takes 123 s on 2 threads.
+For the `ch4-air` preset (methane in air, FFCM-2) at 0.5, 1, 2 and 4 atm, the off-table errors at the
+solved pressures are 0.39%, 0.25%, 0.50% and 0.35% of the peak temperature where \(C\) labels the
+states. They reach 10.5% to 11.1% only where \(C\) folds back, within twice the 5.7% to 6.3% that no
+\((Z, C)\) table can beat there, so each passes as `FPV_FOLD`
+([the single-valuedness limit](../theory/tables.md#the-single-valuedness-limit)). Between pressures,
+at 0.71 atm, the S-curve misses the table by 10.6% on its unstable branch at
+\(\chi_{st}\) = 0.015 1/s, where \(C\) folds back just as it does at the solved pressures. The check
+does not yet tell a fold apart at a pressure the table does not hold, so it fails: "the pressures
+are too far apart" ([#81](https://github.com/MatthewBonanni/chemtab/issues/81)). The grid stops at 310 × 173 × 492 nodes against `table.memory_limit`, with
+`Y_CO` erring by 4.5%. Solving the four S-curves and placing the grid take 34 min on 2 threads,
+with a peak memory of 7.2 GB.
 
-![S-curves of the h2-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-light.svg#gh-light-mode-only)
-![S-curves of the h2-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-dark.svg#gh-dark-mode-only)
+![S-curves of the ch4-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-light.svg#gh-light-mode-only)
+![S-curves of the ch4-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-dark.svg#gh-dark-mode-only)
 
 That table: the S-curve the counterflow zspace source solves at each pressure (left), and \(T_0\)
 (middle) and the source of \(C\) (right, linear below 10 and logarithmic above) against \(\Lambda\)
 at the \(\tilde Z\) node nearest \(Z_{st}\) and \(S_Z = 0\). The higher the pressure, the faster
-the chemistry: extinction moves to larger \(\chi_{st}\), and the peak source of \(C\) grows about
-fourfold per doubling.
+the chemistry: extinction moves from \(\chi_{st}\) = 18.8 1/s at 0.5 atm to 29.4, 42.0 and 53.9 1/s,
+and the peak source of \(C\) grows about threefold per doubling.
 
 ![T0 and the source of C of the ch4-air table at three pressures on slices through its volume](../images/table-volume-pressure-light.svg#gh-light-mode-only)
 ![T0 and the source of C of the ch4-air table at three pressures on slices through its volume](../images/table-volume-pressure-dark.svg#gh-dark-mode-only)

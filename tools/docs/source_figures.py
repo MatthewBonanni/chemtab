@@ -1,13 +1,13 @@
-"""Figures of the tables built from every source, and of a table on a pressure axis (about eight
-minutes).
+"""Figures of the tables built from every source (about eight minutes), and of a table on a pressure
+axis (about two and a half hours).
 
     uv run --extra dev python tools/docs/source_figures.py [name ...]
 
 Each table is built here by chemtab.api.build from an input file: the h2-air preset's streams with the
 counterflow zspace source, with the counterflow cantera source at unity Lewis number and
 mixture-averaged, with the precomputed source reading the counterflow cantera source's flames
-written as FlameMaster files without their branches, and with the counterflow zspace source at
-four pressures.
+written as FlameMaster files without their branches; and the ch4-air preset (FFCM-2) with the
+counterflow zspace source at four pressures.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from matplotlib.lines import Line2D
 from numpy.typing import NDArray
 
 from chemtab import api
-from chemtab.config import parse
+from chemtab.config import PRESETS, parse
 
 Array = NDArray[np.float64]
 CHI = r"$\chi_\mathrm{st}$ (1/s)"
@@ -109,10 +109,15 @@ def precomputed() -> api.Result:
         return api.build(parse(config(source)))
 
 
+def pressure_config() -> str:
+    """The ch4-air preset at PRESSURES."""
+    listed = ", ".join(f"{p * ATM:.1f}" for p in PRESSURES)
+    return PRESETS["ch4-air"].replace("pressure = 101325.0", f"pressure = [{listed}]")
+
+
 @cache
 def pressure_axis() -> api.Result:
-    listed = ", ".join(f"{p * ATM:.1f}" for p in PRESSURES)
-    return api.build(parse(config(f'type = "counterflow_zspace"\npressure = [{listed}]\n')))
+    return api.build(parse(pressure_config()))
 
 
 def s_curve(ax: Any, chi: Array, y: Array, branch: Array, P: dict[str, Any], **style: Any) -> None:
