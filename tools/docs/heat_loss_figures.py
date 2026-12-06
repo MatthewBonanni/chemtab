@@ -31,7 +31,6 @@ CHI = r"$\chi_\mathrm{st}$ (1/s)"
 NODES = {"ch4": 101, "h2": 201}
 TABLES = {"ch4": False, "h2": True}
 CHI_FIXED = 0.05
-Z_SHOWN = 0.5
 MARKERS = ("o", "s", "D", "^", "v")
 STYLES = ("-", "--", "-.", ":", (0, (5, 1, 1, 1, 1, 1)))
 
@@ -143,7 +142,7 @@ def profiles(P: dict[str, Any]) -> Figure:
     for ax in axes:
         ax.axvline(d["Z_st"], color=P["muted"], lw=0.6)
         ax.set_xlabel("$Z$")
-        ax.set_xlim(0.0, Z_SHOWN)
+        ax.set_xlim(0.0, 1.0)
     axes[0].set_ylabel("temperature (K)")
     axes[1].set_ylabel("progress variable $C$")
     fig.suptitle(rf"burning flamelets at $\chi_\mathrm{{st}} = {CHI_FIXED:g}\,\mathrm{{1/s}}$", fontsize=14)
@@ -180,7 +179,7 @@ def defect(P: dict[str, Any]) -> Figure:
     for ax in axes:
         ax.axvline(d["Z_st"], color=P["muted"], lw=0.6)
         ax.set_xlabel("$Z$")
-        ax.set_xlim(0.0, Z_SHOWN)
+        ax.set_xlim(0.0, 1.0)
     axes[0].set_ylabel(r"$h - h_\mathrm{ad} = -f\,h_s$ (kJ/kg)")
     axes[0].set_title("enthalpy defect of each level", fontsize=13)
     axes[1].set_ylabel("temperature (K)")

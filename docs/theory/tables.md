@@ -168,6 +168,50 @@ Right: the temperature there against \(C\). The S-curve doubles back; the table,
 
 The source of \(C\) and \(T_0\) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\), for several \(S_Z\). The source vanishes at both ends: at \(\Lambda = 0\) the frozen mixture, at \(\Lambda = 1\) the slowest-strained burning flamelet, near equilibrium.
 
+## The table across S_Z
+
+The presumed PDF acts on \(Z\) alone. Each flamelet, and so each row of the table at a fixed label,
+is averaged over \(Z\) with the beta PDF of mean \(\tilde Z\) and variance
+\(S_Z \tilde Z (1 - \tilde Z)\), and only then is each \((\tilde Z, S_Z)\) column remapped to
+\(\Lambda\); nothing is averaged across flamelets. As \(S_Z\) grows the PDF widens, so a peak near
+\(Z_{st}\), of \(T_0\), \(\dot\omega_C\) or \(\tilde C\), drops and widens: at a \(\tilde Z\) far from
+\(Z_{st}\) the PDF still reaches the flame, and at \(Z_{st}\) it also weighs the cold mixture on both
+sides. At \(S_Z = 1\) the PDF is two deltas at the streams, with weights \(1 - \tilde Z\) and
+\(\tilde Z\). Every flamelet holds the streams' state there, so every row collapses to the mixing
+line: each field is linear in \(\tilde Z\) between its values in the streams, the same at every
+\(\Lambda\), and \(\dot\omega_C = 0\). \(C_{\max} - C_{\min}\) at a \(\tilde Z\) node therefore shrinks
+to 0 as \(S_Z \to 1\), and \(\Lambda\) spans an ever narrower range of \(\tilde C\) (above, the remap
+figure's columns at \(S_Z\) = 0.05 and 0.3).
+
+For example, in the `ch4-air` preset's table (below), \(T_0\) at \(\Lambda = 1\) peaks at 2201 K at
+\(\tilde Z = 0.057\) for \(S_Z = 0\), 1491 K at 0.138 for \(S_Z = 0.103\), 1199 K at 0.222 for
+0.283 and 831 K at 0.361 for 0.601, and is 300 K everywhere at \(S_Z = 1\), the temperature of both
+streams. The largest \(\dot\omega_C\) falls from 505 to 70.7, 41.1, 21.8 and 0 kg/(m³ s), and
+\(C_{\max}\) at the \(\tilde Z\) node at \(Z_{st}\) from 0.264 to 0.144, 0.0815, 0.0326 and 0.
+
+![T0, the source of C and the mean C of the ch4-air table over Z and LAMBDA at five S_Z](../images/table-sz-maps-light.svg#gh-light-mode-only)
+![T0, the source of C and the mean C of the ch4-air table over Z and LAMBDA at five S_Z](../images/table-sz-maps-dark.svg#gh-dark-mode-only)
+
+\(T_0\) (top), \(\dot\omega_C\) (middle) and \(\tilde C = C_{\min} + \Lambda (C_{\max} - C_{\min})\)
+(bottom) of the `ch4-air` preset's table (methane in air, FFCM-2) over \((\tilde Z, \Lambda)\), as
+stored at the five \(S_Z\) nodes nearest 0, 0.1, 0.3, 0.6 and 1, on one color scale per row; each
+panel gives its largest value. **\(\tilde Z\) spans [0, 1] on a square-root scale**, dotted at
+\(Z_{st}\) = 0.0552. The table is built on fixed grids (`table.grids`) of 129, 33 and 101 nodes in
+\(\tilde Z\), \(S_Z\) and \(\Lambda\). The step across \(\Lambda \approx\) 0.5 to 0.6, at every \(S_Z < 1\), is in the
+flamelets themselves, not in the interpolation: it is where the label \(C_{st}\) folds on the unstable
+branch ([above](#the-flamelets-and-their-label)). From \(C_{st}\) = 0.134 to 0.146 the flamelets near
+\(\chi_{st}\) = 0.07 to 0.15 1/s, 0.17 to 0.5 1/s and 0.6 to 1.6 1/s interleave in its order, so that
+neighboring rows hold flamelets from different parts of the S-curve, at different temperatures.
+
+![T0 and the source of C of the ch4-air table on slices through its volume](../images/table-volume-light.svg#gh-light-mode-only)
+![T0 and the source of C of the ch4-air table on slices through its volume](../images/table-volume-dark.svg#gh-dark-mode-only)
+
+The same table's \(T_0\) (left) and \(\dot\omega_C\) (right) in its volume
+\((\tilde Z, S_Z, \Lambda)\), at its nodes. Top: on the planes \(\tilde Z = Z_{st}\), \(S_Z = 0\) and
+\(\Lambda = 0.84\), where \(\dot\omega_C\) peaks at \(S_Z = 0\). Bottom: on the five \(S_Z\) planes of
+the figure above, **drawn evenly spaced, not to scale in \(S_Z\)**, so that none hides another.
+The outlines mark the three planes. **\(\tilde Z\) spans [0, 1] on a square-root scale.**
+
 ## The single-valuedness limit
 
 A column holds one state per \(\tilde C\). Where \(C\) folds back along the S-curve, two

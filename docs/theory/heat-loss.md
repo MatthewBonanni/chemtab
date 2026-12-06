@@ -4,8 +4,9 @@ The `fpv-h` model adds the enthalpy to the table, for flames that lose heat to c
 radiation. It tabulates flamelets at several prescribed levels of heat loss, each an S-curve of its
 own, and adds an axis that locates a state between the levels from its enthalpy
 ([user guide](../guide/fpv-tables.md#heat-loss)). The flamelet figures on this page are of the `ch4-air`
-preset, methane in air with FFCM-2, at the default levels on 101 nodes in \(Z\); the table figure
-is of the `h2-air` preset's `fpv-h` table.
+preset, methane in air with FFCM-2, at the default levels on 101 nodes in \(Z\); the first table figure
+is of the `h2-air` preset's `fpv-h` table, the slices through the table's volume of the `ch4-air`
+preset's.
 
 ## The enthalpy defect
 
@@ -30,10 +31,19 @@ which hardly burns, to lose more heat than it holds.
 ![The enthalpy of each heat-loss level and the temperature of the equilibrium that holds it](../images/heat-loss-enthalpy-light.svg#gh-light-mode-only)
 ![The enthalpy of each heat-loss level and the temperature of the equilibrium that holds it](../images/heat-loss-enthalpy-dark.svg#gh-dark-mode-only)
 
-The `ch4-air` preset's levels, \(f\) = 0 to 0.4, up to \(Z = 0.5\). Left: the defect
+The `ch4-air` preset's levels, \(f\) = 0 to 0.4, over all of \(Z\). Left: the defect
 \(h - h_\mathrm{ad}\), deepest at \(Z_{st}\) (1055 kJ/kg at \(f = 0.4\)) and 0 at the streams. Right: the
 temperature of the equilibrium at each level's enthalpy, from 2235 K to 1611 K at its peak; on the
 rich side, where the burnt gas is cool, the levels nearly meet.
+
+On the rich side \(h_s\) does not fall with the equilibrium temperature. For this example it stays
+near 1000 kJ/kg from \(Z = 0.15\) to 0.5 (1147 kJ/kg at 0.15, 996 kJ/kg at 0.5), the plateau of the
+defect on the left (near 410 kJ/kg at \(f = 0.4\)), and is still 780 kJ/kg at 0.7 and 290 kJ/kg at
+0.9: from 0.15 to 0.5, \(T_\mathrm{eq} - T_\mathrm{mix}\) falls
+from 723 K to 468 K, but the rich equilibrium keeps more and more CH₄ unburnt (\(Y_{CH_4}\) from 0.002
+to 0.43), whose heat capacity raises the mixture's mean \(c_p\) between the two temperatures from
+1590 to 2130 J/(kg K). \(h_s\) reaches 0 only near the fuel stream, where \(T_\mathrm{eq}\) meets
+\(T_\mathrm{mix}\).
 
 ## The levels and the lowest temperature
 
@@ -79,7 +89,7 @@ its worst state 1.6%, within twice the 0.73% that bounds any \((Z, C)\) table on
 ![Temperature and progress variable of the burning flamelets at one strain rate across the levels](../images/heat-loss-profiles-dark.svg#gh-dark-mode-only)
 
 The burning flamelet at \(\chi_{st} = 0.05\) 1/s, below the deepest level's extinction, at
-every level, up to \(Z = 0.5\): temperature (left) and \(C\) (right). The heat loss lowers the peak
+every level, over all of \(Z\): temperature (left) and \(C\) (right). The heat loss lowers the peak
 temperature by about 600 K but \(C\) by less than 10%: at one \((Z, C)\) the levels differ in
 temperature, which is why the table needs the enthalpy as an axis.
 
@@ -109,3 +119,15 @@ level: \(T_0\) at \(\Lambda = 1\) against \(\tilde Z\) (left), and \(T_0\) (midd
 \(C\) (right) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\). On a defect level
 \(\Lambda = 0\) is the level's own least \(C\), on the lowest flamelet of its unstable branch, not
 frozen mixing, so \(T_0\) there is above the adiabatic level's 300 K.
+
+![T0 and the source of C of the ch4-air fpv-h table at every heat-loss level on slices through its volume](../images/table-volume-heat-loss-light.svg#gh-light-mode-only)
+![T0 and the source of C of the ch4-air fpv-h table at every heat-loss level on slices through its volume](../images/table-volume-heat-loss-dark.svg#gh-dark-mode-only)
+
+The `ch4-air` preset's `fpv-h` table at the default levels, on fixed grids of 129, 33 and 101 nodes in
+\(\tilde Z\), \(S_Z\) and \(\Lambda\): \(T_0\) (top) and \(\dot\omega_C\) (bottom) on the planes
+\(\tilde Z = Z_{st}\), \(S_Z = 0\) and \(\Lambda = 0.84\), where \(\dot\omega_C\) peaks at the adiabatic
+level, one view per `H_NORM` node, deepest first, on one color scale per field (that of
+\(\dot\omega_C\) linear below 1 kg/(m³ s) and logarithmic above). The largest \(\dot\omega_C\) falls from
+505 kg/(m³ s) at the adiabatic level to 283, 132, 47.1 and 11.2 kg/(m³ s) at heat loss 0.1 to 0.4.
+Each level's \(\Lambda\) spans its own \([C_{\min}, C_{\max}]\), so \(\Lambda = 0.84\) is a
+different flamelet at each level. **\(\tilde Z\) spans [0, 1] on a square-root scale.**
