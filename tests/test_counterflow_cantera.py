@@ -124,3 +124,24 @@ def test_off_table_flames_where_straining_puts_them_out(monkeypatch: pytest.Monk
     T = states.T[states.labels["branch"] == BURNING].max(axis=1)
     peaks = extra.T.max(axis=1)
     assert np.all((np.minimum(T[:-1], T[1:]) - 1.0 <= peaks) & (peaks <= np.maximum(T[:-1], T[1:]) + 1.0))
+
+
+def test_a_resized_flame_keeps_its_solution() -> None:
+    """Cutting or widening the domain starts the new flame from the old one, not from Cantera's
+    burning default guess: the streams mixed cold stay cold, as they do on the domain they came from.
+    Widening reaches the new inlets on a grid growing from the old inlets' spacing, however fine."""
+    source = parse(COUNTERFLOW).source
+    assert isinstance(source, CounterflowCanteraSource)
+    gas = source.solution(ct.Solution("h2o2.yaml"))
+    st = source.streams(gas)
+    edges = np.array([0.0, 1e-5, 0.25, 0.5, 0.75, 1.0 - 1e-5, 1.0])
+    f = source._flame(gas, st, source.domain(gas, st) * edges)
+    f.set_initial_guess()
+    f.flame.set_profile("T", [0.0, 1.0], [300.0, 300.0])
+    for k, name in enumerate(gas.species_names):
+        f.flame.set_profile(name, [0.0, 1.0], [st.Y_fuel[k], st.Y_oxidizer[k]])
+    f.solve(loglevel=0, refine_grid=False)
+    assert np.max(f.T) < 301.0
+    for width in (0.5 * f.grid[-1], 2.0 * f.grid[-1]):
+        n = source._resize(gas, st, f, width)
+        assert np.max(n.T) < 301.0 and len(n.grid) < 200
