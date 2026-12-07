@@ -15,12 +15,12 @@ import cantera as ct
 import numpy as np
 from numpy.typing import NDArray
 
-from chemtab import fpv
+from chemtab import fpi, fpv
 from chemtab.config import Config, ConfigError, GridInput
 from chemtab.grids import PARAMETERS, Grid
 from chemtab.io import mallard
 from chemtab.mechanism import mechanism_path
-from chemtab.models import MODELS
+from chemtab.models import COLUMNWISE, MODELS
 from chemtab.remap import plan
 from chemtab.solvers.counterflow_zspace import fold
 from chemtab.sources import Source
@@ -35,6 +35,11 @@ FPV_FOLD = (
     "state of the S-curve shares the state's (Z, C) at another temperature: the single-valuedness limit "
     "of FPV (docs/theory/tables.md#the-single-valuedness-limit); no grid fixes it, another progress "
     "variable may"
+)
+FPI_FOLD = (
+    "it misses only where C falls back through a flame, where the table adjusts C to rise or another "
+    "state of the flame shares the state's (Z, C) at another temperature; no grid fixes it, another "
+    "progress variable may"
 )
 
 
@@ -81,12 +86,14 @@ class OffTable:
 class Result:
     """A built table with the states it came from (labeled P on a P axis), the build's report and the
     off-table check: the worst of the source's states, on a P axis of each pressure's and those at the
-    geometric mean of the widest interval of P, whose states the source solves for it."""
+    geometric mean of the widest interval of P, whose states the source solves for it. checked: the
+    states the check compared with the table."""
 
     table: Table
     states: StateSet
     report: fpv.Report
     off_table: OffTable
+    checked: tuple[StateSet, ...] = ()
 
 
 def mechanism_file(name: str) -> Path:
@@ -193,8 +200,16 @@ def build(
     states = solved[0] if len(solved) == 1 else at_pressures(solved)
     Z_st = states.streams.Z_st if states.streams is not None else 0.5
     grids = {a: grid(a, g, Z_st) for a, g in config.grids.items()}
-    checked = [(_unseen(src, s, gas), s) for src, s in zip(sources, solved, strict=True)]
-    if len(sources) > 1:
+    columnwise = config.model in COLUMNWISE
+    if columnwise:
+        checked = [
+            (e, None)
+            for src, s in zip(sources, solved, strict=True)
+            for e in (src.off_table(gas, s), fpi.mixing_checks(gas, s))
+        ]
+    else:
+        checked = [(_unseen(src, s, gas), s) for src, s in zip(sources, solved, strict=True)]
+    if len(sources) > 1 and not columnwise:
         lnP = np.log([s.pressure for s in sources])
         k = int(np.argmax(np.diff(lnP)))
         between = replace(config.source, pressure=float(np.exp(0.5 * (lnP[k] + lnP[k + 1]))))
@@ -219,7 +234,12 @@ def build(
             monotone=config.monotone_progress,
         )
         start = {a: table.axes[a].nodes for a in fpv.AXES}
-        check = _worst([off_table(e, gas, table, s) for e, s in checked])
+        check = _worst(
+            [
+                off_table_columns(e, gas, table) if columnwise else off_table(e, gas, table, s)
+                for e, s in checked
+            ]
+        )
         stalled = best is not None and check.labeled > 0.9 * best[2].labeled
         if best is None or check.labeled < best[2].labeled:
             best = (table, report, check)
@@ -235,8 +255,9 @@ def build(
     assert best is not None
     table, report, check = best
     if not check.within:
-        check = replace(check, cause=_cause(check, sources, config))
-    return Result(table, states, report, check)
+        cause = _column_cause(check, states) if columnwise else _cause(check, sources, config)
+        check = replace(check, cause=cause)
+    return Result(table, states, report, check, tuple(e for e, _ in checked))
 
 
 def _worst(checks: list[OffTable]) -> OffTable:
@@ -281,6 +302,71 @@ def _cause(check: OffTable, sources: list[Source], config: Config) -> str:
     if "P" in check.labels and check.labels["P"] not in [s.pressure for s in sources]:
         return "the pressures are too far apart"
     return "refine its grid"
+
+
+def _column_cause(check: OffTable, states: StateSet) -> str:
+    """What to change when refining the grid does not pass a column-wise check: the flames' spacing
+    in phi when the failing state is a flame between two solved ones, the levels' when it is a
+    solved flame between two levels of progress, or the grid."""
+    if check.labeled <= OFF_TABLE_TOLERANCE:
+        return FPI_FOLD
+    phi, level = check.labels.get("phi"), check.labels.get("progress")
+    if check.labels.get("branch", fpi.FLAME) != fpi.FLAME or phi is None:
+        return "refine its grid"
+    if not np.any(states.columns.get("phi", np.zeros(0)) == phi):
+        return "the flames are too far apart in phi: a smaller source.phi_factor"
+    if level is not None and not np.any(states.labels.get("progress", np.zeros(0)) == level):
+        return "the levels of progress are too far apart: a larger source.levels"
+    return "refine its grid"
+
+
+def off_table_columns(extra: StateSet, gas: ct.Solution, table: Table) -> OffTable:
+    """The OffTable of column-wise states extra, each node one flame or mixing column at its own Z,
+    every state compared at its own Z and C with the table's lookup at S_Z = 0, relative to the
+    column's peak temperature. In each column, in the order of progress: the largest difference in
+    temperature from the column where its C is the state's (ambiguity), and the change of C the
+    table's adjustment makes (remap.plan), relative to the column's range of C (adjustment). Where
+    either exceeds OFF_TABLE_TOLERANCE or MOVED, C does not label the state; labeled is the largest
+    error elsewhere, bound half the largest ambiguity, and excess how much the largest error where C
+    does not label it exceeds twice that. The labels: the state's, and its column's Z, phi and
+    branch (fpi.FLAME or fpi.MIXING)."""
+    C = extra.progress(gas, table.progress_variable)
+    T = extra.T
+    looked_up = table.lookup("T0", np.broadcast_to(extra.nodes, C.shape), np.zeros_like(C), C)
+    peak = T.max(axis=0)
+    error = np.abs(looked_up - T) / peak
+    ambiguity, shift = np.zeros_like(error), np.zeros_like(error)
+    rows = np.argsort(extra.labels["progress"], kind="stable") if "progress" in extra.labels else None
+    for j in range(len(extra.nodes)):
+        idx = np.arange(len(extra)) if rows is None else rows
+        c, t = C[idx, j], T[idx, j]
+        a, b = c[:-1, None] - c[None, :], c[1:, None] - c[None, :]
+        crosses = (a * b <= 0.0) & (a != b)
+        w = np.where(crosses, a / np.where(a != b, a - b, 1.0), 0.0)
+        T_root = t[:-1, None] + w * (t[1:, None] - t[:-1, None])
+        ambiguity[idx, j] = np.where(crosses, np.abs(T_root - t[None, :]), 0.0).max(axis=0) / peak[j]
+        span = float(np.max(c) - np.min(c))
+        if span > 0.0 and table.progress_adjustment > 0.0:
+            k, fit, _ = plan(c, t)
+            shift[idx[k], j] = np.abs(fit - c[k]) / span
+    fold = (ambiguity > OFF_TABLE_TOLERANCE) | (shift > MOVED)
+    measured = np.where(fold, -1.0, error)
+    labeled = float(np.max(measured, initial=0.0))
+    decisive = measured if labeled > OFF_TABLE_TOLERANCE else error
+    i, j = (int(n) for n in np.unravel_index(int(np.argmax(decisive)), error.shape))
+    labels = {k: float(v[i]) for k, v in extra.labels.items()}
+    labels["Z"] = float(extra.nodes[j])
+    labels.update({k: float(extra.columns[k][j]) for k in ("phi", "branch") if k in extra.columns})
+    bound = 0.5 * float(np.max(ambiguity))
+    return OffTable(
+        labels,
+        float(np.max(error)),
+        labeled,
+        float(ambiguity[i, j]),
+        float(shift[i, j]),
+        max(0.0, float(np.max(error[fold], initial=0.0)) - 2.0 * bound),
+        bound,
+    )
 
 
 @dataclass(frozen=True)

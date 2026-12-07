@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from chemtab import api, fpv
+from chemtab import api, fpi, fpv
 from chemtab.config import PRESETS, ConfigError, load
 from chemtab.io import mallard
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
@@ -27,6 +28,11 @@ def _init(args: argparse.Namespace) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
+    progress = logging.StreamHandler(sys.stdout)
+    progress.setFormatter(logging.Formatter("  %(message)s"))
+    sources = logging.getLogger("chemtab.sources")
+    sources.addHandler(progress)
+    sources.setLevel(logging.INFO)
     try:
         config = load(args.config)
         print(f"solving {config.source.describe()} with {config.mechanism}", flush=True)
@@ -71,19 +77,34 @@ def _run(args: argparse.Namespace) -> int:
                         f"{at}autoignition: no extinguished flamelet below the ignition point, "
                         f"chi_st = {chi_ign:.4g} 1/s"
                     )
+            elif "progress" in labels and "phi" in group.columns:
+                phi, SL, Z = group.columns["phi"], group.columns["SL"], group.nodes
+                print(
+                    f"{at}{len(Z)} free flames, phi {phi[0]:.4g} to {phi[-1]:.4g} "
+                    f"(Z {Z[0]:.4g} to {Z[-1]:.4g}), each at {len(group)} levels of progress"
+                )
+                k = int(np.argmax(SL))
+                fastest = f"the fastest at phi = {phi[k]:.4g}"
+                print(f"{at}flame speed {SL.min():.3g} to {SL.max():.3g} m/s, {fastest}")
+                print(
+                    f"{at}flammability limits reached at phi = {phi[0]:.4g} and {phi[-1]:.4g}; beyond them, "
+                    "the limit flames mixed with the pure streams (branch mixing)"
+                )
             else:
                 print(f"{at}{len(group)} states")
     fields = result.table.fields
     C_range = float(np.max(fields["C_MAX"].values) - np.min(fields["C_MIN"].values)) or 1.0
     moved = report.adjustment > 1e-9 * C_range
+    premixed = config.model == "fpi"
+    along, kept = ("through each flame", "state") if premixed else ("along the S-curve", "flamelet")
     if config.monotone_progress:
         print(
-            f"  every flamelet kept; C adjusted to rise along the S-curve in {int(np.count_nonzero(moved))} "
+            f"  every {kept} kept; C adjusted to rise {along} in {int(np.count_nonzero(moved))} "
             f"of {moved.size} columns, by at most {100 * float(np.max(report.adjustment)) / C_range:.2g}% "
             "of the range of C"
         )
     else:
-        print("  every flamelet kept; C not adjusted (table.monotone_progress = false): columns ordered by C")
+        print(f"  every {kept} kept; C not adjusted (table.monotone_progress = false): columns ordered by C")
     errors = sorted(report.interpolation_error.items(), key=lambda kv: -kv[1])
     for heading, controlling in (
         ("interpolation error, the largest relative to each field's range:", True),
@@ -94,26 +115,31 @@ def _run(args: argparse.Namespace) -> int:
         for k in range(0, len(listed), 6):
             print("    " + ", ".join(f"{name} {e:.2g}" for name, e in listed[k : k + 6]))
     off = result.off_table
-    where = ", ".join(f"{k} = {v:.4g}" for k, v in off.labels.items())
+    where = ", ".join(
+        f"{k} = {fpi.BRANCHES.get(int(v), v)}" if premixed and k == "branch" else f"{k} = {v:.4g}"
+        for k, v in off.labels.items()
+    )
+    fold, folds = ("FPI_FOLD", "C falls back through the flame") if premixed else ("FPV_FOLD", "C folds back")
+    curve = "flame" if premixed else "S-curve"
     tol = 100 * api.OFF_TABLE_TOLERANCE
     verdict = "within" if off.within else "NOT within"
     print(f"  off-table state at {where}: T0 within {100 * off.error:.2f}% of its peak, {verdict} {tol:.1f}%")
     if not off.within and off.labeled <= api.OFF_TABLE_TOLERANCE:
         if off.ambiguity > api.OFF_TABLE_TOLERANCE:
             print(
-                f"  FPV_FOLD: there C folds back; another state of the S-curve with its (Z, C) differs by "
+                f"  {fold}: there {folds}; another state of the {curve} with its (Z, C) differs by "
                 f"{100 * off.ambiguity:.2g}% of its peak T, and the table's C is adjusted by "
                 f"{100 * off.adjustment:.2g}% of the range of C"
             )
         else:
             print(
-                f"  FPV_FOLD: there C folds back and the table's C is adjusted by "
-                f"{100 * off.adjustment:.2g}% of the range of C; no other state of the S-curve with its "
+                f"  {fold}: there {folds} and the table's C is adjusted by "
+                f"{100 * off.adjustment:.2g}% of the range of C; no other state of the {curve} with its "
                 "(Z, C) differs by more than "
                 f"{100 * off.ambiguity:.2g}% of its peak T"
             )
         print(
-            f"  no (Z, C) table can miss this S-curve by less than {100 * off.bound:.2g}% somewhere; where C "
+            f"  no (Z, C) table can miss this {curve} by less than {100 * off.bound:.2g}% somewhere; where C "
             f"labels the states, within {100 * off.labeled:.2f}% (at near-ties of C within a LAMBDA cell, "
             f"{100 * off.near:.2f}% from the temperatures they tie); elsewhere {100 * off.excess:.2f}% "
             "beyond twice that"

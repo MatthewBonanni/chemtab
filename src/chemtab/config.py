@@ -236,6 +236,11 @@ def parse(text: str) -> Config:
         store=source.get("store", (bool, str), True),
         text=text,
     )
+    if getattr(SOURCES[source_type], "premixed", False) != (model == "fpi"):
+        raise ConfigError(
+            f"table.model {model!r} does not take a {source_type} source: "
+            'the fpi model takes premixed flames (source.type = "premixed_cantera"), and only it does'
+        )
     if model == "fpv-h":
         if not getattr(SOURCES[source_type], "heat_losses", False):
             raise ConfigError(f'table.model "fpv-h": a {source_type} source has no heat loss')
@@ -298,6 +303,29 @@ pressure = 101325.0                 # Pa
 model = "fpv"
 progress_variable = { CO2 = 1.0, CO = 1.0, H2O = 1.0, H2 = 1.0 }
 output = "ch4_fpv.h5"
+species = ["OH", "CO", "CO2", "H2O"]
+tolerance = 1e-2                    # largest interpolation error of the fields, relative to their range
+""",
+    "ch4-air-fpi": """# chemtab: an FPI table of premixed methane-air flames, with FFCM-2
+[mechanism]
+file = "ffcm2.yaml"                 # bundled with chemtab
+
+[streams.fuel]
+X = { CH4 = 1.0 }                   # mole fractions
+T = 300.0                           # K
+
+[streams.oxidizer]
+X = { O2 = 0.21, N2 = 0.79 }
+T = 300.0
+
+[source]
+type = "premixed_cantera"           # free premixed flames over the equivalence ratio
+pressure = 101325.0                 # Pa
+
+[table]
+model = "fpi"
+progress_variable = { CO2 = 1.0, CO = 1.0, H2O = 1.0, H2 = 1.0 }
+output = "ch4_fpi.h5"
 species = ["OH", "CO", "CO2", "H2O"]
 tolerance = 1e-2                    # largest interpolation error of the fields, relative to their range
 """,

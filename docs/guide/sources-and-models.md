@@ -34,6 +34,7 @@ model = "fpv"         # chemtab.models.MODELS
 | `"counterflow_zspace"` | steady flamelets in \(Z\) over the whole S-curve ([Flamelets and S-curves](flamelets.md)), at each [heat-loss level](fpv-tables.md#heat-loss) for `fpv-h` | `chi_st` (1/s), `branch`, `heat_loss` with levels |
 | `"counterflow_cantera"` | Cantera's counterflow diffusion flames over the S-curve, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
 | `"precomputed"` | flamelets read from files, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
+| `"premixed_cantera"` | Cantera's free premixed flames over \(\phi\), each a node in \(Z\), for the [fpi model](fpi-tables.md) | `progress` per state; `phi`, `SL`, `DELTA_L` per node |
 
 A source returns a `StateSet` (`chemtab.states`): \(n\) states on the nodes of one coordinate,
 their temperature \((n, n_\mathrm{nodes})\) and full mass fractions
@@ -250,6 +251,7 @@ source's.
 |---|---|---|
 | `"fpv"` | \(Z, S_Z, \Lambda\) | non-premixed states on \(Z\) with their streams ([FPV tables](fpv-tables.md)) |
 | `"fpv-h"` | \(Z, S_Z, H_\mathrm{norm}, \Lambda\) | the same at several heat-loss levels, from a source that solves them: `counterflow_zspace` ([Heat loss](fpv-tables.md#heat-loss)) |
+| `"fpi"` | \(Z, S_Z, \Lambda\) | premixed flames, one per node of \(Z\), from `premixed_cantera` ([FPI tables](fpi-tables.md)) |
 
 ## Adding a source
 
@@ -257,7 +259,8 @@ A source is a frozen dataclass of its settings in `chemtab/sources/`, registered
 `chemtab.sources.SOURCES`, with
 
 - `name`, its `type`, `stores`, whether it keeps a store, `any_pressure`, whether it takes a list
-  of pressures, and optionally `heat_losses`, whether it solves the heat-loss levels of `fpv-h`;
+  of pressures, and optionally `heat_losses`, whether it solves the heat-loss levels of `fpv-h`,
+  and `premixed`, whether its states are premixed flames for `fpi`;
 - `parse(section, fuel, oxidizer)`, a classmethod that reads its keys from the `[source]` section
   through `chemtab.config.Reader`, so that an unused key is an error;
 - `solve(gas, mechanism, mechanism_sha256, store)`, its states, read from and written to the store
@@ -277,3 +280,10 @@ A model is a function in `chemtab.models.MODELS`,
 `build(gas, states, progress_weights, species, provenance, *, grids, tolerance, log)`, that returns
 the `Table` and a report with at least each field's `interpolation_error`. It refuses states it
 cannot tabulate, with a `ValueError` that says why.
+
+A model of states in \(Z\) whose columns rise in \(C\) along some order reuses FPV's pipeline
+with its own `chemtab.fpv.Ordering`: what it misses in the states, the states that close the
+manifold where the source has none, the order of the states along which \(C\) rises, and the
+optional fields and model data it adds. `fpv` orders the S-curve and closes it with the mixing
+solution; `fpi` orders each flame by its progress and closes it by mixing outside the
+flammability limits.

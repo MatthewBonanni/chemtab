@@ -45,6 +45,18 @@ def stream_states(gas: ct.Solution, fuel: Stream, oxidizer: Stream, pressure: fl
     return StreamStates(Y_ox, Y_fuel, h_ox, h_fuel, Z_st)
 
 
+def mixture_fraction(phi: float, Z_st: float) -> float:
+    """Bilger's mixture fraction of the streams mixed at equivalence ratio phi:
+    phi = Z (1 - Z_st) / (Z_st (1 - Z))."""
+    return phi * Z_st / (1.0 - Z_st + phi * Z_st)
+
+
+def equivalence_ratio(Z: NDArray[np.float64], Z_st: float) -> NDArray[np.float64]:
+    """The equivalence ratio of the streams mixed at mixture fraction Z (below 1)."""
+    Z = np.asarray(Z, dtype=float)
+    return np.asarray(Z * (1.0 - Z_st) / (Z_st * (1.0 - Z)))
+
+
 @dataclass(frozen=True)
 class BundledMechanism:
     """A mechanism shipped with chemtab in chemtab/mechanisms/, and how to cite it."""

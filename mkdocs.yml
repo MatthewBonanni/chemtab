@@ -96,6 +96,7 @@ nav:
       - Flamelets and S-curves: guide/flamelets.md
       - Sources and models: guide/sources-and-models.md
       - FPV tables: guide/fpv-tables.md
+      - FPI tables: guide/fpi-tables.md
   - Theory:
       - Steady flamelets in mixture-fraction space: theory/flamelets.md
       - From flamelets to a table: theory/tables.md
