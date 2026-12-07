@@ -40,6 +40,20 @@ whenever it is NARROW times wider, so that its grid stays fine where the flame i
 the unstable branch it is widened to NARROW times that width whenever its Peclet number falls below
 PECLET."""
 
+GROWTH = 2.0
+"""The ratio of neighboring intervals of the grid by which a widened domain reaches its new inlets,
+within the refine criteria's ratio 3: the stream there is uniform, and the grid at the old inlets
+may be fine (a cut leaves the interval next to it as short as it falls)."""
+
+
+def _outward(length: float, dx: float) -> Array:
+    """Distances from an inlet, up to length, of a grid that starts at spacing dx and grows by
+    GROWTH."""
+    out = [dx]
+    while out[-1] < length:
+        out.append(out[-1] + dx * GROWTH ** len(out))
+    return np.array(out[:-1])
+
 
 @dataclass(frozen=True)
 class CounterflowCanteraSource(CanteraSource):
@@ -158,24 +172,35 @@ class CounterflowCanteraSource(CanteraSource):
         self, gas: ct.Solution, st: StreamStates, f: ct.CounterflowDiffusionFlame, width: float
     ) -> ct.CounterflowDiffusionFlame:
         """The flame on a domain of that width about its stagnation plane, each side scaled in
-        proportion: cut from f, or extended by the inlets' state at f's spacing there. The new inlets
-        take the mass fluxes of the flow where they are."""
+        proportion: cut from f, or extended by the inlets' state on a grid growing away from f's
+        spacing there (GROWTH). The new inlets take the mass fluxes of the flow where they are; under
+        two-point control the new flame keeps f's control temperatures."""
         x, u = f.grid, f.velocity
         k = int(np.flatnonzero(u <= 0.0)[0])
         x_s = x[k - 1] - u[k - 1] * (x[k] - x[k - 1]) / (u[k] - u[k - 1])
         r = width / x[-1]
         lo, hi = x_s * (1.0 - r), x_s + (x[-1] - x_s) * r
-        left = np.arange(min(lo, x[0]), x[0], x[1] - x[0])
-        right = np.arange(x[-1], max(hi, x[-1]), x[-1] - x[-2])[1:]
+        left = x[0] - _outward(x[0] - lo, x[1] - x[0])[::-1]
+        right = x[-1] + _outward(hi - x[-1], x[-1] - x[-2])
         inside = np.concatenate([left, x, right])
         cut = np.concatenate([[lo], inside[(inside > lo) & (inside < hi)], [hi]])
-        n = self._flame(gas, st, cut - lo)
+        grid = cut - lo
+        grid[-1] = width
+        n = self._flame(gas, st, grid)
         n.fuel_inlet.mdot = float(np.interp(lo, x, f.density * u))
         n.oxidizer_inlet.mdot = -float(np.interp(hi, x, f.density * u))
         position = (cut - lo) / (hi - lo)
         position[-1] = 1.0
-        for name in ["velocity", "spreadRate", "T", "Lambda", *gas.species_names]:
+        # Sim1D.solve replaces the profiles of a flame not yet initialized with its default guess.
+        n.set_initial_guess()
+        control = f.two_point_control_enabled
+        n.two_point_control_enabled = control
+        names = ["velocity", "spreadRate", "T", "Lambda", *gas.species_names, *(["Uo"] if control else [])]
+        for name in names:
             n.flame.set_profile(name, position, np.interp(cut, x, f.flame.values(name)).tolist())
+        if control:
+            n.set_left_control_point(f.left_control_point_temperature)
+            n.set_right_control_point(f.right_control_point_temperature)
         n.solve(loglevel=0)
         return n
 
@@ -223,7 +248,6 @@ class CounterflowCanteraSource(CanteraSource):
                 width = self.domain(gas, st, float(f.fuel_inlet.mdot))
                 if f.grid[-1] < width:
                     f = self._resize(gas, st, f, NARROW * width)
-                    f.two_point_control_enabled = True
             else:
                 f.from_array(saved)
                 dT /= 2.0
