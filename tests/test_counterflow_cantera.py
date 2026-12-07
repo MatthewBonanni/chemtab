@@ -12,6 +12,7 @@ from chemtab import api
 from chemtab.config import PRESETS, ConfigError, parse
 from chemtab.io import mallard
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
+from chemtab.sources.cantera import _restore
 from chemtab.sources.counterflow_cantera import CounterflowCanteraSource
 from chemtab.states import StateSet, weight_vector
 from chemtab.table import Table
@@ -144,4 +145,23 @@ def test_a_resized_flame_keeps_its_solution() -> None:
     assert np.max(f.T) < 301.0
     for width in (0.5 * f.grid[-1], 2.0 * f.grid[-1]):
         n = source._resize(gas, st, f, width)
-        assert np.max(n.T) < 301.0 and len(n.grid) < 200
+        assert np.max(n.T) < 301.0 and len(n.grid) < 200 and n.grid[-1] == width
+
+
+def test_a_widened_unstable_flame_stays_on_its_branch() -> None:
+    """Widening the domain down the unstable branch keeps two-point control at the flame's control
+    temperatures, so the widened flame is the same flame rather than one drifting off the branch."""
+    source = parse(COUNTERFLOW).source
+    assert isinstance(source, CounterflowCanteraSource)
+    gas = source.solution(ct.Solution("h2o2.yaml"))
+    st = source.streams(gas)
+    f, flames = source._burning(gas, st, weight_vector(gas, {"H2O": 1.0}))
+    unstable = flames[int(np.argmax([fl.chi_st for fl in flames])) + 5]
+    _restore(f, unstable.saved)
+    f.fuel_inlet.mdot, f.oxidizer_inlet.mdot = unstable.mdot
+    f.two_point_control_enabled = True
+    T_c = float(np.min(f.T) + 0.95 * (np.max(f.T) - np.min(f.T)))
+    f.set_left_control_point(T_c)
+    f.set_right_control_point(T_c)
+    n = source._resize(gas, st, f, 2.0 * f.grid[-1])
+    assert np.max(n.T) == pytest.approx(unstable.T_max, abs=1.0)
