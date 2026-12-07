@@ -85,7 +85,8 @@ class Table:
     """A table as plain arrays: model and thermodynamics tags, named axes, fields on subsets of them,
     the species block, pressure (Pa; None on a P axis), model data and provenance. progress_adjustment:
     the largest change of the mean C the fpv model's adjustment made at any (Z, SZ), by which
-    sum_k w_k Y_k may differ from the C its LAMBDA nodes stand for."""
+    sum_k w_k Y_k may differ from the C its LAMBDA nodes stand for. model_data: the model's own
+    attributes of /model_data (fpi: flame and flammability), strings, numbers or lists of numbers."""
 
     model: str
     thermodynamics: str
@@ -101,6 +102,7 @@ class Table:
     pdf: dict[str, str] = field(default_factory=dict)
     flamelets: dict[str, NDArray[Any]] = field(default_factory=dict)
     progress_adjustment: float = 0.0
+    model_data: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for name, f in self.fields.items():

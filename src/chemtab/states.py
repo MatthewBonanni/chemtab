@@ -1,9 +1,10 @@
 """Thermochemical states: what a source solves and a table model tabulates.
 
 A StateSet holds states (T, Y) on one coordinate's nodes, with named labels per state (for
-flamelets chi_st and branch), all at one pressure or each at its label P, and what the model needs to
-know of the source: the mechanism, the streams of a non-premixed source and the source's settings.
-Nothing in it is specific to one source.
+flamelets chi_st and branch) and per node (for premixed flames, each node one flame: its equivalence
+ratio and flame speed), all at one pressure or each at its label P, and what the model needs to
+know of the source: the mechanism, the streams and the source's settings. Nothing in it is specific
+to one source.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ Array = NDArray[np.float64]
 
 @dataclass(frozen=True)
 class Streams:
-    """The two streams of a non-premixed source, their mass fractions and enthalpies, and Z_st."""
+    """The two streams of a source, their mass fractions and enthalpies, and Z_st."""
 
     fuel: Stream
     oxidizer: Stream
@@ -38,7 +39,7 @@ class Streams:
 @dataclass(frozen=True)
 class StateSet:
     """n states on n_points nodes of a coordinate: T (n, n_points), Y (n, n_points, n_species), and
-    each label an array (n,).
+    each label an array (n,), each column label an array (n_points,).
 
     coordinate: the name of the coordinate ("Z" for flamelets), nodes: its nodes. pressure (Pa): of
     every state, unless a label P gives each state's own. settings: the source's settings, which
@@ -56,6 +57,7 @@ class StateSet:
     streams: Streams | None = None
     settings: dict[str, Any] = field(default_factory=dict)
     transport: str = "unity-lewis"
+    columns: dict[str, NDArray[Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         n, m = self.T.shape
@@ -64,6 +66,9 @@ class StateSet:
         for name, values in self.labels.items():
             if values.shape != (n,):
                 raise ValueError(f"label {name}: shape {values.shape}, not ({n},)")
+        for name, values in self.columns.items():
+            if values.shape != (m,):
+                raise ValueError(f"column label {name}: shape {values.shape}, not ({m},)")
 
     def __len__(self) -> int:
         return len(self.T)

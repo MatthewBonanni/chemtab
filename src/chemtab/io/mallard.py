@@ -4,8 +4,11 @@ The specification is Mallard's docs/design/table_format.md; check() implements i
 fpv model with saghafian2015 thermodynamics, plus the consistency checks of mallard#1533 (progress
 variable species in the block, C from the bounds equal to sum_k w_k Y_k, stream mass fractions summing
 to one), and the extensions its section 5.3 reserves as chemtab writes them: a leading pressure axis
-P, and the fpv-h model (an H_NORM bounds axis between SZ and LAMBDA, located from the enthalpy bounds
-H_MIN and H_MAX on (Z, SZ)). unread() names the extensions a table uses that Mallard does not read yet.
+P, the fpv-h model (an H_NORM bounds axis between SZ and LAMBDA, located from the enthalpy bounds
+H_MIN and H_MAX on (Z, SZ)), and the fpi model (fpv's axes and fields, LAMBDA the progress through
+one premixed flame at each Z; model data flame and flammability, and the optional fields SL and
+DELTA_L on (Z, SZ); mallard#1661). unread() names the extensions a table uses that Mallard does not
+read yet.
 """
 
 from __future__ import annotations
@@ -25,9 +28,10 @@ FORMAT = "mallard-table"
 VERSION = 1
 TRANSPORTS = ("unity-lewis", "mixture-averaged", "multicomponent")
 TRANSFORMS = ("identity", "normalized-variance", "bounds", "log")
-MODELS = ("fpv", "fpv-h")
+MODELS = ("fpv", "fpv-h", "fpi")
 THERMODYNAMICS = ("saghafian2015",)
-RESERVED_MODELS = ("fgm", "fpi", "slfm")
+RESERVED_MODELS = ("fgm", "slfm")
+FLAMES = ("free", "burner")
 RESERVED_THERMODYNAMICS = ("low-mach",)
 NAME = re.compile(r"[A-Z][A-Z0-9_]*\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -56,6 +60,7 @@ CONTRACT: dict[str, tuple[str, str, str]] = {
     "A_GAMMA": ("K-1", "all", "finite"),
 }
 OPTIONAL = {"HRR": ("W m-3", "all", "finite")}
+FPI_OPTIONAL = {"SL": ("m s-1", "bounds", ">=0"), "DELTA_L": ("m", "bounds", ">0")}
 
 
 def _strings(values: Any) -> list[str]:
@@ -120,6 +125,8 @@ def write(table: Table, path: str | Path, precision: str = "float64") -> None:
             g = md.create_group("pdf")
             for axis_name, pdf in table.pdf.items():
                 g.attrs[axis_name] = pdf
+        for key, value in table.model_data.items():
+            md.attrs[key] = np.asarray(value, dtype=np.float64) if isinstance(value, (list, tuple)) else value
         if table.flamelets:
             g = md.create_group("flamelets")
             for key, data in table.flamelets.items():
@@ -196,7 +203,20 @@ def read(path: str | Path) -> Table:
             {k: str(v) for k, v in md["pdf"].attrs.items()} if "pdf" in md else {},
             {k: d[()] for k, d in md["flamelets"].items()} if "flamelets" in md else {},
             float(md.attrs.get("progress_variable_adjustment", 0.0)),
+            {k: _attribute(md.attrs[k]) for k in MODEL_DATA.get(str(f.attrs["model"]), ()) if k in md.attrs},
         )
+
+
+MODEL_DATA = {"fpi": ("flame", "flammability")}
+"""The model's own attributes of /model_data, which read() keeps in Table.model_data."""
+
+
+def _attribute(value: Any) -> Any:
+    if isinstance(value, bytes):
+        return value.decode()
+    if isinstance(value, np.ndarray):
+        return [float(v) for v in value]
+    return value.item() if isinstance(value, np.generic) else value
 
 
 # ------------------------------------------------------------------ check
@@ -220,7 +240,8 @@ def unread(path: str | Path) -> list[str]:
     with h5py.File(path, "r") as f:
         names = _strings(f.attrs.get("axes", []))
         model = f.attrs.get("model")
-    return (["a pressure axis P"] if "P" in names else []) + (["the fpv-h model"] if model == "fpv-h" else [])
+    out = ["a pressure axis P"] if "P" in names else []
+    return out + ([f"the {model} model"] if model in ("fpv-h", "fpi") else [])
 
 
 def check(path: str | Path) -> list[str]:
@@ -270,6 +291,8 @@ def _check(f: h5py.File, p: _Problems) -> None:
         p.need("pressure" not in a, "root attribute pressure must be absent on a P axis")
     axes = _check_axes(f, axis_names, p)
     weights = _check_model_data(f, p)
+    if model == "fpi":
+        _check_fpi(f, p)
     _check_provenance(f, p)
     fields = _check_fields(f, axis_names, axes, species, p)
     _check_contract(f, axis_names, axes, fields, species, p)
@@ -370,6 +393,18 @@ def _check_model_data(f: h5py.File, p: _Problems) -> dict[str, float] | None:
     return weights
 
 
+def _check_fpi(f: h5py.File, p: _Problems) -> None:
+    md = f.get("model_data")
+    if md is None:
+        return
+    flame = md.attrs.get("flame")
+    flame = flame.decode() if isinstance(flame, bytes) else flame
+    p.need(flame in FLAMES, f"/model_data: flame {flame!r} is not one of {', '.join(FLAMES)}")
+    limits = np.atleast_1d(md.attrs.get("flammability", []))
+    ok = limits.shape == (2,) and limits.dtype.kind == "f" and 0.0 < limits[0] < limits[1] < 1.0
+    p.need(bool(ok), "/model_data: flammability is not two increasing numbers in (0, 1)")
+
+
 def _check_provenance(f: h5py.File, p: _Problems) -> None:
     if not p.need("provenance" in f, "/provenance is missing"):
         return
@@ -419,7 +454,7 @@ def _check_fields(
         p.need(NAME.match(name) is not None or name in species_fields, f"field name {name!r} is not valid")
         if name.startswith("Y_"):
             p.need(name[2:] in species, f"{where}: species {name[2:]!r} is not in the species block")
-        read = name in CONTRACT or name in OPTIONAL or name in ENTHALPY_BOUNDS
+        read = name in CONTRACT or name in OPTIONAL or name in ENTHALPY_BOUNDS or name in FPI_OPTIONAL
         read = read or name in species_fields and name.startswith("Y_")
         if not read:
             continue
@@ -462,10 +497,11 @@ def _check_contract(
         "all": axis_names,
         "enthalpy": axis_names[: axis_names.index("H_NORM")] if "H_NORM" in axis_names else [],
     }
-    for name, (units, on, test) in {**required, **OPTIONAL}.items():
+    optional = {**OPTIONAL, **(FPI_OPTIONAL if f.attrs.get("model") == "fpi" else {})}
+    for name, (units, on, test) in {**required, **optional}.items():
         where = f"/fields/{name}"
         if name not in f["fields"]:
-            p.need(name in OPTIONAL, f"{where} is missing")
+            p.need(name in optional, f"{where} is missing")
             continue
         d = f["fields"][name]
         p.need(d.attrs.get("units") == units, f"{where}: units must be {units!r}")

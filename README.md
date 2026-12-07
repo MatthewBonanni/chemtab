@@ -13,6 +13,8 @@ The models and sources below are a first set; more of both are coming.
 
 - `fpv`: flamelet/progress-variable, with presumed PDFs.
 - `fpv-h`: FPV with heat loss, on a normalized-enthalpy axis.
+- `fpi`: flame-prolongation of ILDM, the progress through premixed flames at each mixture fraction, on
+  FPV's axes.
 
 **Sources** (`[source] type`):
 
@@ -22,15 +24,18 @@ The models and sources below are a first set; more of both are coming.
   branches.
 - `precomputed`: flamelets read from files in chemtab's flamelet store, FlameMaster, Cantera, CSV, or
   HDF5 format.
+- `premixed_cantera`: Cantera's freely propagating premixed flames over the equivalence ratio, out to
+  the flammability limits they reach.
 
 Every source runs with any Cantera mechanism.
 
 **Compatibility:**
 
-| Model | `counterflow_zspace` | `counterflow_cantera` | `precomputed` |
-|---|---|---|---|
-| `fpv` | yes | yes | yes |
-| `fpv-h` | yes | no | no |
+| Model | `counterflow_zspace` | `counterflow_cantera` | `precomputed` | `premixed_cantera` |
+|---|---|---|---|---|
+| `fpv` | yes | yes | yes | no |
+| `fpv-h` | yes | no | no | no |
+| `fpi` | no | no | no | yes |
 
 Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 [`docs/`](docs/index.md).

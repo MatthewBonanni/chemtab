@@ -9,12 +9,14 @@ Flamelets at several pressures (labeled P) give a leading axis P, logarithmic, o
 tables share the other axes' nodes.
 The report gives each field's interpolation error: the table's multilinear lookup against the
 manifold at the midpoints between its nodes and at the flamelets along LAMBDA.
+Only the ordering (Ordering: S_CURVE here) knows that the states are an S-curve; the fpi model
+(chemtab.fpi) runs the same pipeline with the progress through premixed flames.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Any
 
@@ -35,19 +37,21 @@ Array = NDArray[np.float64]
 
 @dataclass(frozen=True)
 class Report:
-    """What the build did: the flamelets in the order of the S-curve with their C_st = C(Z_st) and the
+    """What the build did: the states in the ordering's order with their C_st = C(Z_st) and the
     source's labels (chi_st and branch for chemtab's flamelets, MIXING for the mixing solution), the
     largest change of C the adjustment made per (Z, SZ) column, and the table's interpolation error
     per field (interpolation_error) and the fields that controlled the grid's placement (controlled).
     On a P axis, the flamelets of each pressure in turn, labeled P,
     and the adjustment per (P, Z, SZ); with heat-loss levels, those of each level in turn, labeled
-    heat_loss, and the adjustment per (Z, SZ, H_NORM)."""
+    heat_loss, and the adjustment per (Z, SZ, H_NORM). columns: the column labels of the manifold's
+    nodes in Z, with Z itself, when its states have any (fpi: branch, FLAME or MIXING, per node)."""
 
     C_st: Array
     labels: dict[str, Array]
     adjustment: Array
     interpolation_error: dict[str, float]
     controlled: tuple[str, ...]
+    columns: dict[str, Array] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -629,6 +633,33 @@ def s_curve_order(states: StateSet) -> NDArray[np.intp]:
     return np.concatenate(out).astype(np.intp)
 
 
+def _no_model_data(states: StateSet) -> dict[str, Any]:
+    """No model data: the default of Ordering.model_data."""
+    return {}
+
+
+@dataclass(frozen=True)
+class Ordering:
+    """What makes a model's states one manifold, the only part of the pipeline that differs between
+    models: the model's tag; coverage(states, adiabatic), what the model misses in them (empty when
+    nothing); close(gas, states), the states with those that close the manifold where the source has
+    none (the mixing solution of fpv, the mixing columns of fpi); order(states), the order along
+    which C rises in every column (the S-curve's, a flame's progress); fields, the column labels
+    tabulated as optional fields on (Z, SZ), beta-averaged, each with its field's name and units;
+    and model_data(states), the table's model data the model adds."""
+
+    model: str
+    coverage: Callable[[StateSet, bool], list[str]]
+    close: Callable[[ct.Solution, StateSet], StateSet]
+    order: Callable[[StateSet], NDArray[np.intp]]
+    fields: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    model_data: Callable[[StateSet], dict[str, Any]] = _no_model_data
+
+
+S_CURVE = Ordering("fpv", coverage, with_mixing, s_curve_order)
+"""The fpv model's ordering: flamelets of an S-curve, closed by the mixing solution."""
+
+
 def _level_enthalpy(gas: ct.Solution, states: StateSet) -> Array:
     """The enthalpy profile h(Z) all of a heat-loss level's states share."""
     h = enthalpy(gas, states)
@@ -652,11 +683,13 @@ def build(
     start: Mapping[str, Array] | None = None,
     memory_limit: float = MEMORY_LIMIT,
     monotone: bool = True,
+    ordering: Ordering = S_CURVE,
 ) -> tuple[Table, Report]:
-    """The fpv / saghafian2015 table of flamelets in Z; the progress variable's species join the
-    species block. States labeled by heat_loss give the fpv-h table, with the axis H_NORM between
-    SZ and LAMBDA: each level's enthalpy H normalized by the adiabatic one's (H_MAX) and the deepest
-    one's (H_MIN), its states only those that hold its enthalpy.
+    """The fpv / saghafian2015 table of flamelets in Z, or the model of another ordering (fpi); the
+    progress variable's species join the species block. States labeled by heat_loss give the fpv-h
+    table, with the axis H_NORM between SZ and LAMBDA: each level's enthalpy H normalized by the
+    adiabatic one's (H_MAX) and the deepest one's (H_MIN), its states only those that hold its
+    enthalpy.
 
     Each axis in grids takes its nodes from it; the others are placed by place() so that the
     interpolation error of every controlled field (controlled_fields: the mass fractions of the
@@ -667,32 +700,34 @@ def build(
     default), each column's C is adjusted to rise along the S-curve (remap.plan); without it,
     each column orders every flamelet by C as it is (remap.columns).
     """
+    model = ordering.model
     heated = "heat_loss" in states.labels
     pressures = states.pressures()
     groups = [(p, f, g) for p, at_p in pressures for f, g in at_p.split("heat_loss")]
     for p, f, group in groups:
-        missing = coverage(group, adiabatic=not heated or f == 0.0)
+        missing = ordering.coverage(group, not heated or f == 0.0)
         if missing:
             at = ", ".join(
                 ([f"{p:g} Pa"] if len(pressures) > 1 else []) + ([f"heat loss {f:g}"] if heated else [])
             )
             raise ValueError(
-                f"the fpv model needs more flamelets{' at ' + at if at else ''}: " + "; ".join(missing)
+                f"the {model} model needs more states{' at ' + at if at else ''}: " + "; ".join(missing)
             )
     if heated and not any(f == 0.0 for _, f, _ in groups):
         raise ValueError("the fpv-h model needs the adiabatic level, heat loss 0")
     block = list(species) + [s for s in progress_weights if s not in species]
     streams = states.streams
     if streams is None:
-        raise ValueError("the fpv model needs flamelets in Z with their streams")
+        raise ValueError(f"the {model} model needs states in Z with their streams")
     Z_st = streams.Z_st
-    manifolds, C_st, labels, profiles = [], [], [], []
+    manifolds, C_st, labels, profiles, closed = [], [], [], [], []
     for p, f, group in groups:
         if heated:
             profiles.append(_level_enthalpy(gas, group))
         if not heated or f == 0.0:
-            group = with_mixing(gas, group)
-        group = group.select(s_curve_order(group))
+            group = ordering.close(gas, group)
+        group = group.select(ordering.order(group))
+        closed.append(group)
         C = group.progress(gas, progress_weights)
         flat = state_fields(gas, group.T, group.Y, p, progress_weights, block)
         manifolds.append(Manifold(group.nodes, flat, C, monotone))
@@ -753,6 +788,9 @@ def build(
         axes["H_NORM"] = Axis(nodes, "1", "H", "bounds")
         fields["H_MIN"] = Field(H_MIN if lead else H_MIN[0], (*lead, "Z", "SZ"), "J kg-1")
         fields["H_MAX"] = Field(H_MAX if lead else H_MAX[0], (*lead, "Z", "SZ"), "J kg-1")
+    for label, (name, units) in ordering.fields.items():
+        means = [integrate({name: g.columns[label][None]}, g.nodes, SZ, Z)[name][0] for g in closed]
+        fields[name] = Field(arrange(np.stack(means)), (*lead, "Z", "SZ", *middle), units)
     axes["LAMBDA"] = Axis(LAMBDA, "1", "C", "bounds", **grid("LAMBDA"))
     on = (*lead, "Z", "SZ", *middle, "LAMBDA")
     shape = tuple(len(axes[a].nodes) for a in on)
@@ -760,7 +798,7 @@ def build(
         values = Tabulated(name, tuple(manifolds), tuple(placed.tables), arrange, shape)
         fields[name] = Field(values, on, UNITS.get(name, "1"))
     table = Table(
-        model="fpv-h" if heated else "fpv",
+        model=f"{model}-h" if heated else model,
         thermodynamics="saghafian2015",
         axes=axes,
         fields=fields,
@@ -776,6 +814,7 @@ def build(
         provenance=provenance,
         pdf={"Z": "beta", "SZ": "none", **({"H_NORM": "delta"} if heated else {}), "LAMBDA": "delta"},
         progress_adjustment=max(float(np.max(t.adjustment)) for t in placed.tables),
+        model_data=ordering.model_data(states),
     )
     report = Report(
         np.concatenate(C_st),
@@ -783,5 +822,7 @@ def build(
         stacked(lambda t: t.adjustment),
         placed.errors.fields,
         tuple(controlling),
+        {k: np.concatenate([g.columns[k] for g in closed]) for k in closed[0].columns}
+        | ({"Z": np.concatenate([g.nodes for g in closed])} if closed[0].columns else {}),
     )
     return table, report

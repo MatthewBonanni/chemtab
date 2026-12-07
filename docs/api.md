@@ -24,6 +24,8 @@
 
 ::: chemtab.fpv
 
+::: chemtab.fpi
+
 ::: chemtab.grids
 
 ::: chemtab.io
@@ -51,5 +53,7 @@
 ::: chemtab.sources.counterflow_cantera
 
 ::: chemtab.sources.precomputed
+
+::: chemtab.sources.premixed_cantera
 
 ::: chemtab.store
