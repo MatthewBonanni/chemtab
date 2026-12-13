@@ -21,6 +21,7 @@ from typing import Any
 
 import h5py
 import numpy as np
+from numpy.typing import NDArray
 
 from chemtab.table import Axis, Field, Provenance, Stream, Table
 
@@ -300,8 +301,8 @@ def _check(f: h5py.File, p: _Problems) -> None:
         _check_progress(f, axes, fields, species, weights, p)
 
 
-def _check_axes(f: h5py.File, names: list[str], p: _Problems) -> dict[str, np.ndarray]:
-    axes: dict[str, np.ndarray] = {}
+def _check_axes(f: h5py.File, names: list[str], p: _Problems) -> dict[str, NDArray[Any]]:
+    axes: dict[str, NDArray[Any]] = {}
     for i, name in enumerate(names):
         where = f"/axes/{name}"
         if not p.need(NAME.match(name) is not None, f"axis name {name!r} is not of the form [A-Z][A-Z0-9_]*"):
@@ -439,11 +440,11 @@ class _Read:
 
     low: float
     high: float
-    values: np.ndarray | None = None
+    values: NDArray[Any] | None = None
 
 
 def _check_fields(
-    f: h5py.File, axis_names: list[str], axes: dict[str, np.ndarray], species: list[str], p: _Problems
+    f: h5py.File, axis_names: list[str], axes: dict[str, NDArray[Any]], species: list[str], p: _Problems
 ) -> dict[str, _Read] | None:
     if not p.need("fields" in f, "/fields is missing"):
         return None
@@ -480,7 +481,7 @@ def _check_fields(
 def _check_contract(
     f: h5py.File,
     axis_names: list[str],
-    axes: dict[str, np.ndarray],
+    axes: dict[str, NDArray[Any]],
     fields: dict[str, _Read] | None,
     species: list[str],
     p: _Problems,
@@ -529,7 +530,7 @@ def _check_contract(
 
 def _check_progress(
     f: h5py.File,
-    axes: dict[str, np.ndarray],
+    axes: dict[str, NDArray[Any]],
     fields: dict[str, _Read],
     species: list[str],
     weights: dict[str, float],

@@ -238,7 +238,7 @@ def interpolation_error(
                 np.maximum(along[name]["LAMBDA"], per, out=along[name]["LAMBDA"])
     scale = {n: high[n] - low[n] for n in names}
     scale["C_MIN"] = scale["C_MAX"] = float(np.max(table.C_MAX) - np.min(table.C_MIN))
-    intervals = {a: np.zeros(len(axes[a]) - 1) for a in AXES}
+    intervals: dict[str, Array] = {a: np.zeros(len(axes[a]) - 1) for a in AXES}
     for n, per_axis in along.items():
         if scale[n] > 0:
             for a in AXES:

@@ -215,6 +215,7 @@ def _info(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point of the chemtab command; returns the exit status."""
     parser = argparse.ArgumentParser(prog="chemtab", description="Chemistry tables for CFD.")
+    parser.add_argument("--version", action="version", version=f"chemtab {api._version('chemtab')}")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("init", help="write a sample input file")
     p.add_argument("preset", choices=sorted(PRESETS))
