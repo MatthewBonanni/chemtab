@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- An `fpv-h` table's `H_MIN` is `H_MAX` less the mean enthalpy defect of the deepest level, so
+  `H_MIN <= H_MAX` at every node, also where the levels coincide (Z = 0 and 1, S_Z = 1) and the two
+  means, computed apart, could round either way: on macOS such a table failed Mallard's format
+  check with `H_MAX < H_MIN at some node`.
 - **The default `ch4-air` table meets its 1% tolerance at 574 MiB** instead of stopping at the
   8 GiB memory limit with a 3.9 GiB table at 2.5% (#95). Between the table's columns, where a field
   changes by more than the tolerance within the tolerance of `LAMBDA`, its interpolation error is

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import cantera as ct
 import h5py
@@ -144,3 +145,30 @@ def test_defect_levels_keep_every_flamelet(result: api.Result) -> None:
         mine = kept["heat_loss"] == f
         own = kept["branch"][mine] != fpv.MIXING
         np.testing.assert_array_equal(np.sort(kept["chi_st"][mine][own]), np.sort(group.labels["chi_st"]))
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_enthalpy_bounds_keep_their_order_however_the_means_round(
+    monkeypatch: pytest.MonkeyPatch, sign: float
+) -> None:
+    """H_MIN <= H_MAX at every node, where the levels coincide (Z = 0 and 1, S_Z = 1) too, when each
+    profile's beta-PDF means are rounded differently, as matrix products may round on another
+    machine."""
+    integrate = fpv.integrate
+
+    def rounded(fields: Any, *args: Any) -> dict[str, Any]:
+        out = integrate(fields, *args)
+        return {
+            n: v * (1.0 + sign * 1e-15 * np.linspace(-1.0, 1.0, len(v)))[:, None, None]
+            for n, v in out.items()
+        }
+
+    monkeypatch.setattr(fpv, "integrate", rounded)
+    nodes = np.linspace(0.0, 1.0, 31)
+    h_s = 4.0 * nodes * (1.0 - nodes)
+    profiles = np.array([[-2e5 + 1e5 * nodes - f * 1e6 * h_s for f in LEVELS]])
+    Z, SZ = np.linspace(0.0, 1.0, 21), np.array([0.0, 0.01, 0.5, 1.0])
+    H_MAX, H_MIN, norm = fpv.enthalpy_bounds(profiles, nodes, Z, SZ)
+    assert np.all(H_MIN <= H_MAX) and np.any(H_MIN == H_MAX)
+    inside = H_MAX - H_MIN > 1e-9 * np.abs(H_MAX).max()
+    np.testing.assert_allclose(norm[0, 1][inside[0]], 1.0 - LEVELS[1] / LEVELS[2], rtol=1e-9)

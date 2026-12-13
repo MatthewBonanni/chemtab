@@ -756,6 +756,23 @@ S_CURVE = Ordering("fpv", coverage, with_mixing, s_curve_order)
 """The fpv model's ordering: flamelets of an S-curve, closed by the mixing solution."""
 
 
+def enthalpy_bounds(profiles: Array, nodes: Array, Z: Array, SZ: Array) -> tuple[Array, Array, Array]:
+    """The heat-loss levels' enthalpy profiles (n_P, n_H, n_nodes), adiabatic first, as the table's
+    H_MAX and H_MIN on (n_P, Z, SZ), and each level's (H - H_MIN) / (H_MAX - H_MIN), deepest first
+    (n_P, n_H, Z, SZ). H_MIN is H_MAX less the mean of the deepest
+    level's defect h_ad - h, a mean of nonnegative values with nonnegative weights: never negative,
+    however the sums are rounded, so H_MIN <= H_MAX at every node, where the levels coincide too
+    (at Z = 0 and 1, and S_Z = 1), whose means computed apart could round either way."""
+    H_MAX = integrate({"H": profiles[:, 0]}, nodes, SZ, Z)["H"]
+    n_P, n_H = profiles.shape[:2]
+    defect = (profiles[:, :1] - profiles).reshape(n_P * n_H, -1)
+    D = integrate({"D": defect}, nodes, SZ, Z)["D"].reshape(n_P, n_H, len(Z), len(SZ))
+    span = D[:, -1]
+    resolved = span > 1e-9 * np.abs(H_MAX).max()
+    norm = (span[:, None] - D[:, ::-1]) / np.where(resolved, span, 1.0)[:, None]
+    return H_MAX, H_MAX - span, norm
+
+
 def _level_enthalpy(gas: ct.Solution, states: StateSet) -> Array:
     """The enthalpy profile h(Z) all of a heat-loss level's states share."""
     h = enthalpy(gas, states)
@@ -876,11 +893,8 @@ def build(
     axes["Z"] = Axis(Z, "1", "Z", "identity", **grid("Z"))
     axes["SZ"] = Axis(SZ, "1", "ZVAR", "normalized-variance", of="Z", **grid("SZ"))
     if heated:
-        H = integrate({"H": np.array(profiles)}, states.nodes, SZ, Z)["H"].reshape(n_P, n_H, len(Z), len(SZ))
-        H_MAX, H_MIN = H[:, 0], H[:, -1]
-        span = H_MAX - H_MIN
-        resolved = span > 1e-9 * np.abs(H_MAX).max()
-        norm = (H[:, ::-1] - H_MIN[:, None]) / np.where(resolved, span, 1.0)[:, None]
+        H_MAX, H_MIN, norm = enthalpy_bounds(np.array(profiles).reshape(n_P, n_H, -1), states.nodes, Z, SZ)
+        resolved = H_MAX - H_MIN > 1e-9 * np.abs(H_MAX).max()
         nodes = np.array([np.median(norm[:, k][:, resolved[0]]) for k in range(n_H)])
         deviation = max(float(np.max(np.abs(norm[:, k][:, resolved[0]] - nodes[k]))) for k in range(n_H))
         if deviation > 1e-6:
