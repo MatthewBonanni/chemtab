@@ -91,6 +91,8 @@ plugins:
 nav:
   - Home: index.md
   - Getting started: getting-started.md
+  - Tutorial: tutorial.md
+  - Input reference: input.md
   - User guide:
       - Mechanisms: guide/mechanisms.md
       - Flamelets and S-curves: guide/flamelets.md

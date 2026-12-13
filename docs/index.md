@@ -48,6 +48,9 @@ are Cantera's counterflow flames, for validation. See [Validation](validation.md
 
 - [Getting started](getting-started.md): install chemtab, trace a first S-curve and build a first
   table.
+- [Tutorial](tutorial.md): the default methane table with FFCM-2, every section of its input,
+  its output, and the table in Mallard.
+- [Input reference](input.md): every key of the input file, its type, default and meaning.
 - [User guide](guide/mechanisms.md): mechanisms, streams, the flamelet solver and its options, and
   FPV tables: the input file, the fields and Mallard.
 - [Theory](theory/flamelets.md): the flamelet equations, the scalar dissipation rate profile, the
