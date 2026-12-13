@@ -1,4 +1,10 @@
-# chemtab
+---
+template: home.html
+title: chemtab
+hide:
+  - navigation
+  - toc
+---
 
 chemtab builds chemistry tables for CFD in [Mallard](https://github.com/MatthewBonanni/mallard)'s table format,
 from two components:

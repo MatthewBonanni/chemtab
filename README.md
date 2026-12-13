@@ -1,4 +1,4 @@
-# chemtab
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MatthewBonanni/chemtab/main/docs/images/chemtab_dark.png"><img src="https://raw.githubusercontent.com/MatthewBonanni/chemtab/main/docs/images/chemtab_light.png" alt="chemtab" width="100%"></picture>
 
 chemtab builds chemistry tables for CFD in [Mallard](https://github.com/MatthewBonanni/mallard)'s table format,
 from two components:

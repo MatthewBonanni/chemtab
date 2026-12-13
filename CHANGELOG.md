@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- chemtab's logo and wordmark: the README opens with the wordmark (light and dark), and the docs
+  site has the logo in its header, a favicon, and a home page hero with the wordmark, as on
+  Mallard's.
 - **The default `ch4-air` table meets its 1% tolerance at 574 MiB** instead of stopping at the
   8 GiB memory limit with a 3.9 GiB table at 2.5% (#95). Between the table's columns, where a field
   changes by more than the tolerance within the tolerance of `LAMBDA`, its interpolation error is

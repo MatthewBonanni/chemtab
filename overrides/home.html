@@ -1,0 +1,19 @@
+{% extends "main.html" %}
+
+{% block tabs %}
+  {{ super() }}
+  <section class="chemtab-hero" aria-label="Introduction">
+    <div class="md-grid">
+      <div class="chemtab-hero__inner md-typeset">
+        <img class="chemtab-hero__wordmark" src="{{ 'assets/wordmark_dark.png' | url }}" alt="chemtab">
+        <h1>{{ config.site_description }}</h1>
+        <a href="{{ 'getting-started/' | url }}" class="md-button md-button--primary">Get started</a>
+        <a href="{{ 'validation/' | url }}" class="md-button">Validation</a>
+      </div>
+    </div>
+  </section>
+{% endblock %}
+
+{% block content %}
+  {{ page.content }}
+{% endblock %}
