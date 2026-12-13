@@ -13,8 +13,8 @@ that sum_k w_k Y_k at a node differs from C_MIN + LAMBDA (C_MAX - C_MIN) by at m
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Hashable, Mapping, MutableMapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -156,21 +156,37 @@ class Columns:
     moved: NDArray[np.signedinteger[Any]]
     order: NDArray[np.signedinteger[Any]] | None = None
     at: Array | None = None
+    _gather: dict[tuple[Any, ...], tuple[NDArray[np.int32], NDArray[np.int32]]] = field(
+        default_factory=dict, compare=False, repr=False
+    )
 
     def __call__(self, values: Array, rows: slice = slice(None)) -> Array:
         """A field (n_flamelets, *column_shape) remapped: (*column_shape, n_lambda). With rows, the
         columns of those indices of the first column axis, values holding only them."""
-        lo, t = self.lo[rows], self.t[rows]
-        n_lam = t.shape[-1]
-        v = np.asarray(values, dtype=float).reshape(len(values), -1)
-        col = np.arange(v.shape[1])[:, None]
-        lo, t = lo.reshape(-1, n_lam), t.reshape(-1, n_lam)
-        hi = np.minimum(lo + 1, len(v) - 1)
-        if self.order is not None:
-            order = self.order[rows].reshape(-1, len(v))
-            lo, hi = np.take_along_axis(order, lo, axis=1), np.take_along_axis(order, hi, axis=1)
-        out = v[lo, col] * (1.0 - t) + v[hi, col] * t
-        return np.asarray(out.reshape(self.t[rows].shape))
+        v = np.asarray(values, dtype=float).reshape(-1)
+        lo, hi = self._indices(len(values), rows)
+        t = self.t[rows]
+        out = v[lo] * (1.0 - t) + v[hi] * t
+        return np.asarray(out)
+
+    def _indices(self, n_fl: int, rows: slice) -> tuple[NDArray[np.int32], NDArray[np.int32]]:
+        """The flat indices into values (n_flamelets, n_columns) of the two flamelets each node of
+        the rows interpolates between, kept for the last rows asked for: every field follows them."""
+        key = (n_fl, rows.start, rows.stop, rows.step)
+        if key not in self._gather:
+            lo = self.lo[rows]
+            shape, n_lam = lo.shape, lo.shape[-1]
+            lo = lo.reshape(-1, n_lam).astype(np.int32)
+            n_col = len(lo)
+            col = np.arange(n_col, dtype=np.int32)[:, None]
+            hi = np.minimum(lo + 1, n_fl - 1)
+            if self.order is not None:
+                order = self.order[rows].reshape(-1, n_fl).astype(np.int32)
+                lo, hi = np.take_along_axis(order, lo, axis=1), np.take_along_axis(order, hi, axis=1)
+            assert n_fl * n_col < np.iinfo(np.int32).max
+            self._gather.clear()
+            self._gather[key] = ((lo * n_col + col).reshape(shape), (hi * n_col + col).reshape(shape))
+        return self._gather[key]
 
     def window(self, lam: Array, width: float) -> Window:
         """Where the flamelets lie within width of each LAMBDA node lam of every column (at needed:
@@ -179,70 +195,78 @@ class Columns:
         n = self.at.shape[-1]
         at = self.at.reshape(-1, n)
         n_col = len(at)
-        shift = 2.0 * np.arange(n_col)[:, None]
-        key = (at + shift).ravel()
-        first = n * np.arange(n_col)[:, None]
-
-        def end(x: Array) -> tuple[NDArray[np.int32], Array]:
-            i = np.clip(np.searchsorted(key, x, side="right") - 1, first, first + n - 2)
-            step = key[i + 1] - key[i]
-            t = np.clip((x - key[i]) / np.where(step > 0.0, step, 1.0), 0.0, 1.0)
-            return i.astype(np.int32).ravel(), t.ravel()
-
-        low = np.clip(lam - width, 0.0, 1.0)[None, :] + shift
-        high = np.clip(lam + width, 0.0, 1.0)[None, :] + shift
-        a = np.searchsorted(key, low, side="left").ravel().astype(np.int32)
-        b = np.searchsorted(key, high, side="right").ravel().astype(np.int32) - 1
-        inside = np.flatnonzero(b >= a).astype(np.int32)
-        level = np.floor(np.log2(b[inside] - a[inside] + 1)).astype(np.int8)
-        levels = []
-        for k in range(int(np.max(level, initial=-1)) + 1):
-            here = inside[level == k]
-            levels.append((here, a[here], b[here] - np.int32((1 << k) - 1)))
-        order = None if self.order is None else (self.order.reshape(n_col, n) + first).ravel()
-        return Window(order, end(low), end(high), levels, (*self.t.shape[:-1], len(lam)))
+        key = (at + 2.0 * np.arange(n_col)[:, None]).ravel()
+        order = (
+            None
+            if self.order is None
+            else (self.order.reshape(n_col, n) + n * np.arange(n_col)[:, None]).ravel()
+        )
+        return Window(key, n, order, np.asarray(lam, dtype=float), width)
 
 
 @dataclass(frozen=True)
 class Window:
-    """For each LAMBDA node of each column, the flamelets of the column, in its order and flattened,
-    within a width of it: the interpolation (index, weight) at either end of the width, and, by the
-    largest k with 2^k of them, the nodes with any inside and the first of the two runs of 2^k
-    flamelets that cover them."""
+    """The flamelets of every column, in its order and flattened, at their LAMBDA plus twice the
+    column's index (key), for the least and largest of a field within width of LAMBDA nodes lam."""
 
+    key: Array
+    n: int
     order: NDArray[np.signedinteger[Any]] | None
-    low: tuple[NDArray[np.int32], Array]
-    high: tuple[NDArray[np.int32], Array]
-    levels: list[tuple[NDArray[np.int32], NDArray[np.int32], NDArray[np.int32]]]
-    shape: tuple[int, ...]
+    lam: Array
+    width: float
 
-    def band(self, values: Array) -> tuple[Array, Array]:
+    def band(self, values: Array, points: NDArray[np.integer[Any]]) -> tuple[Array, Array]:
         """The least and largest of a field (n_flamelets, *column_shape), piecewise linear between
-        the flamelets, within the window: (*column_shape, n_lambda) each."""
+        the flamelets, within the width of the nodes points, flat indices into (*column_shape,
+        n_lambda)."""
+        key, n = self.key, self.n
         v = np.asarray(values, dtype=float).reshape(len(values), -1).T.ravel()
         if self.order is not None:
             v = v[self.order]
-        lo = v[self.low[0]] * (1.0 - self.low[1]) + v[self.low[0] + 1] * self.low[1]
-        hi = v[self.high[0]] * (1.0 - self.high[1]) + v[self.high[0] + 1] * self.high[1]
+        col, node = np.divmod(np.asarray(points), len(self.lam))
+        shift, first = 2.0 * col, n * col
+
+        def end(x: Array) -> Array:
+            i = np.clip(np.searchsorted(key, x, side="right") - 1, first, first + n - 2)
+            step = key[i + 1] - key[i]
+            t = np.clip((x - key[i]) / np.where(step > 0.0, step, 1.0), 0.0, 1.0)
+            return np.asarray(v[i] * (1.0 - t) + v[i + 1] * t)
+
+        low = np.clip(self.lam[node] - self.width, 0.0, 1.0) + shift
+        high = np.clip(self.lam[node] + self.width, 0.0, 1.0) + shift
+        lo, hi = end(low), end(high)
         lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
+        a = np.searchsorted(key, low, side="left")
+        b = np.searchsorted(key, high, side="right") - 1
+        inside = np.flatnonzero(b >= a)
+        a, b = a[inside], b[inside]
+        level = np.floor(np.log2(b - a + 1)).astype(np.int64)
         least, most = v, v
-        for k, (here, i, j) in enumerate(self.levels):
+        for k in range(int(np.max(level, initial=-1)) + 1):
             if k:
                 h = 1 << (k - 1)
                 least = np.minimum(least, np.concatenate([least[h:], least[-h:]]))
                 most = np.maximum(most, np.concatenate([most[h:], most[-h:]]))
+            at = level == k
+            here, i, j = inside[at], a[at], b[at] - ((1 << k) - 1)
             lo[here] = np.minimum(lo[here], np.minimum(least[i], least[j]))
             hi[here] = np.maximum(hi[here], np.maximum(most[i], most[j]))
-        return lo.reshape(self.shape), hi.reshape(self.shape)
+        return lo, hi
 
 
 def columns(
-    C: Array, lam: Array, monotone: bool = True, T: Array | None = None, positions: bool = False
+    C: Array,
+    lam: Array,
+    monotone: bool = True,
+    T: Array | None = None,
+    positions: bool = False,
+    plans: tuple[MutableMapping[Any, Any], Sequence[Hashable]] | None = None,
 ) -> Columns:
     """The remap of the columns of C (n_flamelets, *column_shape), in S-curve order, onto lam: C
     adjusted to rise along the S-curve (plan, with the columns' temperatures T of the same shape, when
     given), or, not monotone, every column's flamelets ordered by C as it is, interleaving the parts of
-    the S-curve where C folds back."""
+    the S-curve where C folds back. With plans, a mapping and a key for each column that names its C
+    and T, each column's plan is kept in the mapping and taken from it for the same key."""
     C = np.asarray(C, dtype=float)
     n_fl, cols = C.shape[0], C.shape[1:]
     flat_C = C.reshape(n_fl, -1)
@@ -259,7 +283,16 @@ def columns(
     for j in range(n_col):
         c = flat_C[:, j]
         if monotone:
-            k, ck, unlabeled = plan(c, None if flat_T is None else flat_T[:, j])
+            if plans is None:
+                k, ck, unlabeled = plan(c, None if flat_T is None else flat_T[:, j])
+            else:
+                known, keys = plans
+                if keys[j] not in known:
+                    k, ck, unlabeled = plan(c, None if flat_T is None else flat_T[:, j])
+                    kept = None if np.array_equal(k, identity) else k.astype(index)
+                    known[keys[j]] = (kept, ck, unlabeled)
+                kept, ck, unlabeled = known[keys[j]]
+                k = np.asarray(identity if kept is None else kept)
             if order is None and np.any(k != identity):
                 order = np.tile(identity, (n_col, 1))
             if order is not None:

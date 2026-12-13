@@ -40,11 +40,11 @@ chemtab 0.1.0
 == S-curve =================================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.1052e-02    2014.9     3     555 ms
-      2  burning       1.2840e-02    2014.0     3     580 ms
+      1  burning       1.1052e-02    2014.9     3     527 ms
+      2  burning       1.2840e-02    2014.0     3     551 ms
   ...
-    153  extinguished  6.0471e+03     300.0     1     4.83 s
-    154  extinguished  9.9699e+03     300.0     1     4.84 s
+    153  extinguished  6.0471e+03     300.0     1     4.47 s
+    154  extinguished  9.9699e+03     300.0     1     4.48 s
 
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
   unstable     branch:   75 flamelets, chi_st 0.006296 to 2755 1/s
@@ -54,24 +54,24 @@ chemtab 0.1.0
 == Off-table states ========================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.0513e-02    2015.2     -    10.8 ms
-      2  burning       1.1912e-02    2014.5     -      22 ms
+      1  burning       1.0513e-02    2015.2     -    10.4 ms
+      2  burning       1.1912e-02    2014.5     -    20.4 ms
   ...
-    122  unstable      1.3325e-02     903.1     -     2.03 s
-    123  unstable      8.0839e-03     887.3     -     2.04 s
+    122  unstable      1.3325e-02     903.1     -     1.92 s
+    123  unstable      8.0839e-03     887.3     -     1.94 s
 
 == Grid ====================================================================================
   iteration      Z     SZ  LAMBDA      memory    error  field
-          1     17      9      17     825 KiB      21%  Y_OH
-          2     51     16      49    8.77 MiB       3%  E0
-          3     67     22      81      24 MiB       2%  E0
-          4     70     23      84    28.6 MiB     1.2%  E0
-          5     70     24      85    30.1 MiB    0.92%  E0
+          1     17      9      17    3.52 MiB      21%  Y_OH
+          2     51     16      49    24.5 MiB       3%  E0
+          3     67     22      81    53.8 MiB       2%  E0
+          4     70     23      84    61.3 MiB     1.2%  E0
+          5     70     24      85    64.4 MiB    0.92%  E0
   >> off-table error 0.76% at branch = 0, chi_st = 86.22: placing the grid again at the
      tolerance 0.53%
-          1     70     24      85    30.1 MiB    0.92%  E0
-          2    114     41     148    97.4 MiB     0.6%  GAMMA0
-          3    135     44     156     117 MiB    0.43%  GAMMA0
+          1     70     24      85    64.4 MiB    0.92%  E0
+          2    114     41     148     198 MiB     0.6%  GAMMA0
+          3    135     44     156     246 MiB    0.43%  GAMMA0
 
 == Table ===================================================================================
   Nodes              135 Z x 44 SZ x 156 LAMBDA
@@ -87,20 +87,20 @@ chemtab 0.1.0
 == Off-table check ================================================================== passed
   worst state at branch = 0, chi_st = 52.3: T0 within 0.33% of its peak, within 0.5%
 
-== Summary ========================================================================== 27.9 s
+== Summary ========================================================================== 20.6 s
   Table              h2_fpv.h5, 113 MiB, float64
   Largest error      0.43%, within the tolerance 1%
   Off-table check    passed, T0 within 0.33% of its peak
   Flamelet store     h2_fpv.flamelets.h5, 2.45 MiB
-  Peak memory        290 MiB
+  Peak memory        425 MiB
 
   phase             wall time  of the total
-  states               4.88 s         17.5%
-  off-table states     2.04 s          7.3%
-  grid and table       20.8 s         74.5%
-  write                146 ms          0.5%
-  format check        16.7 ms          0.1%
-  total                27.9 s        100.0%
+  states               4.53 s         22.0%
+  off-table states     1.94 s          9.4%
+  grid and table       14.0 s         67.8%
+  write                106 ms          0.5%
+  format check        22.9 ms          0.1%
+  total                20.6 s        100.0%
 
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```

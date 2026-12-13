@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
+from typing import Any
 
 import cantera as ct
 import numpy as np
@@ -35,6 +36,31 @@ def test_a_flamelet_in_every_gap() -> None:
     for k, (a, b) in enumerate(pairs):
         assert extra.labels["branch"][k] == branch[a]
         assert extra.labels["chi_st"][k] == pytest.approx(np.sqrt(chi[a] * chi[b]), rel=1e-12)
+
+
+def test_off_table_flamelets_solved_in_workers_are_those_solved_here(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Solved in worker processes, each from its own copy of the problem, the off-table flamelets are
+    the same as solved one after another here."""
+    from chemtab.sources import counterflow_zspace
+
+    config = parse(SMALL)
+    gas = ct.Solution("h2o2.yaml")
+    states = config.source.solve(gas, config.mechanism, "")
+    monkeypatch.setattr(counterflow_zspace, "WORKERS", 1)
+    here = config.source.off_table(gas, states)
+    pools = []
+
+    class Pool(counterflow_zspace.ProcessPoolExecutor):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pools.append(args)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(counterflow_zspace, "ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(counterflow_zspace, "SPAWN", 0.0)
+    monkeypatch.setattr(counterflow_zspace, "_workers", lambda: 2)
+    workers = config.source.off_table(gas, states)
+    assert len(pools) == 1
+    assert np.array_equal(workers.Y, here.Y) and np.array_equal(workers.T, here.T)
 
 
 def test_placement_refines_until_the_check_passes(caplog: pytest.LogCaptureFixture) -> None:
