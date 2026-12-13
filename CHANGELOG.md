@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-The first release on PyPI: `uv tool install chemtab` or `pip install chemtab`.
+The first release on PyPI: `uv tool install chemtab`.
 
 chemtab builds chemistry tables for CFD in [Mallard](https://github.com/MatthewBonanni/mallard)'s
 table format from a TOML input file: `chemtab init` writes an input, `chemtab run` solves the

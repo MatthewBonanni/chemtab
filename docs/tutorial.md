@@ -9,7 +9,7 @@ on two cores. Every command and file below is tested as written.
 chemtab needs Python 3.10 or newer:
 
 ```bash
-uv tool install chemtab     # or: pip install chemtab
+uv tool install chemtab
 ```
 
 ## 2. Write the input
