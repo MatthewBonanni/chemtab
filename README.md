@@ -71,13 +71,13 @@ chemtab needs Python 3.10 or newer. As a command-line tool, with [uv](https://do
 uv tool install chemtab
 ```
 
-or with pip, into an environment of your own:
+or, to use it from Python, into a uv environment of your own:
 
 ```bash
-pip install chemtab
+uv pip install chemtab
 ```
 
-`pip install "chemtab[plot]"` adds Matplotlib for the figures of the documentation's examples.
+`uv pip install "chemtab[plot]"` adds Matplotlib for the figures of the documentation's examples.
 
 ## A first table
 

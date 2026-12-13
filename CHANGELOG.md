@@ -5,6 +5,7 @@
 - chemtab's logo and wordmark: the README opens with the wordmark (light and dark), and the docs
   site has the logo in its header, a favicon, and a home page hero with the wordmark, as on
   Mallard's.
+- Installation instructions use uv throughout (`uv tool install`, `uv pip install`); pip is no longer offered.
 - **Structured output, in Mallard's style.** `chemtab run` prints a header (version, input,
   mechanism), the case in aligned rows (source, axes, streams, progress variable, species, grid,
   output), a row per flamelet as it is solved (branch, chi_st, T_max, Newton iterations, elapsed;
