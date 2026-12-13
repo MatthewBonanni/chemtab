@@ -100,7 +100,7 @@ Cantera's free premixed flames over the equivalence ratio, for the `fpi` model
 | `table.species` | list of strings, or `"all"` | `[]` | all | Mass fractions stored for output; the progress variable's are always stored. With `"all"`, only the progress variable's control the grid ([the table's grid](guide/fpv-tables.md#the-tables-grid)) |
 | `table.precision` | string | `"float64"` | all | `"float64"` or `"float32"` for the fields; the axes stay float64 |
 | `table.tolerance` | number | 0.01 | all | Largest interpolation error of each field but the exponents, relative to its range, to which the grid is placed |
-| `table.memory_limit` | number (GiB) | 8 | all | Largest estimated memory of the build; the grid's placement stops before it |
+| `table.memory_limit` | number (GiB) | half the memory available when the build starts | all | Largest estimated memory of the build; the grid's placement stops before a grid that would need more, and says what to change |
 | `table.monotone_progress` | boolean | `true` | all | Adjust \(C\) to rise along the S-curve (`fpi`: through each flame) where it folds back; `false` keeps \(C\) and orders each column by it ([Remap to Λ](theory/tables.md#remap-to)) |
 
 ### `[table.grids.<axis>]`

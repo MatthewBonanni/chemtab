@@ -416,6 +416,23 @@ def test_interpolation_error_sees_flamelets_closer_than_the_nodes() -> None:
     np.testing.assert_allclose(error.intervals["LAMBDA"], [0.0, 2.0 - 0.996], atol=1e-9)
 
 
+def test_interpolation_error_between_columns_measures_a_moving_front_by_its_displacement() -> None:
+    """A front in LAMBDA that moves with Z, like the oxidation of CO toward a fold of C: between two
+    columns 0.05 apart the lookup blends their fronts, 0.01 apart in LAMBDA, into two half steps,
+    half the step off at fixed LAMBDA, but within 0.01 of LAMBDA of the manifold's front. A field
+    that is not steep keeps its error, here Z^2's between the columns."""
+    Zs = np.linspace(0.0, 1.0, 41)
+    C = np.repeat(np.linspace(0.0, 1.0, 2001)[:, None], len(Zs), axis=1)
+    fields = {"F": np.tanh((C - 0.4 - 0.2 * Zs) / 1e-3), "G": 0.3 * C + Zs**2}
+    manifold = fpv.Manifold(Zs, fields, C)
+    axes = {"Z": Zs[::2], "SZ": np.array([0.0, 1e-6]), "LAMBDA": np.linspace(0.0, 1.0, 101)}
+    table = manifold.evaluate(axes["Z"], axes["SZ"], axes["LAMBDA"])
+    plain = fpv.interpolation_error(manifold, axes, table, ["F", "G"])
+    shifted = fpv.interpolation_error(manifold, axes, table, ["F", "G"], width=1e-2)
+    assert np.max(plain.intervals["Z"]) > 0.1 and np.max(shifted.intervals["Z"]) < 1e-3
+    assert shifted.fields["G"] == plain.fields["G"] > 0.0
+
+
 def test_placement_meets_the_tolerance_and_refines_where_the_field_turns() -> None:
     """A field steep in LAMBDA around 0.8 and linear in Z: LAMBDA's nodes crowd there, Z's stay put."""
     n, Zs = 401, np.linspace(0.0, 1.0, 41)
@@ -526,7 +543,8 @@ def test_placement_stops_before_a_grid_above_the_memory_limit(caplog: pytest.Log
     first = fpv.memory([manifold], {"Z": np.zeros(17), "SZ": np.zeros(2), "LAMBDA": np.zeros(17)})
     placed = fpv.place([manifold], 0.2, 1e-2, ["F"], fixed=fixed, memory_limit=first)
     assert placed.iterations == 1 and len(placed.axes["LAMBDA"]) == 17
-    assert "above the memory limit" in caplog.records[-1].getMessage()
+    message = caplog.records[-1].getMessage()
+    assert "above the memory limit" in message and "raise table.memory_limit" in message
     with pytest.raises(ValueError, match="above the memory limit"):
         fpv.place([manifold], 0.2, 1e-2, ["F"], fixed=fixed, memory_limit=0.5 * first)
 
@@ -538,4 +556,4 @@ def test_measuring_on_a_short_Z_axis_stays_within_the_memory_estimate() -> None:
     C = np.repeat(np.linspace(0.0, 1.0, n)[:, None], len(Zs), axis=1) * (0.5 + Zs)
     manifold = fpv.Manifold(Zs, {"F": np.sin(3 * C) + Zs}, C)
     axes = {"Z": np.linspace(0.0, 1.0, 11), "SZ": np.linspace(0.0, 1.0, 65), "LAMBDA": np.linspace(0, 1, 129)}
-    assert _peak(lambda: fpv.measure([manifold], axes, ["F"])) < fpv.memory([manifold], axes)
+    assert _peak(lambda: fpv.measure([manifold], axes, ["F"], 1e-2)) < fpv.memory([manifold], axes)

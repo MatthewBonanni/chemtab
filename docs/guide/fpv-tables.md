@@ -32,7 +32,7 @@ chemtab 0.1.0
   Oxidizer           O2 0.21, N2 0.79; 300 K
   Progress variable  H2O
   Species            OH, H2O
-  Grid               placed to the tolerance 1%, within 8 GiB
+  Grid               placed to the tolerance 1%, within 5.23 GiB (half the available memory)
   Precision          float64
   Output             h2_fpv.h5
   Flamelet store     h2_fpv.flamelets.h5
@@ -40,11 +40,11 @@ chemtab 0.1.0
 == S-curve =================================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.1052e-02    2014.9     3     683 ms
-      2  burning       1.2840e-02    2014.0     3     713 ms
+      1  burning       1.1052e-02    2014.9     3     555 ms
+      2  burning       1.2840e-02    2014.0     3     580 ms
   ...
-    153  extinguished  6.0471e+03     300.0     1     5.93 s
-    154  extinguished  9.9699e+03     300.0     1     5.95 s
+    153  extinguished  6.0471e+03     300.0     1     4.83 s
+    154  extinguished  9.9699e+03     300.0     1     4.84 s
 
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
   unstable     branch:   75 flamelets, chi_st 0.006296 to 2755 1/s
@@ -54,53 +54,53 @@ chemtab 0.1.0
 == Off-table states ========================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.0513e-02    2015.2     -    12.7 ms
-      2  burning       1.1912e-02    2014.5     -    25.7 ms
+      1  burning       1.0513e-02    2015.2     -    10.8 ms
+      2  burning       1.1912e-02    2014.5     -      22 ms
   ...
-    122  unstable      1.3325e-02     903.1     -     2.46 s
-    123  unstable      8.0839e-03     887.3     -     2.48 s
+    122  unstable      1.3325e-02     903.1     -     2.03 s
+    123  unstable      8.0839e-03     887.3     -     2.04 s
 
 == Grid ====================================================================================
   iteration      Z     SZ  LAMBDA      memory    error  field
-          1     17      9      17     643 KiB      21%  Y_OH
-          2     56     21      49    7.34 MiB       3%  E0
-          3     88     27      81      19 MiB       2%  E0
-          4     94     30      87    23.6 MiB     1.2%  E0
-          5     94     31      88    24.6 MiB    0.92%  E0
-  >> off-table error 0.76% at chi_st = 86.22, branch = 0: placing the grid again at the
+          1     17      9      17     825 KiB      21%  Y_OH
+          2     51     16      49    8.77 MiB       3%  E0
+          3     67     22      81      24 MiB       2%  E0
+          4     70     23      84    28.6 MiB     1.2%  E0
+          5     70     24      85    30.1 MiB    0.92%  E0
+  >> off-table error 0.76% at branch = 0, chi_st = 86.22: placing the grid again at the
      tolerance 0.53%
-          1     94     31      88    24.6 MiB    0.92%  E0
-          2    133     46     152    75.5 MiB     0.6%  GAMMA0
-          3    141     46     156    81.6 MiB    0.43%  GAMMA0
+          1     70     24      85    30.1 MiB    0.92%  E0
+          2    114     41     148    97.4 MiB     0.6%  GAMMA0
+          3    135     44     156     117 MiB    0.43%  GAMMA0
 
 == Table ===================================================================================
-  Nodes              141 Z x 46 SZ x 156 LAMBDA
+  Nodes              135 Z x 44 SZ x 156 LAMBDA
   Progress variable  every flamelet kept; C adjusted to rise along the S-curve
-                     in 3,287 of 6,486 columns, by at most 0.18% of the range of C
+                     in 3,027 of 5,940 columns, by at most 0.18% of the range of C
   Largest error      0.43% (GAMMA0), within the tolerance 1%
   Interpolation error, the largest relative to each field's range:
-    controlling      GAMMA0 0.0043, E0 0.004, KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0021
-                     OMEGA_C 0.002, HRR 0.0018, CP 0.0017, RHO0 0.0017, R 0.00068, C_MAX 0.00062
+    controlling      GAMMA0 0.0043, E0 0.004, KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0022
+                     OMEGA_C 0.0022, HRR 0.0019, CP 0.0017, RHO0 0.0017, R 0.00068, C_MAX 0.00062
                      Y_H2O 0.00062, C_MIN 0
     not controlling  T_A 0.92, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.0056
 
 == Off-table check ================================================================== passed
-  worst state at chi_st = 52.3, branch = 0: T0 within 0.33% of its peak, within 0.5%
+  worst state at branch = 0, chi_st = 52.3: T0 within 0.33% of its peak, within 0.5%
 
-== Summary ========================================================================== 39.6 s
-  Table              h2_fpv.h5, 124 MiB, float64
+== Summary ========================================================================== 27.9 s
+  Table              h2_fpv.h5, 113 MiB, float64
   Largest error      0.43%, within the tolerance 1%
   Off-table check    passed, T0 within 0.33% of its peak
   Flamelet store     h2_fpv.flamelets.h5, 2.45 MiB
-  Peak memory        266 MiB
+  Peak memory        290 MiB
 
   phase             wall time  of the total
-  states               6.00 s         15.1%
-  off-table states     2.48 s          6.3%
-  grid and table       30.9 s         78.0%
-  write                196 ms          0.5%
-  format check        20.5 ms          0.1%
-  total                39.6 s        100.0%
+  states               4.88 s         17.5%
+  off-table states     2.04 s          7.3%
+  grid and table       20.8 s         74.5%
+  write                146 ms          0.5%
+  format check        16.7 ms          0.1%
+  total                27.9 s        100.0%
 
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
@@ -182,16 +182,36 @@ end, where the fields change fastest.
 
 The manifold itself is piecewise linear, between the flamelets in \(C\) and between their nodes
 in \(Z\), so the error falls only as fast as the spacing, and a tighter tolerance needs more
-flamelets too. For the `h2-air` preset, the default gives 91 × 31 × 88 nodes in 7 s; with its 201
-flamelet nodes, `tolerance = 3e-3` stops at 140 × 63 × 259 nodes and the same 0.78% error in
-`RHO0`, limited by \(Z\).
+flamelets too. For the `h2-air` preset, the first placement gives 70 × 24 × 85 nodes and the
+second, after the off-table check, 135 × 44 × 156; `tolerance = 3e-3` reaches 0.27% at
+151 × 47 × 253 nodes.
+
+Between two columns of the table, the lookup is linear in \(Z\) and \(S_Z\) at a fixed
+\(\Lambda\). Where a field changes steeply in \(\Lambda\) at a place that moves from column to
+column, the lookup blends the two columns' steps into one between them. In methane this happens on
+the unstable branch near where \(C\) starts to fold back: CO oxidizes while \(C\) barely changes,
+so `Y_CO` drops by 13% of its range within 0.02 of \(\Lambda\), and the drop gets steeper and
+moves faster toward the fold. At a fixed \(\Lambda\) the blend errs by a large part of the
+step however fine the grid, yet it only shifts the step in \(\Lambda\). So where a field changes by
+more than the tolerance (of its range) within the tolerance of \(\Lambda\), the error between
+columns is measured as a shift: the distance from the lookup to the manifold's values within the
+tolerance of \(\Lambda\). Along \(\Lambda\), within a column, the error is the difference as
+before, at the midpoints and at every flamelet. On the `ch4-air` preset's table, every field but
+`Y_CO`, `Y_CO2`, `Y_OH` and `HRR` is also within 1% at a fixed \(\Lambda\) everywhere
+(`T0` 0.53%, `RHO0` 0.65%, `OMEGA_C` 0.85%); `Y_CO` differs by up to 2.3% there, inside such a
+step. Measured at a fixed \(\Lambda\), the grid grew to the memory limit and stalled at 2.5%.
+When the off-table check fails where \(C\) labels the states and the grid is placed again, the
+error between columns is measured at a fixed \(\Lambda\) again, since the states it missed lie
+there.
 
 The table's memory does not grow with its number of fields: the build measures, writes and checks
 one field at a time, and computes each field from the flamelets when it is read, so a table with
 all of FFCM-2's species needs little more than one with four. It grows with the number of nodes,
 about 64 bytes per node per pressure and heat-loss level (more on a short Z axis), and the placement does not measure a grid
-whose estimate exceeds `table.memory_limit`, 8 GiB by default: it stops at the grid before and says
-so, as when the error stalls. `run` reports the build's peak memory.
+whose estimate exceeds `table.memory_limit`, by default half the memory available when the build
+starts (the cgroup's limit counts, in a batch job or container). It stops at the grid before, says
+so and what to change, as when the error stalls. `run` reports the limit and the build's peak
+memory.
 
 Any axis can instead take fixed nodes, the same for every table:
 
@@ -270,7 +290,7 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `table.species` | mass fractions stored for output, a list or `"all"`; the progress variable's species are always stored; with `"all"`, only the progress variable's control the grid ([the table's grid](#the-tables-grid)) | `[]` |
 | `table.precision` | `"float64"` or `"float32"` for the fields; axes stay float64 | `"float64"` |
 | `table.tolerance` | largest interpolation error of each field but the exponents, relative to its range ([the table's grid](#the-tables-grid)) | 0.01 |
-| `table.memory_limit` | the largest memory the build's grid may need, estimated (GiB) ([the table's grid](#the-tables-grid)) | 8 |
+| `table.memory_limit` | the largest memory the build's grid may need, estimated (GiB) ([the table's grid](#the-tables-grid)) | half the available memory |
 | `table.monotone_progress` | adjust \(C\) to rise along the S-curve in each \((Z, S_Z)\) column where it folds back ([Remap to Λ](../theory/tables.md#remap-to)); `false` keeps \(C\) as it is and orders each column by it | `true` |
 | `table.grids.<axis>` | fixed nodes for the axis `Z`, `SZ` or `LAMBDA`: `nodes`, `kind` and its parameters | error-controlled |
 
@@ -300,10 +320,7 @@ error, 10.6%, also lies where \(C\) folds back, within twice that S-curve's own 
 against each solved S-curve. Its interpolation linear in \(\ln P\) at fixed \(\Lambda\) still misses
 by up to 2.9%, so the check fails: "the pressures are too far apart". Halving the interval in
 \(\ln P\) (0.5 and 0.71 atm, on a fixed coarse grid) lowers the check's error where \(C\) labels
-the states only from 3.1% to 2.3%. The
-grid stops at 310 × 173 × 492 nodes against `table.memory_limit`, with
-`Y_CO` erring by 4.5%. Solving the four S-curves and placing the grid take 34 min on 2 threads,
-with a peak memory of 7.2 GB.
+the states only from 3.1% to 2.3%.
 
 ![S-curves of the ch4-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-light.svg#gh-light-mode-only)
 ![S-curves of the ch4-air preset at four pressures, and T0 and the source of C against LAMBDA at each](../images/pressure-axis-dark.svg#gh-dark-mode-only)
