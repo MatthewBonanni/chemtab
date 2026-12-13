@@ -3,6 +3,7 @@ lambda = ln(chi_st), with the S-curve's branch labels and its turning point."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -14,8 +15,11 @@ from chemtab.solvers.counterflow_zspace.equations import ConvergenceError, Flame
 from chemtab.solvers.counterflow_zspace.linear import BlockLU, BlockTridiagonal
 
 Array = NDArray[np.float64]
+LOG = logging.getLogger(__name__)
 
 BURNING, UNSTABLE, EXTINGUISHED = 0, 1, 2
+BRANCH_NAMES = ("burning", "unstable", "extinguished")
+"""The S-curve's branches by their labels."""
 
 
 @dataclass
@@ -250,7 +254,8 @@ class ArclengthContinuation:
                 T = self.temperature(Y) if self.temperature else None
                 if T is not None and st.T is not None and np.max(np.abs(T - st.T)) > s.max_dT:
                     raise ConvergenceError("temperature step too large")
-            except ConvergenceError:
+            except ConvergenceError as e:
+                LOG.debug("step from chi_st %.4g 1/s rejected (%s); step size %.3g", p.chi_st, e, 0.5 * st.ds)
                 st.steps_rejected += 1
                 st.ds *= 0.5
                 if st.ds < s.ds_min:
@@ -260,6 +265,7 @@ class ArclengthContinuation:
             cos = self.w2 * float(np.sum(st.tY * tY_new)) + st.tl * tl_new
             angle = float(np.arccos(np.clip(cos, -1.0, 1.0)))
             if angle > s.max_angle and st.ds > s.ds_min:
+                LOG.debug("step from chi_st %.4g 1/s rejected (turns %.3g rad)", p.chi_st, angle)
                 st.steps_rejected += 1
                 st.ds *= 0.5
                 continue

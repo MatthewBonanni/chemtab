@@ -15,6 +15,7 @@ Only the ordering (Ordering: S_CURVE here) knows that the states are an S-curve;
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -27,10 +28,13 @@ from numpy.typing import NDArray
 from chemtab.grids import Grid, split
 from chemtab.manifold import UNITS, state_fields
 from chemtab.pdf import beta_matrix
+from chemtab.progress import report
 from chemtab.remap import Columns, columns, none_moved, plan
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.states import StateSet
 from chemtab.table import Axis, Field, Provenance, Stream, Table
+
+LOG = logging.getLogger(__name__)
 
 Array = NDArray[np.float64]
 
@@ -381,7 +385,6 @@ def place(
     controlled: Collection[str],
     fixed: Mapping[str, Array] | None = None,
     max_iterations: int = 30,
-    log: Callable[[str], None] | None = None,
     start: Mapping[str, Array] | None = None,
     memory_limit: float = MEMORY_LIMIT,
 ) -> Placed:
@@ -422,10 +425,21 @@ def place(
     history: list[float] = []
     for iteration in range(1, max_iterations + 1):
         tables, errors = measure(manifolds, axes, controlled)
-        if log is not None:
-            worst = max(controlled, key=lambda n: errors.fields[n])
-            sizes = ", ".join(f"{a} {len(axes[a])}" for a in AXES)
-            log(f"grid {iteration}: {sizes} nodes, largest error {errors.fields[worst]:.2g} ({worst})")
+        worst = max(controlled, key=lambda n: errors.fields[n])
+        sizes = ", ".join(f"{a} {len(axes[a])}" for a in AXES)
+        report(
+            "grid",
+            "grid %d: %s nodes, largest error %.2g (%s)",
+            iteration,
+            sizes,
+            errors.fields[worst],
+            worst,
+            iteration=iteration,
+            nodes={a: len(axes[a]) for a in AXES},
+            memory=memory(manifolds, axes),
+            error=errors.fields[worst],
+            field=worst,
+        )
         todo = [a for a in free if np.max(errors.intervals[a]) > tolerance / 3.0]
         largest = errors.largest(controlled)
         met = largest <= tolerance
@@ -433,8 +447,12 @@ def place(
         unchanged = len(history) > 1 and abs(largest - history[-2]) <= 1e-3 * largest
         stalled = unchanged or len(history) > STALL and largest > 0.9 * history[-1 - STALL]
         if met or not todo or stalled:
-            if not met and stalled and log is not None:
-                log(f"the error stalls at {largest:.2g}")
+            if not met and stalled:
+                LOG.warning(
+                    "the grid's error stalls at %.2g%%, above the tolerance %.2g%%",
+                    100 * largest,
+                    100 * tolerance,
+                )
             return Placed(axes, tables, errors, iteration)
         refined = dict(axes)
         for a in todo:
@@ -443,8 +461,13 @@ def place(
             refined[a] = _split_on(axes["Z"], parts, source_Z) if a == "Z" else split(axes[a], parts)
         over = _over(manifolds, refined, memory_limit)
         if over is not None:
-            if log is not None:
-                log(f"the next grid, {over}: the error stays at {largest:.2g}, {_where(axes, errors)}")
+            LOG.warning(
+                "the grid stops: the next one, %s; the error stays at %.2g%%, above the tolerance %.2g%%, %s",
+                over,
+                100 * largest,
+                100 * tolerance,
+                _where(axes, errors),
+            )
             return Placed(axes, tables, errors, iteration)
         axes = refined
     raise ValueError(
@@ -679,7 +702,6 @@ def build(
     grids: Mapping[str, Grid] | None = None,
     tolerance: float = 1e-2,
     controlled: Collection[str] | None = None,
-    log: Callable[[str], None] | None = None,
     start: Mapping[str, Array] | None = None,
     memory_limit: float = MEMORY_LIMIT,
     monotone: bool = True,
@@ -747,9 +769,7 @@ def build(
             raise ValueError(f"the table's grid, {over}: coarser table.grids or a larger table.memory_limit")
         placed = Placed(fixed, *measure(manifolds, fixed, controlling), 0)
     else:
-        placed = place(
-            manifolds, Z_st, tolerance, controlling, fixed, log=log, start=start, memory_limit=memory_limit
-        )
+        placed = place(manifolds, Z_st, tolerance, controlling, fixed, start=start, memory_limit=memory_limit)
     Z, SZ, LAMBDA = (placed.axes[a] for a in AXES)
     lead: tuple[str, ...] = ("P",) if len(pressures) > 1 else ()
     n_P, n_H = len(pressures), len(groups) // len(pressures)

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
+import re
 import shutil
 from pathlib import Path
 
@@ -12,6 +15,7 @@ import numpy as np
 import pytest
 
 from chemtab import api
+from chemtab._console import WIDTH
 from chemtab.cli import main
 from chemtab.config import PRESETS, ConfigError, parse
 from chemtab.io import mallard
@@ -80,19 +84,22 @@ def test_init_writes_and_refuses_to_overwrite(tmp_path: Path, capsys: pytest.Cap
 
 
 @pytest.fixture(scope="module")
-def run_h2(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, api.Result]:
+def run_h2(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, api.Result, str]:
+    """The small h2-air table, its result, and what chemtab run printed."""
     d = tmp_path_factory.mktemp("run")
     config = d / "c.toml"
     config.write_text(SMALL)
     out = d / "h2.h5"
-    assert main(["run", str(config), "-o", str(out)]) == 0
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        assert main(["run", str(config), "-o", str(out)]) == 0
     result, problems = api.run(parse(SMALL), d / "again.h5")
     assert problems == []
-    return out, result
+    return out, result, printed.getvalue()
 
 
-def test_run_writes_a_valid_table_with_its_provenance(run_h2: tuple[Path, api.Result]) -> None:
-    out, _ = run_h2
+def test_run_writes_a_valid_table_with_its_provenance(run_h2: tuple[Path, api.Result, str]) -> None:
+    out, _, _ = run_h2
     assert mallard.check(out) == []
     table = mallard.read(out)
     assert table.provenance.input == SMALL and table.provenance.generator == "chemtab"
@@ -105,6 +112,74 @@ def test_run_writes_a_valid_table_with_its_provenance(run_h2: tuple[Path, api.Re
     assert main(["info", str(out)]) == 0
 
 
+SECTION = re.compile(r"^== (\S.*?) =+(?: (\S.*))?$")
+DURATION = r"(?:\d+(?:\.\d+)? m?s|\d+m \d\ds|\d+h \d\dm)"
+STATE = re.compile(rf"^ +(\d+)  (burning|unstable|extinguished) +(\S+) +(\S+) +(\d+|-) +({DURATION})$")
+GRID = re.compile(r"^ +(\d+) +(\d+) +(\d+) +(\d+) +[\d.]+ [KMG]?i?B +([\d.]+)% +(\w+)$")
+
+
+def _sections(text: str) -> dict[str, list[str]]:
+    """The lines under each section header, which spans the width; the banner under ""."""
+    sections: dict[str, list[str]] = {"": []}
+    title = ""
+    for line in text.splitlines():
+        m = SECTION.match(line)
+        if m:
+            assert len(line) == WIDTH, line
+            title = m.group(1)
+            sections[title] = []
+        else:
+            sections[title].append(line)
+    return sections
+
+
+def test_run_prints_sections_and_progress_rows_that_parse(run_h2: tuple[Path, api.Result, str]) -> None:
+    out, result, printed = run_h2
+    sections = _sections(printed)
+    assert list(sections) == [
+        "",
+        "Case",
+        "S-curve",
+        "Off-table states",
+        "Grid",
+        "Table",
+        "Off-table check",
+        "Summary",
+    ]
+    assert sections[""][0].startswith("chemtab ") and sections[""][1].split()[:2] == [
+        "Input",
+        str(out.parent / "c.toml"),
+    ]
+    states = [STATE.match(line) for line in sections["S-curve"] if STATE.match(line)]
+    assert [int(m.group(1)) for m in states] == list(range(1, len(states) + 1))
+    assert {m.group(2) for m in states} == {"burning", "unstable", "extinguished"}
+    T = np.array([float(m.group(4)) for m in states])
+    chi = np.array([float(m.group(3)) for m in states])
+    assert np.all(chi > 0) and np.all((T >= 299) & (T < 3000))
+    assert any(STATE.match(line) for line in sections["Off-table states"])
+    grid = [GRID.match(line) for line in sections["Grid"] if GRID.match(line)]
+    assert grid and int(grid[-1].group(2)) == len(result.table.axes["Z"].nodes)
+    summary = "\n".join(sections["Summary"])
+    assert f"  Table              {out}" in summary and re.search(rf"  total +{DURATION} +100\.0%", summary)
+    assert (
+        printed.rstrip().splitlines()[-1] == f"wrote {out}; it passes every check of Mallard's table format"
+    )
+
+
+def test_check_and_info_print_the_same_sections(
+    run_h2: tuple[Path, api.Result, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = run_h2[0]
+    assert main(["check", str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert list(_sections(printed)) == ["", "Check"] and printed.rstrip().endswith("1 of 1 valid")
+    assert main(["info", str(out)]) == 0
+    sections = _sections(capsys.readouterr().out)
+    assert list(sections) == ["", "Table", "Axes", "Fields", "Provenance"]
+    axes = [line.split() for line in sections["Axes"][1:] if line.strip()]
+    assert [row[:2] for row in axes] == [[a, str(len(ax.nodes))] for a, ax in run_h2[1].table.axes.items()]
+
+
 def test_all_species_are_stored_and_only_the_progress_variable_s_control_the_grid() -> None:
     result = api.build(parse(SMALL.replace('species = ["OH", "H2O"]', 'species = "all"')))
     assert result.table.species == ct.Solution("h2o2.yaml").species_names
@@ -112,10 +187,10 @@ def test_all_species_are_stored_and_only_the_progress_variable_s_control_the_gri
     assert species == ["Y_H2O"] and "T0" in result.report.controlled
 
 
-def test_table_spans_all_three_branches(run_h2: tuple[Path, api.Result]) -> None:
+def test_table_spans_all_three_branches(run_h2: tuple[Path, api.Result, str]) -> None:
     """The flamelets include the extinguished branch over the burning branch's chi_st range and past
     extinction, and LAMBDA = 0 of the laminar column is that branch's state: the streams mixed."""
-    out, result = run_h2
+    out, result, _ = run_h2
     report, table = result.report, result.table
     chi_ext, _ = api.extinction(result.states)
     chi_st, branch = report.labels["chi_st"], report.labels["branch"]
@@ -125,7 +200,7 @@ def test_table_spans_all_three_branches(run_h2: tuple[Path, api.Result]) -> None
     assert table.fields["T0"].values[:, 0, -1].max() > 1900.0
 
 
-def test_check_command_fails_on_a_bad_table(tmp_path: Path, run_h2: tuple[Path, api.Result]) -> None:
+def test_check_command_fails_on_a_bad_table(tmp_path: Path, run_h2: tuple[Path, api.Result, str]) -> None:
     bad = tmp_path / "bad.h5"
     shutil.copy(run_h2[0], bad)
     with h5py.File(bad, "r+") as f:
@@ -134,9 +209,9 @@ def test_check_command_fails_on_a_bad_table(tmp_path: Path, run_h2: tuple[Path, 
 
 
 def test_off_table_check_passes_the_table_and_fails_a_coarse_one(
-    tmp_path: Path, run_h2: tuple[Path, api.Result]
+    tmp_path: Path, run_h2: tuple[Path, api.Result, str]
 ) -> None:
-    out, result = run_h2
+    out, result, _ = run_h2
     off = result.off_table
     assert off.passed and off.error > 0
     assert np.all(np.abs(result.states.labels["chi_st"] / off.labels["chi_st"] - 1) > 1e-6)

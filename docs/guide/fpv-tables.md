@@ -16,33 +16,92 @@ chemtab check h2_fpv.h5        # every check of Mallard's table format
 ```
 
 `chemtab init ch4-air` writes a methane flame with the bundled FFCM-2 instead. `run` reports the
-three branches of the S-curve, the extinction point, the remap and the checks:
+flamelets as it solves them, the three branches of the S-curve and the extinction point, the grid,
+the remap, the checks and the time each phase took (the rows of each flamelet are cut short here):
 
 ```text
-solving the S-curve on 201 nodes in Z with h2o2.yaml
-  flamelet store h2_fpv.flamelets.h5
-  grid 1: Z 17, SZ 9, LAMBDA 17 nodes, largest error 0.21 (Y_OH)
-  grid 2: Z 53, SZ 21, LAMBDA 49 nodes, largest error 0.03 (E0)
-  grid 3: Z 86, SZ 27, LAMBDA 81 nodes, largest error 0.02 (E0)
-  grid 4: Z 93, SZ 30, LAMBDA 87 nodes, largest error 0.012 (E0)
-  grid 5: Z 93, SZ 31, LAMBDA 88 nodes, largest error 0.0092 (E0)
-  off-table error 0.76% at chi_st = 86.22, branch = 0: placing again at tolerance 0.00528
-  grid 1: Z 93, SZ 31, LAMBDA 88 nodes, largest error 0.0092 (E0)
-  grid 2: Z 131, SZ 46, LAMBDA 152 nodes, largest error 0.006 (GAMMA0)
-  grid 3: Z 139, SZ 46, LAMBDA 156 nodes, largest error 0.0043 (GAMMA0)
-  peak memory 0.28 GiB
+chemtab 0.1.0
+  Input              chemtab.toml
+  Mechanism          h2o2.yaml: 10 species, 29 reactions
+
+== Case ====================================================================================
+  Model              fpv, on Z, SZ, LAMBDA
+  Source             counterflow_zspace: the S-curve on 201 nodes in Z
+  Pressure           101325 Pa
+  Fuel               H2 0.5, N2 0.5; 300 K
+  Oxidizer           O2 0.21, N2 0.79; 300 K
+  Progress variable  H2O
+  Species            OH, H2O
+  Grid               placed to the tolerance 1%, within 8 GiB
+  Precision          float64
+  Output             h2_fpv.h5
+  Flamelet store     h2_fpv.flamelets.h5
+
+== S-curve =================================================================================
+      #  branch            chi_st     T_max  iter    elapsed
+                              1/s         K
+      1  burning       1.1052e-02    2014.9     3     683 ms
+      2  burning       1.2840e-02    2014.0     3     713 ms
+  ...
+    153  extinguished  6.0471e+03     300.0     1     5.93 s
+    154  extinguished  9.9699e+03     300.0     1     5.95 s
+
   burning      branch:   50 flamelets, chi_st 0.01 to 2754 1/s
   unstable     branch:   75 flamelets, chi_st 0.006296 to 2755 1/s
   extinguished branch:   31 flamelets, chi_st 0.01 to 9970 1/s
   extinction at chi_st = 2754.7 1/s, T_max = 1243.1 K
-  every flamelet kept; C adjusted to rise along the S-curve in 3201 of 6394 columns, by at most 0.2% of the range of C
-  interpolation error, the largest relative to each field's range:
-    GAMMA0 0.0043, E0 0.004, KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0021
-    OMEGA_C 0.002, HRR 0.0018, CP 0.0017, RHO0 0.0017, R 0.00068, C_MAX 0.00062
-    Y_H2O 0.00062, C_MIN 0
-  not controlling the grid's placement:
-    T_A 0.92, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.0056
-  off-table state at chi_st = 1.08, branch = 1: T0 within 0.34% of its peak, within 0.5%
+
+== Off-table states ========================================================================
+      #  branch            chi_st     T_max  iter    elapsed
+                              1/s         K
+      1  burning       1.0513e-02    2015.2     -    12.7 ms
+      2  burning       1.1912e-02    2014.5     -    25.7 ms
+  ...
+    122  unstable      1.3325e-02     903.1     -     2.46 s
+    123  unstable      8.0839e-03     887.3     -     2.48 s
+
+== Grid ====================================================================================
+  iteration      Z     SZ  LAMBDA      memory    error  field
+          1     17      9      17     643 KiB      21%  Y_OH
+          2     56     21      49    7.34 MiB       3%  E0
+          3     88     27      81      19 MiB       2%  E0
+          4     94     30      87    23.6 MiB     1.2%  E0
+          5     94     31      88    24.6 MiB    0.92%  E0
+  >> off-table error 0.76% at chi_st = 86.22, branch = 0: placing the grid again at the
+     tolerance 0.53%
+          1     94     31      88    24.6 MiB    0.92%  E0
+          2    133     46     152    75.5 MiB     0.6%  GAMMA0
+          3    141     46     156    81.6 MiB    0.43%  GAMMA0
+
+== Table ===================================================================================
+  Nodes              141 Z x 46 SZ x 156 LAMBDA
+  Progress variable  every flamelet kept; C adjusted to rise along the S-curve
+                     in 3,287 of 6,486 columns, by at most 0.18% of the range of C
+  Largest error      0.43% (GAMMA0), within the tolerance 1%
+  Interpolation error, the largest relative to each field's range:
+    controlling      GAMMA0 0.0043, E0 0.004, KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0021
+                     OMEGA_C 0.002, HRR 0.0018, CP 0.0017, RHO0 0.0017, R 0.00068, C_MAX 0.00062
+                     Y_H2O 0.00062, C_MIN 0
+    not controlling  T_A 0.92, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.0056
+
+== Off-table check ================================================================== passed
+  worst state at chi_st = 52.3, branch = 0: T0 within 0.33% of its peak, within 0.5%
+
+== Summary ========================================================================== 39.6 s
+  Table              h2_fpv.h5, 124 MiB, float64
+  Largest error      0.43%, within the tolerance 1%
+  Off-table check    passed, T0 within 0.33% of its peak
+  Flamelet store     h2_fpv.flamelets.h5, 2.45 MiB
+  Peak memory        266 MiB
+
+  phase             wall time  of the total
+  states               6.00 s         15.1%
+  off-table states     2.48 s          6.3%
+  grid and table       30.9 s         78.0%
+  write                196 ms          0.5%
+  format check        20.5 ms          0.1%
+  total                39.6 s        100.0%
+
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 

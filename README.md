@@ -58,7 +58,8 @@ Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 </tr>
 </table>
 
-New to chemtab? The [tutorial](https://matthewbonanni.github.io/chemtab/tutorial/) builds the
+New to chemtab? [Get started](https://matthewbonanni.github.io/chemtab/getting-started/): the
+[methane tutorial](https://matthewbonanni.github.io/chemtab/getting-started/methane-table/) builds the
 default methane table step by step, and the
 [input reference](https://matthewbonanni.github.io/chemtab/input/) lists every key of the input file.
 

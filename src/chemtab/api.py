@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import hashlib
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
@@ -15,12 +14,13 @@ import cantera as ct
 import numpy as np
 from numpy.typing import NDArray
 
-from chemtab import fpi, fpv
+from chemtab import fpi, fpv, progress
 from chemtab.config import Config, ConfigError, GridInput
 from chemtab.grids import PARAMETERS, Grid
 from chemtab.io import mallard
 from chemtab.mechanism import mechanism_path
 from chemtab.models import COLUMNWISE, MODELS
+from chemtab.progress import Clock
 from chemtab.remap import plan
 from chemtab.solvers.counterflow_zspace import fold
 from chemtab.sources import Source
@@ -158,14 +158,13 @@ def grid(axis: str, given: GridInput, Z_st: float) -> Grid:
     return g
 
 
-def build(
-    config: Config, store: str | Path | None = None, log: Callable[[str], None] | None = None
-) -> Result:
+def build(config: Config, store: str | Path | None = None) -> Result:
     """Solve the source's states and build the model's table; only the store is written.
 
     With a store, the source reads its states from it when they are there, resumes them when they
-    were interrupted, and writes them as it solves; the table is the same as without a store. log,
-    if given, gets a line per iteration of the grid's placement.
+    were interrupted, and writes them as it solves; the table is the same as without a store. Its
+    progress is reported through logging (chemtab.progress): every state solved, every iteration of
+    the grid's placement, and each phase's time.
 
     The source's off-table states are solved once, and each pressure's are checked against its own
     S-curve, the one solved between pressures too, so that a fold of C is told apart there as at the
@@ -196,8 +195,11 @@ def build(
             raise ConfigError(f"table.species {unknown} are not in {config.mechanism}")
     prov = provenance(config)
     sources = [replace(config.source, pressure=p) for p in config.pressures or (config.source.pressure,)]
+    clock = Clock()
     solved = [s.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store)) for s in sources]
     states = solved[0] if len(solved) == 1 else at_pressures(solved)
+    progress.phase("states", clock(), states=states)
+    clock = Clock()
     Z_st = states.streams.Z_st if states.streams is not None else 0.5
     grids = {a: grid(a, g, Z_st) for a, g in config.grids.items()}
     columnwise = config.model in COLUMNWISE
@@ -215,6 +217,8 @@ def build(
         between = replace(config.source, pressure=float(np.exp(0.5 * (lnP[k] + lnP[k + 1]))))
         middle = between.solve(gas, config.mechanism, prov.mechanism_sha256, store and Path(store))
         checked.append((_unseen(between, middle, gas), middle))
+    progress.phase("off-table states", clock())
+    clock = Clock()
     tolerance = config.tolerance
     best: tuple[Table, fpv.Report, OffTable] | None = None
     start = None
@@ -228,7 +232,6 @@ def build(
             grids=grids,
             tolerance=tolerance,
             controlled=controlled,
-            log=log,
             start=start,
             memory_limit=config.memory_limit * 2**30,
             monotone=config.monotone_progress,
@@ -246,12 +249,14 @@ def build(
         if check.passed or check.labeled <= OFF_TABLE_TOLERANCE or stalled or len(grids) == 3:
             break
         tolerance *= max(0.25, 0.8 * OFF_TABLE_TOLERANCE / check.labeled)
-        if log is not None:
-            log(
-                f"off-table error {100 * check.error:.2f}% at "
-                + ", ".join(f"{k} = {v:.4g}" for k, v in check.labels.items())
-                + f": placing again at tolerance {tolerance:.3g}"
-            )
+        progress.report(
+            "note",
+            "off-table error %.2f%% at %s: placing the grid again at the tolerance %.2g%%",
+            100 * check.error,
+            ", ".join(f"{k} = {v:.4g}" for k, v in check.labels.items()),
+            100 * tolerance,
+        )
+    progress.phase("grid and table", clock())
     assert best is not None
     table, report, check = best
     if not check.within:
@@ -588,24 +593,20 @@ def extinction(states: StateSet) -> tuple[float, float]:
     return float(np.exp(lam)), T
 
 
-def run(
-    config: Config,
-    output: str | Path | None = None,
-    store: bool = True,
-    log: Callable[[str], None] | None = None,
-) -> tuple[Result, list[str]]:
+def run(config: Config, output: str | Path | None = None, store: bool = True) -> tuple[Result, list[str]]:
     """Build, write and check: the result and the check's problems (empty for a valid table).
 
-    The flamelets go to the store config.store names (store_path) unless store is False. log, if
-    given, also gets the peak resident memory of the process at the end.
+    The flamelets go to the store config.store names (store_path) unless store is False. Writing and
+    checking are reported as phases (chemtab.progress), as build's are.
     """
-    result = build(config, store_path(config, output) if store else None, log)
+    result = build(config, store_path(config, output) if store else None)
     path = Path(output or config.output)
+    clock = Clock()
     mallard.write(result.table, path, config.precision)
+    progress.phase("write", clock())
+    clock = Clock()
     problems = mallard.check(path)
-    peak = peak_memory()
-    if log is not None and peak is not None:
-        log(f"peak memory {peak / 2**30:.2f} GiB")
+    progress.phase("format check", clock())
     return result, problems
 
 

@@ -10,8 +10,6 @@ state k is level k of every flame, on the nodes of Z at the flames' Z.
 
 from __future__ import annotations
 
-import logging
-import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,12 +21,12 @@ from numpy.typing import NDArray
 
 from chemtab.config import ConfigError, Reader, count
 from chemtab.mechanism import Stream, StreamStates, mixture_fraction
+from chemtab.progress import Clock, report
 from chemtab.sources.cantera import CanteraSource, _restore
 from chemtab.states import StateSet, Streams, default_progress_variable, weight_vector
 
 Array = NDArray[np.float64]
 
-LOG = logging.getLogger(__name__)
 
 LIMIT = 1.01
 """After a flame fails, the continuation in phi bisects between the last flame that burns and the
@@ -192,14 +190,23 @@ class PremixedCanteraSource(CanteraSource):
         s = progress(w @ f.Y)
         return _Flame(f.to_array(), phi, Z, float(f.velocity[0]), delta, s, f.T.copy(), f.Y.copy())
 
-    def _solve(self, f: ct.FreeFlame, rise: float | None, auto: bool = False) -> bool:
+    def _solve(
+        self, f: ct.FreeFlame, rise: float | None, phi: float, stage: str, clock: Clock, auto: bool = False
+    ) -> bool:
         """Whether the flame converges and burns: at least min_flame_speed fast (any speed when rise
         is None), its burnt end at least LIT times rise hotter than its unburnt one."""
-        start = time.perf_counter()
         try:
             f.solve(loglevel=0, refine_grid=True, auto=auto)
         except ct.CanteraError:
-            LOG.info("flame failed to converge (%.0f s)", time.perf_counter() - start)
+            report(
+                "state",
+                "flame at phi %.4g failed to converge",
+                phi,
+                stage=stage,
+                phi=phi,
+                burns=False,
+                elapsed=clock(),
+            )
             return False
         lift = float(f.T[-1] - f.T[0])
         speed = float(f.velocity[0])
@@ -207,12 +214,19 @@ class PremixedCanteraSource(CanteraSource):
             ok = speed > 0.0 and lift > 0.0
         else:
             ok = speed >= self.min_flame_speed and lift > LIT * rise
-        LOG.info(
-            "flame %s: S_L = %.4g m/s, T_b = %.0f K (%.0f s)",
+        report(
+            "state",
+            "flame at phi %.4g %s: S_L = %.4g m/s, T_b = %.0f K",
+            phi,
             "burns" if ok else "rejected",
             speed,
             float(f.T[-1]),
-            time.perf_counter() - start,
+            stage=stage,
+            phi=phi,
+            SL=speed,
+            T_max=float(np.max(f.T)),
+            burns=bool(ok),
+            elapsed=clock(),
         )
         return bool(ok)
 
@@ -220,8 +234,9 @@ class PremixedCanteraSource(CanteraSource):
         """The flames from phi = 1 outward each way, in phi steps of phi_factor until one fails,
         then by bisection in ln phi between the last flame that burns and the first that fails,
         until they lie within LIMIT of each other; or until phi reaches phi_min or phi_max."""
+        clock = Clock()
         f = self._flame(gas, st, 1.0)
-        if not self._solve(f, None, auto=True):
+        if not self._solve(f, None, 1.0, "flames", clock, auto=True):
             raise RuntimeError("the stoichiometric free flame does not converge")
         first = self._record(st, f, 1.0, w)
         rise = float(first.T[-1] - first.T[0])
@@ -237,8 +252,7 @@ class PremixedCanteraSource(CanteraSource):
                 phi = float(np.exp(np.log(last.phi) + np.sign(np.log(bound)) * step))
                 phi = max(phi, bound) if bound < 1.0 else min(phi, bound)
                 f = self._flame(gas, st, phi, last.saved)
-                LOG.info("phi = %.4g", phi)
-                if self._solve(f, rise):
+                if self._solve(f, rise, phi, "flames", clock):
                     last = self._record(st, f, phi, w)
                     flames.append(last)
                 else:
@@ -296,13 +310,13 @@ class PremixedCanteraSource(CanteraSource):
         w = weight_vector(g, default_progress_variable(g))
         traced: list[_Flame] = self._traced["flames"]
         flames = list(traced)
+        clock = Clock()
         for a, b in zip(traced[:-1], traced[1:], strict=True):
             phi = float(np.sqrt(a.phi * b.phi))
-            LOG.info("off-table phi = %.4g", phi)
             f = self._flame(g, st, phi, a.saved)
-            if not self._solve(f, None):
+            if not self._solve(f, None, phi, "off-table", clock):
                 f = self._flame(g, st, phi, b.saved)
-                if not self._solve(f, None):
+                if not self._solve(f, None, phi, "off-table", clock):
                     raise ValueError(f"the off-table flame at phi = {phi:.4g} does not converge")
             flames.append(self._record(st, f, phi, w))
         flames.sort(key=lambda fl: fl.phi)

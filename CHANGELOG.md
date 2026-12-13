@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Structured output, in Mallard's style.** `chemtab run` prints a header (version, input,
+  mechanism), the case in aligned rows (source, axes, streams, progress variable, species, grid,
+  output), a row per flamelet as it is solved (branch, chi_st, T_max, Newton iterations, elapsed;
+  for premixed flames phi, S_L, T_max), a row per grid iteration (nodes, memory, error), the table,
+  the off-table check, and a summary: the table's size, error against the tolerance, peak memory
+  and a phase timing table. Warnings, such as a grid stopped by the memory limit, go to stderr as
+  `warning: ...`. `chemtab check` and `chemtab info` print the same sections.
+- `chemtab run -q` prints only warnings, errors and the result; `-v` adds the solvers' debug
+  messages.
+- The library reports its progress through Python `logging` (`chemtab.progress`) instead of a
+  `log` callback: `api.build`, `api.run`, `fpv.build` and `fpv.place` no longer take `log`.
+- Docs: the tutorials are part of Get started (Installation, 1. A first S-curve, 2. A methane
+  table), as on Mallard's site; `/tutorial/` redirects to the methane tutorial.
+
 ## 0.1.0
 
 The first release on PyPI: `uv tool install chemtab` or `pip install chemtab`.

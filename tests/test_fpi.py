@@ -73,7 +73,11 @@ def test_the_continuation_stops_within_LIMIT_of_each_limit(monkeypatch: pytest.M
         return phi
 
     monkeypatch.setattr(PremixedCanteraSource, "_flame", flame)
-    monkeypatch.setattr(PremixedCanteraSource, "_solve", lambda self, f, rise, auto=False: 0.63 <= f <= 1.57)
+    monkeypatch.setattr(
+        PremixedCanteraSource,
+        "_solve",
+        lambda self, f, rise, phi, stage, clock, auto=False: 0.63 <= f <= 1.57,
+    )
     monkeypatch.setattr(PremixedCanteraSource, "_record", lambda self, st, f, phi, w: _fake(phi))
     flames = source._flames(None, None, None)
     phi = np.array([fl.phi for fl in flames])
@@ -84,7 +88,9 @@ def test_the_continuation_stops_within_LIMIT_of_each_limit(monkeypatch: pytest.M
 def test_the_continuation_stops_at_phi_min_and_phi_max(monkeypatch: pytest.MonkeyPatch) -> None:
     source = parse(H2).source
     monkeypatch.setattr(PremixedCanteraSource, "_flame", lambda self, gas, st, phi, saved=None: phi)
-    monkeypatch.setattr(PremixedCanteraSource, "_solve", lambda self, f, rise, auto=False: True)
+    monkeypatch.setattr(
+        PremixedCanteraSource, "_solve", lambda self, f, rise, phi, stage, clock, auto=False: True
+    )
     monkeypatch.setattr(PremixedCanteraSource, "_record", lambda self, st, f, phi, w: _fake(phi))
     phi = [fl.phi for fl in source._flames(None, None, None)]
     assert phi[0] == source.phi_min and phi[-1] == source.phi_max

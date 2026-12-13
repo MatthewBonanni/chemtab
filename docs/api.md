@@ -4,6 +4,8 @@
 
 ::: chemtab.api
 
+::: chemtab.progress
+
 ::: chemtab.config
 
 ::: chemtab.cli

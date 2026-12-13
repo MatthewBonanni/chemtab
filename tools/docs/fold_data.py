@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -115,6 +116,7 @@ def main() -> None:
     parser.add_argument("--slope", type=float)
     parser.add_argument("--memory-limit", type=float, help="table.memory_limit (GiB)")
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.slope is not None:
         remap.SLOPE = args.slope
     cfg = parse(config(args.case))
@@ -122,7 +124,7 @@ def main() -> None:
         cfg = replace(cfg, memory_limit=args.memory_limit)
     gas = ct.Solution(str(api.mechanism_file(cfg.mechanism)))
     start = time.time()
-    result = api.build(cfg, args.store, log=print)
+    result = api.build(cfg, args.store)
     built = time.time() - start
     states, table = result.states, result.table
     sources = [replace(cfg.source, pressure=p) for p in cfg.pressures or (cfg.source.pressure,)]
