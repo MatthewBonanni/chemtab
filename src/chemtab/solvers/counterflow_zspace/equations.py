@@ -44,7 +44,7 @@ def z_grid(n: int, Z_st: float, *, clustering: float = 8.0) -> Array:
     width = np.where(s < Z_st, Z_st, 2.0 * Z_st * (1.0 - Z_st) + Z_st) * 0.6
     density = 1.0 + clustering * np.exp(-0.5 * ((s - Z_st) / width) ** 2)
     cumulative = np.concatenate([[0.0], np.cumsum(0.5 * (density[1:] + density[:-1]) * np.diff(s))])
-    Z = np.interp(np.linspace(0.0, cumulative[-1], n), cumulative, s)
+    Z: Array = np.interp(np.linspace(0.0, cumulative[-1], n), cumulative, s)
     Z[0], Z[-1] = 0.0, 1.0
     return Z
 
