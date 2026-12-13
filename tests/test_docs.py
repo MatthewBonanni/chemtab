@@ -65,6 +65,11 @@ def test_api_reference_lists_every_module() -> None:
     assert missing == []
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 11),
+    reason="mkdocstrings and the last pymdown-extensions for Python 3.10 (12.3) are incompatible; "
+    "the site is built on the newest Python",
+)
 def test_site_builds_strict(tmp_path: Path) -> None:
     run = subprocess.run(
         [sys.executable, "-m", "mkdocs", "build", "--strict", "--site-dir", str(tmp_path / "site")],
