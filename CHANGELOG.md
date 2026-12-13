@@ -15,6 +15,12 @@
   available memory within the cgroup's limit, macOS's free, inactive and speculative pages)
   instead of a fixed 8 GiB. `run` shows the limit, and the warning when the grid stops before it
   says what to change.
+- **The default `ch4-air` table builds in about 2 minutes instead of 4**, the same table bit for bit.
+  The grid's placement keeps each (Z, SZ)'s beta-PDF weights and remap plan from one grid to the
+  next, follows each block's remap indices for every field, and computes the shift of a moving
+  front only where it can change an interval's side of a third of the tolerance or a field's
+  largest error: grid and table take 47 s instead of 2m29s. `counterflow_zspace` solves the
+  off-table flamelets in up to 4 processes (11 s instead of 34 s), the same flamelets.
 - Installation instructions use uv throughout (`uv tool install`, `uv pip install`); pip is no longer offered.
 - **Structured output, in Mallard's style.** `chemtab run` prints a header (version, input,
   mechanism), the case in aligned rows (source, axes, streams, progress variable, species, grid,
