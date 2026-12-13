@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
+import os
+import time
+from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, ClassVar
@@ -186,13 +191,16 @@ class CounterflowZspaceSource:
         tabulated = (BURNING,) if heat_loss else (BURNING, UNSTABLE)
         T, Y, lams, branches = [], [], [], []
         clock = Clock()
-        for a in range(len(states) - 1):
-            b = a + 1
-            if branch[a] != branch[b] or branch[a] not in tabulated:
-                continue
-            lam = 0.5 * float(np.log(chi[a]) + np.log(chi[b]))
-            guess = 0.5 * (states.Y[a, 1:-1] + states.Y[b, 1:-1])
-            y, _ = solve_fixed(problem.op, guess, lam, self.continuation())
+        pairs = [a for a in range(len(states) - 1) if branch[a] == branch[a + 1] and branch[a] in tabulated]
+        jobs = [
+            (
+                0.5 * float(np.log(chi[a]) + np.log(chi[a + 1])),
+                0.5 * (states.Y[a, 1:-1] + states.Y[a + 1, 1:-1]),
+            )
+            for a in pairs
+        ]
+        solved = _solve_each(self, gas, heat_loss, problem, jobs)
+        for a, (lam, _), y in zip(pairs, jobs, solved, strict=True):
             T.append(problem.temperature(y))
             name = BRANCH_NAMES[int(branch[a])]
             report(
@@ -244,3 +252,58 @@ def physical(Y: NDArray[np.float64]) -> NDArray[np.float64]:
     are within its tolerance of that, slightly negative where nothing pushes them back up."""
     Y = np.maximum(Y, 0.0)
     return np.asarray(Y / Y.sum(axis=1, keepdims=True))
+
+
+WORKERS = 4
+"""The most processes that solve the off-table flamelets at once."""
+SPAWN = 2.0
+"""About the seconds a worker process takes to start (Python, NumPy and Cantera imported): the
+off-table flamelets are solved in parallel only when the rest would take longer than that per worker."""
+
+_problem: CounterflowZspaceProblem | None = None
+_settings: ContinuationSettings | None = None
+
+
+def _workers() -> int:
+    affinity = getattr(os, "sched_getaffinity", None)
+    cpus = len(affinity(0)) if affinity is not None else (os.cpu_count() or 1)
+    return max(1, min(WORKERS, cpus))
+
+
+def _start(source: CounterflowZspaceSource, mechanism: str, phase: str, heat_loss: float) -> None:
+    global _problem, _settings
+    _problem = source.problem(ct.Solution(mechanism, phase), heat_loss)
+    _settings = source.continuation()
+
+
+def _solve(job: tuple[float, Array]) -> Array:
+    assert _problem is not None
+    lam, guess = job
+    y, _ = solve_fixed(_problem.op, guess, lam, _settings)
+    return y
+
+
+def _solve_each(
+    source: CounterflowZspaceSource,
+    gas: ct.Solution,
+    heat_loss: float,
+    problem: CounterflowZspaceProblem,
+    jobs: list[tuple[float, Array]],
+) -> Iterator[Array]:
+    """Each job (lambda, guess) solved at fixed lambda (solve_fixed), in order: the first here, and
+    the rest in up to WORKERS processes when they would take longer than starting them, each worker
+    solving its own copy of the problem from the mechanism's file (not for a mechanism from a
+    string). Every flamelet is solved from its own guess, so the result is the same either way."""
+    if not jobs:
+        return
+    start = time.perf_counter()
+    yield solve_fixed(problem.op, jobs[0][1], jobs[0][0], source.continuation())[0]
+    took, rest, n = time.perf_counter() - start, jobs[1:], _workers()
+    if n > 1 and len(rest) > n and took * len(rest) / n > SPAWN and not gas.source.startswith("<"):
+        context = multiprocessing.get_context("spawn")
+        initial = (source, gas.source, gas.name, heat_loss)
+        with ProcessPoolExecutor(n, mp_context=context, initializer=_start, initargs=initial) as pool:
+            yield from pool.map(_solve, rest)
+        return
+    for lam, guess in rest:
+        yield solve_fixed(problem.op, guess, lam, source.continuation())[0]

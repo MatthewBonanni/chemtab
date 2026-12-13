@@ -18,26 +18,32 @@ def beta_weights(z: Array, mean: float, sz: float) -> Array:
     and means at 0 or 1, are deltas at z = 0 and z = 1 with weights 1 - mean and mean. Both
     segment integrals are nonnegative; they are clipped at zero against cancellation.
     """
-    z = np.asarray(z, dtype=float)
-    w = np.zeros_like(z)
-    if sz <= 0.0:
-        i = int(np.clip(np.searchsorted(z, mean, side="right") - 1, 0, len(z) - 2))
-        t = (mean - z[i]) / (z[i + 1] - z[i])
-        w[i], w[i + 1] = 1.0 - t, t
-        return w
-    if mean <= 0.0 or mean >= 1.0 or sz >= 1.0:
-        w[0], w[-1] = 1.0 - mean, mean
-        return w
-    a = mean * (1.0 / sz - 1.0)
-    b = (1.0 - mean) * (1.0 / sz - 1.0)
-    F = betainc(a, b, z)
-    G = mean * betainc(a + 1.0, b, z)
-    dF, dG, h = np.diff(F), np.diff(G), np.diff(z)
-    w[:-1] += np.maximum(z[1:] * dF - dG, 0.0) / h
-    w[1:] += np.maximum(dG - z[:-1] * dF, 0.0) / h
-    return w
+    return np.asarray(beta_matrix(z, np.array([mean], dtype=float), sz)[0], dtype=float)
 
 
 def beta_matrix(z: Array, means: Array, sz: float) -> Array:
     """beta_weights for every mean: (len(means), len(z))."""
-    return np.array([beta_weights(z, float(m), sz) for m in means])
+    z = np.asarray(z, dtype=float)
+    means = np.asarray(means, dtype=float)
+    w = np.zeros((len(means), len(z)))
+    rows = np.arange(len(means))
+    if sz <= 0.0:
+        i = np.clip(np.searchsorted(z, means, side="right") - 1, 0, len(z) - 2)
+        t = (means - z[i]) / (z[i + 1] - z[i])
+        w[rows, i], w[rows, i + 1] = 1.0 - t, t
+        return w
+    edge = (means <= 0.0) | (means >= 1.0) | (sz >= 1.0)
+    w[edge, 0], w[edge, -1] = 1.0 - means[edge], means[edge]
+    m = means[~edge][:, None]
+    if len(m) == 0:
+        return w
+    a = m * (1.0 / sz - 1.0)
+    b = (1.0 - m) * (1.0 / sz - 1.0)
+    F = betainc(a, b, z)
+    G = m * betainc(a + 1.0, b, z)
+    dF, dG, h = np.diff(F, axis=1), np.diff(G, axis=1), np.diff(z)
+    inner = np.zeros((len(m), len(z)))
+    inner[:, :-1] += np.maximum(z[1:] * dF - dG, 0.0) / h
+    inner[:, 1:] += np.maximum(dG - z[:-1] * dF, 0.0) / h
+    w[~edge] = inner
+    return w

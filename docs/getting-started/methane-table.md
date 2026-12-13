@@ -1,8 +1,8 @@
 # 2. A methane table
 
 This tutorial builds chemtab's default table, a flamelet/progress-variable (FPV) table of methane
-burning in air with the bundled FFCM-2 mechanism, and runs it in Mallard. It takes about 6 minutes
-on two cores. Every command and file below is tested as written.
+burning in air with the bundled FFCM-2 mechanism, and runs it in Mallard. It takes about 2 minutes.
+Every command and file below is tested as written.
 
 ## 1. Install
 
@@ -81,9 +81,9 @@ default half the memory available when the build starts.
 chemtab run chemtab.toml
 ```
 
-It solves the S-curve (under 2 minutes on two cores), places the grid and builds the table (about
-4 minutes), writes it and checks it. The rows of the S-curve and off-table sections are cut short
-here:
+It solves the S-curve (about a minute), solves the off-table flamelets in up to 4 processes, places
+the grid and builds the table (under a minute), writes it and checks it. The rows of the S-curve
+and off-table sections are cut short here:
 
 ```text
 chemtab 0.1.0
@@ -106,11 +106,11 @@ chemtab 0.1.0
 == S-curve =================================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.1049e-02    2199.3     3     19.5 s
-      2  burning       1.2832e-02    2195.8     3     20.1 s
+      1  burning       1.1049e-02    2199.3     3     13.2 s
+      2  burning       1.2832e-02    2195.8     3     13.6 s
   ...
-    139  extinguished  6.7177e+01     300.0     1     1m 37s
-    140  extinguished  1.1076e+02     300.0     1     1m 38s
+    139  extinguished  6.7177e+01     300.0     1     1m 13s
+    140  extinguished  1.1076e+02     300.0     1     1m 13s
 
   burning      branch:   38 flamelets, chi_st 0.01 to 29.38 1/s
   unstable     branch:   82 flamelets, chi_st 0.009608 to 29.38 1/s
@@ -120,24 +120,24 @@ chemtab 0.1.0
 == Off-table states ========================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.0511e-02    2200.4     -     253 ms
-      2  burning       1.1907e-02    2197.6     -     649 ms
+      1  burning       1.0511e-02    2200.4     -     193 ms
+      2  burning       1.1907e-02    2197.6     -     1.95 s
   ...
-    117  unstable      1.1828e-02    1165.7     -     45.8 s
-    118  unstable      1.0297e-02    1157.3     -     46.1 s
+    117  unstable      1.1828e-02    1165.7     -     11.1 s
+    118  unstable      1.0297e-02    1157.3     -     11.2 s
 
 == Grid ====================================================================================
   iteration      Z     SZ  LAMBDA      memory    error  field
-          1     17      9      17     825 KiB      37%  HRR
-          2     59     28      60    21.1 MiB     6.5%  Y_CO
-          3     81     39     131    74.4 MiB     3.8%  Y_CO
-          4     97     45     247     160 MiB     2.7%  Y_CO
-          5    107     46     378     250 MiB     2.1%  Y_CO
-          6    110     47     504     338 MiB     1.6%  Y_CO
-          7    111     50     576     410 MiB     1.7%  Y_CO
-          8    114     51     625     456 MiB     1.4%  Y_CO
-          9    114     51     660     481 MiB     1.1%  Y_CO
-         10    115     51     675     492 MiB    0.93%  Y_CO
+          1     17      9      17    3.42 MiB      37%  HRR
+          2     59     28      60    52.6 MiB     6.5%  Y_CO
+          3     81     39     131     140 MiB     3.8%  Y_CO
+          4     97     45     247     261 MiB     2.7%  Y_CO
+          5    107     46     378     376 MiB     2.1%  Y_CO
+          6    110     47     504     483 MiB     1.6%  Y_CO
+          7    111     50     576     574 MiB     1.7%  Y_CO
+          8    114     51     625     633 MiB     1.4%  Y_CO
+          9    114     51     660     661 MiB     1.1%  Y_CO
+         10    115     51     675     676 MiB    0.93%  Y_CO
 
 == Table ===================================================================================
   Nodes              115 Z x 51 SZ x 675 LAMBDA
@@ -162,20 +162,20 @@ chemtab 0.1.0
     single-valuedness limit of FPV (docs/theory/tables.md#the-single-valuedness-limit); no
     grid fixes it, another progress variable may
 
-== Summary ========================================================================== 6m 04s
+== Summary ========================================================================== 2m 12s
   Table              ch4_fpv.h5, 574 MiB, float64
   Largest error      0.93%, within the tolerance 1%
   Off-table check    passed, T0 within 10.82% of its peak, at FPV_FOLD
   Flamelet store     ch4_fpv.flamelets.h5, 21 MiB
-  Peak memory        885 MiB
+  Peak memory        1.04 GiB
 
   phase             wall time  of the total
-  states               1m 38s         26.8%
-  off-table states     46.2 s         12.7%
-  grid and table       3m 38s         59.9%
-  write                1.34 s          0.4%
-  format check         117 ms          0.0%
-  total                6m 04s        100.0%
+  states               1m 13s         55.4%
+  off-table states     11.3 s          8.5%
+  grid and table       46.9 s         35.5%
+  write                299 ms          0.2%
+  format check        82.6 ms          0.1%
+  total                2m 12s        100.0%
 
 wrote ch4_fpv.h5; it passes every check of Mallard's table format
 ```

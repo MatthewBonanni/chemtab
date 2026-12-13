@@ -29,7 +29,7 @@ from chemtab.grids import Grid, split
 from chemtab.manifold import UNITS, state_fields
 from chemtab.pdf import beta_matrix
 from chemtab.progress import report
-from chemtab.remap import Columns, columns, none_moved, plan
+from chemtab.remap import Columns, Window, columns, none_moved, plan
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.states import StateSet
 from chemtab.system import memory_budget
@@ -103,12 +103,26 @@ class Manifold:
     fields: dict[str, Array]
     C: Array
     monotone: bool = True
+    _weights: dict[float, dict[float, Array]] = field(default_factory=dict, compare=False, repr=False)
+    _plans: dict[tuple[float, float], Any] = field(default_factory=dict, compare=False, repr=False)
 
     def evaluate(self, Z: Array, SZ: Array, LAMBDA: Array, positions: bool = False) -> Evaluation:
         """The manifold at the nodes (Z, SZ, LAMBDA): beta-PDF means, then the remap."""
-        W = np.stack([beta_matrix(self.Z, Z, float(s)) for s in SZ], axis=1)
+        W = np.stack([self._beta(Z, float(s)) for s in SZ], axis=1)
         T = _means(W, self.fields["T0"]) if "T0" in self.fields else None
-        return Evaluation(W, columns(_means(W, self.C), LAMBDA, self.monotone, T, positions))
+        keys = [(float(z), float(s)) for z in Z for s in SZ]
+        C = _means(W, self.C)
+        return Evaluation(W, columns(C, LAMBDA, self.monotone, T, positions, (self._plans, keys)))
+
+    def _beta(self, Z: Array, sz: float) -> Array:
+        """beta_matrix(self.Z, Z, sz), each row computed once for the manifold: the placement measures
+        mostly the same nodes from one grid to the next."""
+        known = self._weights.setdefault(sz, {})
+        keys = [float(z) for z in Z]
+        new = sorted({z for z in keys if z not in known})
+        if new:
+            known.update(zip(new, beta_matrix(self.Z, np.array(new), sz), strict=True))
+        return np.array([known[z] for z in keys]).reshape(len(keys), len(self.Z))
 
 
 def _means(W: Array, values: Array) -> Array:
@@ -200,8 +214,12 @@ def interpolation_error(
     oxidation of CO near a fold of C on the unstable branch, is blended by the multilinear lookup
     between two columns into one at a LAMBDA in between, and no grid of shared LAMBDA nodes follows
     a front that steepens without bound toward a fold. Elsewhere, and along LAMBDA within a column,
-    the error is the difference. place() passes its tolerance as width; 0 measures the difference
-    everywhere.
+    the error is the difference. The shift is no larger than the difference, so it is computed only
+    where the difference exceeds a third of width (relative to the field's range on the nodes
+    measured so far) or could be the field's largest error: elsewhere the difference stands in an
+    interval's error, which leaves every interval on the same side of a third of the tolerance, and
+    every field's largest error is exact. place() passes its tolerance as width; 0 measures the
+    difference everywhere.
     """
     Z, SZ, LAMBDA = (np.asarray(axes[a]) for a in AXES)
     names = ["C_MIN", "C_MAX", *manifold.fields]
@@ -221,14 +239,15 @@ def interpolation_error(
             interpolated = _refine(interpolated, axis)
         error = np.abs(interpolated - v)
         if band is not None:
-            least, most, steep = band
-            relieved = across & (most - least > steep)
-            np.subtract(least, interpolated, out=least)
-            np.subtract(interpolated, most, out=most)
-            np.maximum(least, most, out=least)
-            np.maximum(least, 0.0, out=least)
-            np.copyto(error, least, where=relieved)
-            del least, most, relieved
+            window, mean, steep = band
+            assert across is not None
+            shifted = across & (error > width / 3.0 * (high[name] - low[name]))
+            _shift(error, interpolated, window, mean, steep, np.flatnonzero(shifted))
+            exact = labeled & (shifted | ~across)
+            level = max(worst[name], float(np.max(error, where=exact, initial=0.0)))
+            _shift(
+                error, interpolated, window, mean, steep, np.flatnonzero(labeled & ~exact & (error > level))
+            )
         error = np.where(labeled, error, 0.0)
         worst[name] = max(worst[name], float(np.max(error)))
         if name not in along:
@@ -266,7 +285,7 @@ def interpolation_error(
             mean_fine = fine.mean(values)
             band = None
             if window is not None:
-                band = (*window.band(mean_fine), width * float(np.ptp(values)))
+                band = (window, mean_fine, width * float(np.ptp(values)))
             compare(name, coarse, fine.columns(mean_fine), i0, i1, labeled, band)
             largest, per = points.error(coarse, mean)
             worst[name] = max(worst[name], largest)
@@ -390,15 +409,20 @@ def _block(n_Z: int, block: int) -> int:
 
 def memory(manifolds: Sequence[Manifold], axes: Mapping[str, Array], block: int = 8) -> int:
     """An estimate of the build's peak memory on axes (bytes): each manifold's evaluation (its beta-PDF
-    weights and remap), held by the table and by the best table before it, and, for one manifold at a
-    time, the larger of four copies of one field, while it is written or looked up, and one block of
-    interpolation_error's midpoint grid with its remap, three copies of one field, and the window
-    and band of its fronts (about 120 bytes a node). It does not grow with the number of fields."""
+    weights and remap, with the indices every field follows), held by the table and by the best table
+    before it, the beta-PDF weights and remap plans the manifold keeps for every (Z, SZ) it was
+    evaluated at (about one and a half times the midpoint grid's), and, for one manifold at a time,
+    the larger of four copies of one field, while it is written or looked up, and one block of
+    interpolation_error's midpoint grid with its remap, three copies of one field, and the band of
+    its fronts (about 120 bytes a node). It does not grow with the number of fields."""
     n_Z, n_SZ, n_LAMBDA = (len(axes[a]) for a in AXES)
     nodes = n_Z * n_SZ * n_LAMBDA
     fine = (2 * _block(n_Z, block) + 1) * (2 * n_SZ - 1) * (2 * n_LAMBDA - 1)
-    transient = max(4 * 8 * nodes, fine * (2 * 4 + 8 + 3 * 8 + 120))
-    return sum(2 * (nodes * (2 * 4 + 8) + n_Z * n_SZ * len(m.Z) * 8) for m in manifolds) + transient
+    transient = max(4 * 8 * nodes, fine * (2 * 4 + 8 + 8 + 3 * 8 + 120))
+    columns = 3 * (2 * n_Z - 1) * (2 * n_SZ - 1) // 2
+    kept = sum(columns * (len(m.Z) * 8 + len(m.C) * 9 + 300) for m in manifolds)
+    held = sum(2 * (nodes * (2 * 4 + 8 + 8) + n_Z * n_SZ * len(m.Z) * 8) for m in manifolds)
+    return held + kept + transient
 
 
 def _over(manifolds: Sequence[Manifold], axes: Mapping[str, Array], limit: float) -> str | None:
@@ -569,6 +593,18 @@ def _clean(table: Columns, rows: slice) -> NDArray[np.bool_]:
         out[0], out[-1] = cells[0], cells[-1]
         clean = np.moveaxis(out, 0, axis)
     return clean
+
+
+def _shift(
+    error: Array, interpolated: Array, window: Window, mean: Array, steep: float, points: NDArray[Any]
+) -> None:
+    """At the points (flat indices) where the manifold's values mean change by more than steep within
+    the window, the error becomes the distance from the interpolated value to their band."""
+    least, most = window.band(mean, points)
+    relieved = most - least > steep
+    points, least, most = points[relieved], least[relieved], most[relieved]
+    looked_up = interpolated[np.unravel_index(points, interpolated.shape)]
+    error.reshape(-1)[points] = np.maximum(np.maximum(least - looked_up, looked_up - most), 0.0)
 
 
 def _refine(v: Array, axis: int) -> Array:
