@@ -2,16 +2,21 @@
 
 ## Install
 
-chemtab needs Python 3.10 or newer. Install it into a [uv](https://docs.astral.sh/uv/)
-environment:
+chemtab needs Python 3.10 or newer. Install the `chemtab` command with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv venv
-uv pip install "chemtab @ git+https://github.com/MatthewBonanni/chemtab"
+uv tool install chemtab
+```
+
+or install the package with pip, into an environment of your own, to use it from Python too:
+
+```bash
+pip install chemtab
 ```
 
 This brings Cantera, NumPy, SciPy and h5py. For the figures in these pages, add Matplotlib with
-`uv pip install matplotlib`.
+`pip install "chemtab[plot]"`. The development version installs from GitHub:
+`pip install "chemtab @ git+https://github.com/MatthewBonanni/chemtab"`.
 
 ## A first S-curve
 
@@ -39,7 +44,7 @@ lam, T_ext = fold_from_points(curve.points, T_max)
 print(f"extinction: chi_st = {np.exp(lam):.0f} 1/s, T_max = {T_ext:.0f} K")
 ```
 
-Saved as `first.py` and run with `uv run python first.py`, it prints in a few seconds:
+Saved as `first.py` and run with `python first.py` (in the environment chemtab is installed in), it prints in a few seconds:
 
 ```text
 branch 0  chi_st       0.01 1/s  T_max  2015.8 K
@@ -75,8 +80,8 @@ The `chemtab` command builds an FPV table for Mallard from a TOML input file. `i
 preset, the same hydrogen flame on 201 nodes:
 
 ```bash
-uv run chemtab init h2-air     # writes chemtab.toml
-uv run chemtab run chemtab.toml
+chemtab init h2-air     # writes chemtab.toml
+chemtab run chemtab.toml
 ```
 
 In about ten seconds it solves the S-curve, builds the table and checks it:

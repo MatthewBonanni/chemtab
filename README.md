@@ -38,19 +38,19 @@ Every source runs with any Cantera mechanism.
 | `fpi` | no | no | no | yes |
 
 Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
-[`docs/`](docs/index.md).
+[`docs/`](https://github.com/MatthewBonanni/chemtab/tree/main/docs).
 
 ## What it makes
 
 <p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-hero-dark.svg"><img src="docs/images/readme-hero-light.svg" alt="A dozen methane flamelets, their path through the stored (Z, Lambda) table, and through the (Z, C) plane it is looked up in" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MatthewBonanni/chemtab/main/docs/images/readme-hero-dark.svg"><img src="https://raw.githubusercontent.com/MatthewBonanni/chemtab/main/docs/images/readme-hero-light.svg" alt="A dozen methane flamelets, their path through the stored (Z, Lambda) table, and through the (Z, C) plane it is looked up in" width="100%"></picture>
 </p>
 <p align="center"><sub>A dozen methane flamelets (FFCM-2), each colored by its Λ at Z<sub>st</sub>, traced into the table's stored (Z̃, Λ) rectangle and the (Z̃, C̃) plane a solver looks it up in (<a href="https://matthewbonanni.github.io/chemtab/guide/fpv-tables/#what-the-table-holds">FPV tables</a>).</sub></p>
 
 <table>
 <tr>
-<td width="50%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-s-curve-dark.svg"><img src="docs/images/readme-s-curve-light.svg" alt="The S-curve of the ch4-air preset with three of its flamelets"></picture></td>
-<td width="50%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme-variance-dark.svg"><img src="docs/images/readme-variance-light.svg" alt="T0 at Lambda = 1 against Z for growing S_Z, over the beta PDF"></picture></td>
+<td width="50%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MatthewBonanni/chemtab/main/docs/images/readme-s-curve-dark.svg"><img src="https://raw.githubusercontent.com/MatthewBonanni/chemtab/main/docs/images/readme-s-curve-light.svg" alt="The S-curve of the ch4-air preset with three of its flamelets"></picture></td>
+<td width="50%" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MatthewBonanni/chemtab/main/docs/images/readme-variance-dark.svg"><img src="https://raw.githubusercontent.com/MatthewBonanni/chemtab/main/docs/images/readme-variance-light.svg" alt="T0 at Lambda = 1 against Z for growing S_Z, over the beta PDF"></picture></td>
 </tr>
 <tr>
 <td align="center"><sub>Every branch of the S-curve, solved by arc-length continuation (<a href="https://matthewbonanni.github.io/chemtab/theory/flamelets/">Theory</a>).</sub></td>
@@ -60,16 +60,25 @@ Documentation: <https://matthewbonanni.github.io/chemtab/>, built from
 
 ## Install
 
+chemtab needs Python 3.10 or newer. As a command-line tool, with [uv](https://docs.astral.sh/uv/):
+
 ```bash
-uv venv
-uv pip install "chemtab @ git+https://github.com/MatthewBonanni/chemtab"
+uv tool install chemtab
 ```
+
+or with pip, into an environment of your own:
+
+```bash
+pip install chemtab
+```
+
+`pip install "chemtab[plot]"` adds Matplotlib for the figures of the documentation's examples.
 
 ## A first table
 
 ```bash
-uv run chemtab init h2-air         # writes chemtab.toml, a diluted hydrogen flame in air
-uv run chemtab run chemtab.toml    # solves the S-curve, writes and checks h2_fpv.h5
+chemtab init h2-air         # writes chemtab.toml, a diluted hydrogen flame in air
+chemtab run chemtab.toml    # solves the S-curve, writes and checks h2_fpv.h5
 ```
 
 ## Development
@@ -90,4 +99,4 @@ counterflow flames.
 
 ## License
 
-Apache License 2.0; see [LICENSE](LICENSE).
+Apache License 2.0; see [LICENSE](https://github.com/MatthewBonanni/chemtab/blob/main/LICENSE).

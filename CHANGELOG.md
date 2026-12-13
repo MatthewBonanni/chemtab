@@ -1,0 +1,58 @@
+# Changelog
+
+## 0.1.0
+
+The first release on PyPI: `uv tool install chemtab` or `pip install chemtab`.
+
+chemtab builds chemistry tables for CFD in [Mallard](https://github.com/MatthewBonanni/mallard)'s
+table format from a TOML input file: `chemtab init` writes an input, `chemtab run` solves the
+states, builds the table, writes it and checks it, and `chemtab check` and `chemtab info` inspect
+tables. Everything is also available from Python (`chemtab.api`).
+
+**Models** (`table.model`):
+
+- `fpv`: flamelet/progress-variable tables on Z, S_Z and Λ, with beta presumed
+  PDFs in Z. Every flamelet of the S-curve is kept; where the progress variable folds back, it
+  is adjusted to rise along the S-curve.
+- `fpv-h`: FPV with prescribed heat loss, on a normalized-enthalpy axis.
+- `fpi`: flame-prolongation of ILDM from premixed flames, on FPV's axes.
+- An optional pressure axis: a list of pressures solves the source at each.
+
+**Sources** (`source.type`):
+
+- `counterflow_zspace`: chemtab's steady flamelet solver in mixture-fraction space, tracing the
+  burning, unstable and extinguished branches by arc-length continuation.
+- `counterflow_cantera`: Cantera's counterflow diffusion flames along the same branches, with
+  unity-Lewis, mixture-averaged or multicomponent transport.
+- `precomputed`: flamelets from chemtab's store, FlameMaster, Cantera, CSV or HDF5 files.
+- `premixed_cantera`: Cantera's free premixed flames over the equivalence ratio, to the
+  flammability limits.
+
+**Tables**: error-controlled grids placed to a tolerance on every field, within a memory limit, or
+fixed grids; float64 or float32 fields; Saghafian's thermodynamics, transport, the source of the
+progress variable, the heat release rate and any species; the input file and the versions of
+everything that made the table recorded in it. Every run reports each field's interpolation error
+and an off-table check against flamelets the table was not built from. A resumable flamelet store
+makes reruns and interrupted runs cheap.
+
+**Mechanisms**: FFCM-2 is bundled (methane and C0-C4 fuels); any Cantera mechanism works.
+
+### Known limitations
+
+- `counterflow_cantera` on methane (FFCM-2): the off-table check fails
+  ([#89](https://github.com/MatthewBonanni/chemtab/issues/89)), the unstable branch stops early
+  near χ_st = 0.47 1/s ([#91](https://github.com/MatthewBonanni/chemtab/issues/91)), and
+  its off-table flames take about 15 times as long as traced ones, so the build takes about 10 h
+  ([#90](https://github.com/MatthewBonanni/chemtab/issues/90)). The `ch4-air` preset uses
+  `counterflow_zspace` and is not affected.
+- Pressure axis: methane tables over 0.5-4 atm miss the in-between pressure by up to 3.35% where
+  the progress variable labels the states, so they fail the off-table check there
+  ([#85](https://github.com/MatthewBonanni/chemtab/issues/85), following
+  [#81](https://github.com/MatthewBonanni/chemtab/issues/81)).
+- Mallard reads `fpv` and `fpi` tables but not yet heat-loss tables, which chemtab still tags
+  `fpv-h`; `fpi` flame speeds are about 1% fast from coarsely refined premixed flames
+  ([#92](https://github.com/MatthewBonanni/chemtab/issues/92)).
+- Steady flamelets only: no unsteady flamelets, radiation or zero-dimensional sources yet
+  ([#60](https://github.com/MatthewBonanni/chemtab/issues/60),
+  [#50](https://github.com/MatthewBonanni/chemtab/issues/50),
+  [#61](https://github.com/MatthewBonanni/chemtab/issues/61)).

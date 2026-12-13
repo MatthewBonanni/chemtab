@@ -4,12 +4,29 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chemtab"
-version = "0.0.1"
+version = "0.1.0"
 description = "Chemistry tables for CFD: flamelet sources, presumed PDFs and Mallard's table format"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
+authors = [{ name = "Matthew Bonanni", email = "mbonanni001@gmail.com" }]
+keywords = ["combustion", "CFD", "flamelet", "FPV", "FPI", "tabulated chemistry", "Cantera"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Typing :: Typed",
+]
 dependencies = [
     "cantera>=3.1",
     "numpy",
@@ -27,7 +44,13 @@ docs = ["mkdocs==1.6.1", "mkdocs-material==9.7.7", "mkdocstrings[python]>=0.27"]
 dev = ["pytest", "ruff", "mypy", "matplotlib", "chemtab[docs]"]
 
 [project.urls]
+Documentation = "https://matthewbonanni.github.io/chemtab/"
 Repository = "https://github.com/MatthewBonanni/chemtab"
+Issues = "https://github.com/MatthewBonanni/chemtab/issues"
+Changelog = "https://github.com/MatthewBonanni/chemtab/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/chemtab", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chemtab"]
