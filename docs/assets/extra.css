@@ -61,3 +61,27 @@
 .md-typeset img {
   max-width: 100%;
 }
+
+/* Home hero, as on Mallard's site */
+.chemtab-hero {
+  background: radial-gradient(1200px 500px at 85% -10%, #4a2b37 0%, var(--mallard-plum) 55%, #1f1218 100%);
+  color: #f6eee9;
+  padding: 2.4rem 0 2.6rem;
+}
+.chemtab-hero .md-grid { padding: 0 0.8rem; }
+.chemtab-hero__wordmark { width: min(360px, 80%); display: block; margin-bottom: 1.2rem; }
+.chemtab-hero h1 {
+  font-size: clamp(1.4rem, 2.4vw, 2rem);
+  line-height: 1.2;
+  color: #fff;
+  margin: 0 0 1.4rem;
+}
+.chemtab-hero .md-button { margin: 0 0.6rem 0.6rem 0; }
+.chemtab-hero .md-button--primary {
+  background: var(--mallard-flame);
+  border-color: var(--mallard-flame);
+  color: #24130a;
+}
+.chemtab-hero .md-button--primary:hover { background: #ffa140; border-color: #ffa140; color: #24130a; }
+.chemtab-hero .md-button:not(.md-button--primary) { color: #f6eee9; border-color: #f6eee966; }
+.chemtab-hero .md-button:not(.md-button--primary):hover { color: var(--mallard-flame); border-color: var(--mallard-flame); }
