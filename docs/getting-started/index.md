@@ -6,15 +6,15 @@ chemtab needs Python 3.10 or newer. Install the `chemtab` command with [uv](http
 uv tool install chemtab
 ```
 
-or install the package with pip, into an environment of your own, to use it from Python too:
+or install the package with uv, into a uv environment of your own, to use it from Python too:
 
 ```bash
-pip install chemtab
+uv pip install chemtab
 ```
 
 This brings Cantera, NumPy, SciPy and h5py. For the figures in these pages, add Matplotlib with
-`pip install "chemtab[plot]"`. The development version installs from GitHub:
-`pip install "chemtab @ git+https://github.com/MatthewBonanni/chemtab"`.
+`uv pip install "chemtab[plot]"`. The development version installs from GitHub:
+`uv pip install "chemtab @ git+https://github.com/MatthewBonanni/chemtab"`.
 
 ## Quick start
 

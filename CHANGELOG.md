@@ -15,6 +15,7 @@
   available memory within the cgroup's limit, macOS's free, inactive and speculative pages)
   instead of a fixed 8 GiB. `run` shows the limit, and the warning when the grid stops before it
   says what to change.
+- Installation instructions use uv throughout (`uv tool install`, `uv pip install`); pip is no longer offered.
 - **Structured output, in Mallard's style.** `chemtab run` prints a header (version, input,
   mechanism), the case in aligned rows (source, axes, streams, progress variable, species, grid,
   output), a row per flamelet as it is solved (branch, chi_st, T_max, Newton iterations, elapsed;

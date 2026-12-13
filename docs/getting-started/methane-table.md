@@ -9,7 +9,7 @@ on two cores. Every command and file below is tested as written.
 Install the `chemtab` command ([Installation](index.md)):
 
 ```bash
-uv tool install chemtab     # or: pip install chemtab
+uv tool install chemtab
 ```
 
 ## 2. Write the input
