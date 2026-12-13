@@ -30,7 +30,7 @@ chemtab 0.1.0
   Oxidizer           O2 0.21, N2 0.79; 300 K
   Progress variable  CO2 + CO + H2O + H2
   Species            OH, CO, CO2, H2O
-  Grid               placed to the tolerance 1%, within 8 GiB
+  Grid               placed to the tolerance 1%, within 4.99 GiB (half the available memory)
   Precision          float64
   Output             ch4_fpi.h5
   Flamelet store     none
@@ -64,45 +64,45 @@ chemtab 0.1.0
 
 == Grid ====================================================================================
   iteration      Z     SZ  LAMBDA      memory    error  field
-          1     17      9      17     339 KiB      42%  Y_OH
-          2     59     31      55    8.43 MiB     3.7%  OMEGA_C
-          3     87     40      79    20.7 MiB     1.6%  OMEGA_C
-          4     96     43      90    27.3 MiB    0.95%  OMEGA_C
+          1     17      9      17     521 KiB      42%  Y_OH
+          2     56     28      55    16.3 MiB     3.9%  Y_OH
+          3     71     37      79      39 MiB     1.6%  Y_OH
+          4     83     40      90    49.5 MiB    0.86%  Y_OH
 
 == Table ===================================================================================
-  Nodes              96 Z x 43 SZ x 90 LAMBDA
+  Nodes              83 Z x 40 SZ x 90 LAMBDA
   Progress variable  every state kept; C adjusted to rise through each flame
-                     in 0 of 4,128 columns, by at most 0% of the range of C
-  Largest error      0.95% (OMEGA_C), within the tolerance 1%
+                     in 0 of 3,320 columns, by at most 0% of the range of C
+  Largest error      0.86% (Y_OH), within the tolerance 1%
   Interpolation error, the largest relative to each field's range:
-    controlling      OMEGA_C 0.0095, HRR 0.009, Y_OH 0.0075, Y_H2 0.0043, RHO0 0.0037, GAMMA0 0.0031
-                     Y_CO 0.0031, Y_H2O 0.0027, KAPPA 0.0026, C_MAX 0.0026, CP 0.0024, T0 0.0024
-                     MU 0.0022, Y_CO2 0.0021, R 0.0005, E0 0.00032, C_MIN 1.3e-08
-    not controlling  A_KAPPA_CP 0.098, T_A 0.049, A_GAMMA 0.016, A_MU 0.011
+    controlling      Y_OH 0.0086, Y_H2 0.005, OMEGA_C 0.0046, HRR 0.0039, RHO0 0.0032, GAMMA0 0.0031
+                     KAPPA 0.0026, Y_H2O 0.0026, C_MAX 0.0026, Y_CO 0.0025, CP 0.0024, T0 0.0024
+                     MU 0.0022, Y_CO2 0.0022, R 0.00065, E0 0.00032, C_MIN 1.7e-08
+    not controlling  A_KAPPA_CP 0.098, T_A 0.066, A_GAMMA 0.016, A_MU 0.011
 
 == Off-table check ================================================================== passed
   worst state at progress = 0.9968, Z = 0.07765, phi = 1.442: T0 within 0.34% of its peak,
     within 0.5%
 
 == Summary ========================================================================= 13m 41s
-  Table              ch4_fpi.h5, 54 MiB, float64
-  Largest error      0.95%, within the tolerance 1%
+  Table              ch4_fpi.h5, 43.5 MiB, float64
+  Largest error      0.86%, within the tolerance 1%
   Off-table check    passed, T0 within 0.34% of its peak
-  Peak memory        667 MiB
+  Peak memory        682 MiB
 
   phase             wall time  of the total
-  states               9m 41s         70.8%
-  off-table states     3m 51s         28.2%
-  grid and table       7.66 s          0.9%
-  write                127 ms          0.0%
-  format check        36.3 ms          0.0%
+  states               9m 57s         72.8%
+  off-table states     3m 35s         26.2%
+  grid and table       8.22 s          1.0%
+  write               85.6 ms          0.0%
+  format check        14.6 ms          0.0%
   total               13m 41s        100.0%
 
 wrote ch4_fpi.h5; it passes every check of the table format, but Mallard does not read yet
   the fpi model
 ```
 
-The build took 14 minutes on a busy machine and 0.67 GiB, almost all of it the 32 flames the
+The build took 14 minutes on a busy machine and 0.68 GiB, almost all of it the 32 flames the
 continuation tried (26 kept) and the off-table flames between them. The table passes every check of the format; Mallard reads it once
 mallard#1661 lands.
 

@@ -1,7 +1,7 @@
 # 2. A methane table
 
 This tutorial builds chemtab's default table, a flamelet/progress-variable (FPV) table of methane
-burning in air with the bundled FFCM-2 mechanism, and runs it in Mallard. It takes about 5 minutes
+burning in air with the bundled FFCM-2 mechanism, and runs it in Mallard. It takes about 6 minutes
 on two cores. Every command and file below is tested as written.
 
 ## 1. Install
@@ -72,7 +72,8 @@ defaults put the flamelets on 201 nodes in \(Z\) and start the S-curve at
 over a beta PDF in \(Z\) ([FPV tables](../guide/fpv-tables.md)). `progress_variable` weights the mass
 fractions that make \(C\); `species` adds mass fractions to the table besides the progress
 variable's; `output` is the table's path. `tolerance` places each axis' nodes so that every field
-interpolates within 1% of its range, unless the grid would need more than `memory_limit` (8 GiB).
+interpolates within 1% of its range, unless the grid would need more than `memory_limit`, by
+default half the memory available when the build starts.
 
 ## 4. Run it
 
@@ -81,7 +82,7 @@ chemtab run chemtab.toml
 ```
 
 It solves the S-curve (under 2 minutes on two cores), places the grid and builds the table (about
-3 minutes), writes it and checks it. The rows of the S-curve and off-table sections are cut short
+4 minutes), writes it and checks it. The rows of the S-curve and off-table sections are cut short
 here:
 
 ```text
@@ -97,7 +98,7 @@ chemtab 0.1.0
   Oxidizer           O2 0.21, N2 0.79; 300 K
   Progress variable  CO2 + CO + H2O + H2
   Species            OH, CO, CO2, H2O
-  Grid               placed to the tolerance 1%, within 8 GiB
+  Grid               placed to the tolerance 1%, within 4.88 GiB (half the available memory)
   Precision          float64
   Output             ch4_fpv.h5
   Flamelet store     ch4_fpv.flamelets.h5
@@ -105,11 +106,11 @@ chemtab 0.1.0
 == S-curve =================================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.1049e-02    2199.3     3     14.7 s
-      2  burning       1.2832e-02    2195.8     3     15.2 s
+      1  burning       1.1049e-02    2199.3     3     19.5 s
+      2  burning       1.2832e-02    2195.8     3     20.1 s
   ...
-    139  extinguished  6.7177e+01     300.0     1     1m 23s
-    140  extinguished  1.1076e+02     300.0     1     1m 23s
+    139  extinguished  6.7177e+01     300.0     1     1m 37s
+    140  extinguished  1.1076e+02     300.0     1     1m 38s
 
   burning      branch:   38 flamelets, chi_st 0.01 to 29.38 1/s
   unstable     branch:   82 flamelets, chi_st 0.009608 to 29.38 1/s
@@ -119,34 +120,38 @@ chemtab 0.1.0
 == Off-table states ========================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.0511e-02    2200.4     -     233 ms
-      2  burning       1.1907e-02    2197.6     -     583 ms
+      1  burning       1.0511e-02    2200.4     -     253 ms
+      2  burning       1.1907e-02    2197.6     -     649 ms
   ...
-    117  unstable      1.1828e-02    1165.7     -     37.2 s
-    118  unstable      1.0297e-02    1157.3     -     37.5 s
+    117  unstable      1.1828e-02    1165.7     -     45.8 s
+    118  unstable      1.0297e-02    1157.3     -     46.1 s
 
 == Grid ====================================================================================
   iteration      Z     SZ  LAMBDA      memory    error  field
-          1     17      9      17     643 KiB      42%  HRR
-          2     65     32      60    14.5 MiB     6.4%  Y_CO
-          3    101     58     140      68 MiB       4%  Y_CO
-          4    163    100     288     337 MiB     2.8%  Y_CO
-          5    297    170     543    1.79 GiB     2.5%  Y_CO
-warning: the grid stops: the next one, 547 x 314 x 1055 nodes need about 11.3 GiB, above the memory limit 8 GiB; the error stays at 2.5%, above the tolerance 1%, largest in Z 0.0476 to 0.0478 (0.018), SZ 0.000488 to 0.00057 (0.015), LAMBDA 0.591 to 0.592 (0.025)
+          1     17      9      17     825 KiB      37%  HRR
+          2     59     28      60    21.1 MiB     6.5%  Y_CO
+          3     81     39     131    74.4 MiB     3.8%  Y_CO
+          4     97     45     247     160 MiB     2.7%  Y_CO
+          5    107     46     378     250 MiB     2.1%  Y_CO
+          6    110     47     504     338 MiB     1.6%  Y_CO
+          7    111     50     576     410 MiB     1.7%  Y_CO
+          8    114     51     625     456 MiB     1.4%  Y_CO
+          9    114     51     660     481 MiB     1.1%  Y_CO
+         10    115     51     675     492 MiB    0.93%  Y_CO
 
 == Table ===================================================================================
-  Nodes              297 Z x 170 SZ x 543 LAMBDA
+  Nodes              115 Z x 51 SZ x 675 LAMBDA
   Progress variable  every flamelet kept; C adjusted to rise along the S-curve
-                     in 23,833 of 50,490 columns, by at most 7.9% of the range of C
-  Largest error      2.5% (Y_CO), above the tolerance 1%
+                     in 3,543 of 5,865 columns, by at most 8% of the range of C
+  Largest error      0.93% (Y_CO), within the tolerance 1%
   Interpolation error, the largest relative to each field's range:
-    controlling      Y_CO 0.025, Y_CO2 0.023, Y_OH 0.019, HRR 0.013, OMEGA_C 0.0084, GAMMA0 0.0064
-                     Y_H2 0.0063, RHO0 0.0057, T0 0.0055, MU 0.0048, KAPPA 0.0041, Y_H2O 0.004
-                     CP 0.0034, C_MAX 0.0021, R 0.002, E0 0.00054, C_MIN 0
-    not controlling  T_A 1.6, A_KAPPA_CP 0.2, A_GAMMA 0.021, A_MU 0.008
+    controlling      Y_CO 0.0093, Y_CO2 0.0089, Y_OH 0.0053, HRR 0.0045, RHO0 0.0037, Y_H2O 0.0034
+                     CP 0.0034, OMEGA_C 0.0033, KAPPA 0.0033, C_MAX 0.0031, GAMMA0 0.003, T0 0.0029
+                     MU 0.0027, Y_H2 0.0025, R 0.0016, E0 0.00053, C_MIN 0
+    not controlling  T_A 1.6, A_KAPPA_CP 0.18, A_GAMMA 0.021, A_MU 0.008
 
 == Off-table check ================================================================== passed
-  worst state at chi_st = 0.02916, branch = 1: T0 within 10.82% of its peak, NOT within 0.5%
+  worst state at branch = 1, chi_st = 0.02916: T0 within 10.82% of its peak, NOT within 0.5%
   FPV_FOLD: there C folds back; another state of the S-curve with its (Z, C) differs by 11%
     of its peak T, and the table's C is adjusted by 6.6% of the range of C
   no (Z, C) table can miss this S-curve by less than 6.2% somewhere; where C labels the
@@ -157,21 +162,20 @@ warning: the grid stops: the next one, 547 x 314 x 1055 nodes need about 11.3 Gi
     single-valuedness limit of FPV (docs/theory/tables.md#the-single-valuedness-limit); no
     grid fixes it, another progress variable may
 
-== Summary ========================================================================== 4m 56s
-  Table              ch4_fpv.h5, 3.88 GiB, float64
-  Largest error      2.5%, above the tolerance 1%
+== Summary ========================================================================== 6m 04s
+  Table              ch4_fpv.h5, 574 MiB, float64
+  Largest error      0.93%, within the tolerance 1%
   Off-table check    passed, T0 within 10.82% of its peak, at FPV_FOLD
   Flamelet store     ch4_fpv.flamelets.h5, 21 MiB
-  Peak memory        1.62 GiB
-  Warnings           1, above
+  Peak memory        885 MiB
 
   phase             wall time  of the total
-  states               1m 23s         28.0%
-  off-table states     37.5 s         12.7%
-  grid and table       2m 45s         55.8%
-  write                9.07 s          3.1%
-  format check         686 ms          0.2%
-  total                4m 56s        100.0%
+  states               1m 38s         26.8%
+  off-table states     46.2 s         12.7%
+  grid and table       3m 38s         59.9%
+  write                1.34 s          0.4%
+  format check         117 ms          0.0%
+  total                6m 04s        100.0%
 
 wrote ch4_fpv.h5; it passes every check of Mallard's table format
 ```
@@ -185,10 +189,12 @@ What it says, section by section:
   peak temperature of 1791 K there.
 - **Off-table states.** The flamelets between those the table is built from, solved to check it.
 - **Grid.** A row per iteration of the placement: the nodes on each axis, the memory estimate, and
-  the largest interpolation error with its field. Here the next grid would need more than the 8 GiB
-  memory limit, so the placement stops at 297 × 170 × 543 nodes and warns: the error is up to 2.5%
-  (in `Y_CO`) instead of the 1% asked for. The thermodynamic and transport fields, which Mallard's
-  flow depends on most, are within 0.7%.
+  the largest interpolation error with its field. The placement meets the tolerance at
+  115 × 51 × 675 nodes, with `Y_CO` the last field to meet it. On the unstable branch, near where
+  \(C\) folds back, `Y_CO` drops steeply in \(\Lambda\) at a place that moves from column to
+  column; there its error between columns is measured as a shift in \(\Lambda\)
+  ([the table's grid](../guide/fpv-tables.md#the-tables-grid)). Had the next grid needed more
+  memory than `memory_limit`, the placement would have stopped before it and warned.
 - **Table.** The nodes, how much \(C\) was adjusted to rise along the S-curve, and every field's
   interpolation error.
 - **Off-table check.** chemtab looks the off-table states up in the table. Where \(C\) labels the
@@ -207,7 +213,7 @@ The run writes two files:
 
 | File | Size | What |
 |---|---|---|
-| `ch4_fpv.h5` | 3.9 GiB | the table |
+| `ch4_fpv.h5` | 574 MiB | the table |
 | `ch4_fpv.flamelets.h5` | 21 MiB | the [flamelet store](../guide/fpv-tables.md#the-flamelet-store): every flamelet solved, so a rerun with other `[table]` keys skips the solve |
 
 The table's size follows its node count. `precision = "float32"` halves it; a looser `tolerance`, a
@@ -230,8 +236,8 @@ chemtab 0.1.0
   Tables             ch4_fpv.h5
 
 == Check ===================================================================================
-  table           size  result
-  ch4_fpv.h5  3.88 GiB  valid
+  table          size  result
+  ch4_fpv.h5  574 MiB  valid
 
 1 of 1 valid
 
@@ -247,13 +253,13 @@ chemtab 0.1.0
   Transport          unity-lewis
   Z_st               0.0551664
   Progress variable  CO + CO2 + H2 + H2O
-  Size               3.88 GiB
+  Size               574 MiB
 
 == Axes ====================================================================================
   axis    nodes  from  to  transform
-  Z         297     0   1  identity
-  SZ        170     0   1  normalized-variance
-  LAMBDA    543     0   1  bounds
+  Z         115     0   1  identity
+  SZ         51     0   1  normalized-variance
+  LAMBDA    675     0   1  bounds
 
 == Fields ==================================================================================
   field       units       on             type

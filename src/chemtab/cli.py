@@ -7,6 +7,7 @@ import logging
 import platform
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -52,7 +53,7 @@ def _weights(weights: dict[str, float]) -> str:
     return " + ".join(f"{w:g} {k}" if w != 1 else k for k, w in weights.items())
 
 
-def _case(console: Console, config: Config, store: Path | None) -> None:
+def _case(console: Console, config: Config, store: Path | None, limit_given: bool = True) -> None:
     source = config.source
     axes = {"fpv": "Z, SZ, LAMBDA", "fpv-h": "Z, SZ, H_NORM, LAMBDA", "fpi": "Z, SZ, LAMBDA"}[config.model]
     pressures = config.pressures or (source.pressure,)
@@ -60,7 +61,10 @@ def _case(console: Console, config: Config, store: Path | None) -> None:
         axes = "P, " + axes
     species = config.species
     fixed = [f"{a} {g.nodes} nodes, {g.kind}" for a, g in config.grids.items()]
-    placed = f"placed to the tolerance {percent(config.tolerance)}, within {config.memory_limit:g} GiB"
+    limit = size(int((config.memory_limit or 0.0) * 2**30))
+    if not limit_given:
+        limit += " (half the available memory)"
+    placed = f"placed to the tolerance {percent(config.tolerance)}, within {limit}"
     console.section("Case")
     console.items(
         [
@@ -388,7 +392,9 @@ def _build(args: argparse.Namespace, console: Console, progress: _Progress) -> i
                 ("Started", started.strftime("%Y-%m-%d %H:%M:%S %Z")),
             ],
         )
-        _case(console, config, store)
+        given = config.memory_limit is not None
+        config = replace(config, memory_limit=api.memory_limit(config))
+        _case(console, config, store, given)
         result, problems = api.run(config, args.output, store=not args.no_store)
     except ConfigError as e:
         console.error(f"{args.config}: {e}")

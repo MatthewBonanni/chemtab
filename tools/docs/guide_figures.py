@@ -148,9 +148,9 @@ GRIDS: list[dict[str, Array]] = []
 _measure = fpv.interpolation_error
 
 
-def _recording(manifold: Any, axes: Any, table: Any, controlled: Any = (), block: int = 8) -> fpv.Errors:
+def _recording(manifold: Any, axes: Any, *args: Any, **kwargs: Any) -> fpv.Errors:
     GRIDS.append({a: np.array(axes[a]) for a in fpv.AXES})
-    return _measure(manifold, axes, table, controlled, block)
+    return _measure(manifold, axes, *args, **kwargs)
 
 
 fpv.interpolation_error = _recording  # type: ignore[assignment]

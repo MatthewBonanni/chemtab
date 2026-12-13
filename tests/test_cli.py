@@ -245,3 +245,20 @@ def test_preheated_air_builds_and_says_why_the_s_curve_is_short(
     assert main(["run", str(config), "-o", str(out), "--no-store"]) == 0
     assert line in capsys.readouterr().out
     assert mallard.check(out) == []
+
+
+def test_memory_limit_defaults_to_half_the_available_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without table.memory_limit the grid may use half the memory available when the build starts;
+    a given limit is kept as it is."""
+    monkeypatch.setattr("chemtab.system.available_memory", lambda: 10 * 2**30)
+    config = parse(PRESETS["h2-air"])
+    assert config.memory_limit is None and api.memory_limit(config) == 5.0
+    given = parse(PRESETS["h2-air"].replace("[table]\n", "[table]\nmemory_limit = 2\n"))
+    assert api.memory_limit(given) == 2.0
+
+
+def test_available_memory_is_read_on_linux_and_macos() -> None:
+    from chemtab import system
+
+    available = system.available_memory()
+    assert available is not None and 0 < available <= (system._physical() or available)

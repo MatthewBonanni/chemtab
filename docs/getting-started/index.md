@@ -42,7 +42,7 @@ chemtab 0.1.0
   Oxidizer           O2 0.21, N2 0.79; 300 K
   Progress variable  H2O
   Species            OH, H2O
-  Grid               placed to the tolerance 1%, within 8 GiB
+  Grid               placed to the tolerance 1%, within 5.23 GiB (half the available memory)
   Precision          float64
   Output             h2_fpv.h5
   Flamelet store     h2_fpv.flamelets.h5
@@ -72,45 +72,45 @@ chemtab 0.1.0
 
 == Grid ====================================================================================
   iteration      Z     SZ  LAMBDA      memory    error  field
-          1     17      9      17     643 KiB      21%  Y_OH
-          2     56     21      49    7.34 MiB       3%  E0
-          3     88     27      81      19 MiB       2%  E0
-          4     94     30      87    23.6 MiB     1.2%  E0
-          5     94     31      88    24.6 MiB    0.92%  E0
-  >> off-table error 0.76% at chi_st = 86.22, branch = 0: placing the grid again at the
+          1     17      9      17     825 KiB      21%  Y_OH
+          2     51     16      49    8.77 MiB       3%  E0
+          3     67     22      81      24 MiB       2%  E0
+          4     70     23      84    28.6 MiB     1.2%  E0
+          5     70     24      85    30.1 MiB    0.92%  E0
+  >> off-table error 0.76% at branch = 0, chi_st = 86.22: placing the grid again at the
      tolerance 0.53%
-          1     94     31      88    24.6 MiB    0.92%  E0
-          2    133     46     152    75.5 MiB     0.6%  GAMMA0
-          3    141     46     156    81.6 MiB    0.43%  GAMMA0
+          1     70     24      85    30.1 MiB    0.92%  E0
+          2     93     37     148      82 MiB     0.6%  GAMMA0
+          3     99     38     154    88.9 MiB    0.43%  GAMMA0
 
 == Table ===================================================================================
-  Nodes              141 Z x 46 SZ x 156 LAMBDA
+  Nodes              99 Z x 38 SZ x 154 LAMBDA
   Progress variable  every flamelet kept; C adjusted to rise along the S-curve
-                     in 3,287 of 6,486 columns, by at most 0.18% of the range of C
+                     in 1,851 of 3,762 columns, by at most 0.18% of the range of C
   Largest error      0.43% (GAMMA0), within the tolerance 1%
   Interpolation error, the largest relative to each field's range:
-    controlling      GAMMA0 0.0043, E0 0.004, KAPPA 0.0036, T0 0.0032, MU 0.0031, Y_OH 0.0021
-                     OMEGA_C 0.002, HRR 0.0018, CP 0.0017, RHO0 0.0017, R 0.00068, C_MAX 0.00062
+    controlling      GAMMA0 0.0043, E0 0.004, KAPPA 0.0036, T0 0.0032, MU 0.0031, HRR 0.0019
+                     Y_OH 0.0018, CP 0.0017, OMEGA_C 0.0017, RHO0 0.0017, R 0.00068, C_MAX 0.00062
                      Y_H2O 0.00062, C_MIN 0
-    not controlling  T_A 0.92, A_KAPPA_CP 0.24, A_GAMMA 0.15, A_MU 0.0056
+    not controlling  T_A 0.68, A_KAPPA_CP 0.16, A_GAMMA 0.1, A_MU 0.0051
 
 == Off-table check ================================================================== passed
-  worst state at chi_st = 52.3, branch = 0: T0 within 0.33% of its peak, within 0.5%
+  worst state at branch = 0, chi_st = 52.3: T0 within 0.33% of its peak, within 0.5%
 
-== Summary ========================================================================== 39.6 s
-  Table              h2_fpv.h5, 124 MiB, float64
+== Summary ========================================================================== 33.7 s
+  Table              h2_fpv.h5, 70.8 MiB, float64
   Largest error      0.43%, within the tolerance 1%
   Off-table check    passed, T0 within 0.33% of its peak
   Flamelet store     h2_fpv.flamelets.h5, 2.45 MiB
-  Peak memory        266 MiB
+  Peak memory        265 MiB
 
   phase             wall time  of the total
-  states               6.00 s         15.1%
-  off-table states     2.48 s          6.3%
-  grid and table       30.9 s         78.0%
-  write                196 ms          0.5%
-  format check        20.5 ms          0.1%
-  total                39.6 s        100.0%
+  states               5.45 s         16.2%
+  off-table states     2.33 s          6.9%
+  grid and table       25.7 s         76.3%
+  write                115 ms          0.3%
+  format check          17 ms          0.1%
+  total                33.7 s        100.0%
 
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```

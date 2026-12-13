@@ -8,6 +8,8 @@
 
 ::: chemtab.config
 
+::: chemtab.system
+
 ::: chemtab.cli
 
 ::: chemtab.mechanism
