@@ -286,10 +286,14 @@ The check measures 260 states. Every unstable state misses by more than 0.5%, up
 is within 0.23%. 53 states are near-ties; the worst misses its own temperature by 0.60% (at
 \(Z = 0.058\), \(\chi_{st}\) = 0.053 1/s, the figure above), at the edge of the fold, where the
 returning pass stops within one cell of its \(C\), and every near-tie is within 0.10% of the
-temperatures between it and those it ties with. The check passes (`FPV_FOLD`). The placement
-stops at the memory limit, 295 × 170 × 543 nodes, at an interpolation error of 0.025
-(\(Y_{CO}\)) in intervals already 0.001 wide in \(\Lambda\) and 0.0002 in \(Z\): there, near the
-fold's edge, \(C\) barely changes from one flamelet to the next while \(T\) and \(Y_{CO}\) do. These numbers are this mixture's, mechanism's and progress variable's; another progress variable
+temperatures between it and those it ties with. The check passes (`FPV_FOLD`). Near the fold's
+edge, \(C\) barely changes from one flamelet to the next while \(T\) and \(Y_{CO}\) do, so
+\(Y_{CO}\) drops steeply in \(\Lambda\), at a \(\Lambda\) that moves from column to column and
+a drop that steepens without bound toward the fold. Measured at a fixed \(\Lambda\) between
+columns, the interpolation error stalled at 0.025 in intervals 0.001 wide in \(\Lambda\) and
+0.0002 in \(Z\), with the grid at the memory limit (297 × 170 × 543 nodes). Measured there as a
+shift in \(\Lambda\) ([the table's grid](../guide/fpv-tables.md#the-tables-grid)), it meets the
+tolerance at 115 × 51 × 675 nodes, with the same off-table check. These numbers are this mixture's, mechanism's and progress variable's; another progress variable
 may fold less.
 
 At 0.5 atm the same preset's unstable branch also folds back in \(\chi_{st}\), near 0.134 1/s, as its

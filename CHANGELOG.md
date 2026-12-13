@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **The default `ch4-air` table meets its 1% tolerance at 574 MiB** instead of stopping at the
+  8 GiB memory limit with a 3.9 GiB table at 2.5% (#95). Between the table's columns, where a field
+  changes by more than the tolerance within the tolerance of `LAMBDA`, its interpolation error is
+  now measured as a shift in `LAMBDA`: on the unstable branch near where `C` folds back, CO
+  oxidizes while `C` barely changes, in a step that moves from column to column and steepens
+  without bound toward the fold, which no grid of shared `LAMBDA` nodes resolves at a fixed
+  `LAMBDA`. Along `LAMBDA`, for fields that are not that steep, and when the off-table check
+  places the grid again, the error is measured as before. The `h2-air` table shrinks from 124 to
+  113 MiB, and `tolerance = 3e-3` now reaches it.
+- **`table.memory_limit` defaults to half the memory available** when the build starts (Linux's
+  available memory within the cgroup's limit, macOS's free, inactive and speculative pages)
+  instead of a fixed 8 GiB. `run` shows the limit, and the warning when the grid stops before it
+  says what to change.
 - Installation instructions use uv throughout (`uv tool install`, `uv pip install`); pip is no longer offered.
 - **Structured output, in Mallard's style.** `chemtab run` prints a header (version, input,
   mechanism), the case in aligned rows (source, axes, streams, progress variable, species, grid,

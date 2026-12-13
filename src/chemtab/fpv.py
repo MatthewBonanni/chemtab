@@ -32,6 +32,7 @@ from chemtab.progress import report
 from chemtab.remap import Columns, columns, none_moved, plan
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.states import StateSet
+from chemtab.system import memory_budget
 from chemtab.table import Axis, Field, Provenance, Stream, Table
 
 LOG = logging.getLogger(__name__)
@@ -103,11 +104,11 @@ class Manifold:
     C: Array
     monotone: bool = True
 
-    def evaluate(self, Z: Array, SZ: Array, LAMBDA: Array) -> Evaluation:
+    def evaluate(self, Z: Array, SZ: Array, LAMBDA: Array, positions: bool = False) -> Evaluation:
         """The manifold at the nodes (Z, SZ, LAMBDA): beta-PDF means, then the remap."""
         W = np.stack([beta_matrix(self.Z, Z, float(s)) for s in SZ], axis=1)
         T = _means(W, self.fields["T0"]) if "T0" in self.fields else None
-        return Evaluation(W, columns(_means(W, self.C), LAMBDA, self.monotone, T))
+        return Evaluation(W, columns(_means(W, self.C), LAMBDA, self.monotone, T, positions))
 
 
 def _means(W: Array, values: Array) -> Array:
@@ -179,6 +180,7 @@ def interpolation_error(
     table: Evaluation,
     controlled: Collection[str] = (),
     block: int = 8,
+    width: float = 0.0,
 ) -> Errors:
     """The error of the table on axes (Z, SZ, LAMBDA), multilinear, against the manifold at the
     midpoints of its intervals and, along LAMBDA, at the flamelets (_flamelet_points), relative to each
@@ -191,6 +193,15 @@ def interpolation_error(
     and at most `block` Z intervals at a time (_block: fewer on a short Z axis, where the midpoints of
     SZ and LAMBDA would make one block larger than the table), so that memory does not grow with the
     number of fields. A field constant on the table has error 0.
+
+    Between columns, at the midpoints in Z or SZ, where the manifold changes by more than width
+    times its range within width of the point in LAMBDA, the error is the distance to the manifold's
+    values within that width: a front that moves in LAMBDA from column to column, such as the
+    oxidation of CO near a fold of C on the unstable branch, is blended by the multilinear lookup
+    between two columns into one at a LAMBDA in between, and no grid of shared LAMBDA nodes follows
+    a front that steepens without bound toward a fold. Elsewhere, and along LAMBDA within a column,
+    the error is the difference. place() passes its tolerance as width; 0 measures the difference
+    everywhere.
     """
     Z, SZ, LAMBDA = (np.asarray(axes[a]) for a in AXES)
     names = ["C_MIN", "C_MAX", *manifold.fields]
@@ -199,13 +210,26 @@ def interpolation_error(
     high = dict.fromkeys(names, -np.inf)
     along = {n: {a: np.zeros(len(axes[a]) - 1) for a in AXES} for n in names if n in controlled}
     SZ_fine, LAMBDA_fine = midpoints(SZ), midpoints(LAMBDA)
+    across: NDArray[np.bool_] | None = None
 
-    def compare(name: str, coarse: Array, v: Array, i0: int, i1: int, labeled: Any = True) -> None:
+    def compare(
+        name: str, coarse: Array, v: Array, i0: int, i1: int, labeled: Any = True, band: Any = None
+    ) -> None:
         low[name], high[name] = min(low[name], float(np.min(coarse))), max(high[name], float(np.max(coarse)))
         interpolated = coarse
         for axis in range(v.ndim):
             interpolated = _refine(interpolated, axis)
-        error = np.where(labeled, np.abs(interpolated - v), 0.0)
+        error = np.abs(interpolated - v)
+        if band is not None:
+            least, most, steep = band
+            relieved = across & (most - least > steep)
+            np.subtract(least, interpolated, out=least)
+            np.subtract(interpolated, most, out=most)
+            np.maximum(least, most, out=least)
+            np.maximum(least, 0.0, out=least)
+            np.copyto(error, least, where=relieved)
+            del least, most, relieved
+        error = np.where(labeled, error, 0.0)
         worst[name] = max(worst[name], float(np.max(error)))
         if name not in along:
             return
@@ -224,7 +248,11 @@ def interpolation_error(
     for i0 in range(0, len(Z) - 1, block):
         i1 = min(i0 + block, len(Z) - 1)
         rows = slice(i0, i1 + 1)
-        fine = manifold.evaluate(midpoints(Z[rows]), SZ_fine, LAMBDA_fine)
+        fine = manifold.evaluate(midpoints(Z[rows]), SZ_fine, LAMBDA_fine, positions=width > 0.0)
+        window = fine.columns.window(LAMBDA_fine, width) if width > 0.0 else None
+        if across is None or across.shape[0] != 2 * (i1 - i0) + 1:
+            across = np.zeros((2 * (i1 - i0) + 1, len(SZ_fine), len(LAMBDA_fine)), dtype=bool)
+            across[1::2] = across[:, 1::2] = True
         compare("C_MIN", table.C_MIN[rows], fine.C_MIN, i0, i1)
         compare("C_MAX", table.C_MAX[rows], fine.C_MAX, i0, i1)
         mean_C = table.mean(manifold.C, rows)
@@ -235,7 +263,11 @@ def interpolation_error(
         for name, values in manifold.fields.items():
             mean = table.mean(values, rows)
             coarse = table.columns(mean, rows)
-            compare(name, coarse, fine(values), i0, i1, labeled)
+            mean_fine = fine.mean(values)
+            band = None
+            if window is not None:
+                band = (*window.band(mean_fine), width * float(np.ptp(values)))
+            compare(name, coarse, fine.columns(mean_fine), i0, i1, labeled, band)
             largest, per = points.error(coarse, mean)
             worst[name] = max(worst[name], largest)
             if name in along:
@@ -322,11 +354,12 @@ def _flamelet_points(
 
 
 def measure(
-    manifolds: Sequence[Manifold], axes: Mapping[str, Array], controlled: Collection[str]
+    manifolds: Sequence[Manifold], axes: Mapping[str, Array], controlled: Collection[str], width: float = 0.0
 ) -> tuple[list[Evaluation], Errors]:
     """Each manifold evaluated on axes, and the table's interpolation error: the largest over them."""
-    tables = [m.evaluate(*(axes[a] for a in AXES)) for m in manifolds]
-    each = [interpolation_error(m, axes, t, controlled) for m, t in zip(manifolds, tables, strict=True)]
+    tables = [m.evaluate(axes["Z"], axes["SZ"], axes["LAMBDA"]) for m in manifolds]
+    pairs = zip(manifolds, tables, strict=True)
+    each = [interpolation_error(m, axes, t, controlled, width=width) for m, t in pairs]
     errors = Errors(
         {n: max(e.fields[n] for e in each) for n in each[0].fields},
         {a: np.asarray(np.max([e.intervals[a] for e in each], axis=0), dtype=float) for a in AXES},
@@ -346,7 +379,6 @@ class Placed:
 
 
 STALL = 4
-MEMORY_LIMIT = 8 * 2**30
 
 
 def _block(n_Z: int, block: int) -> int:
@@ -360,12 +392,12 @@ def memory(manifolds: Sequence[Manifold], axes: Mapping[str, Array], block: int 
     """An estimate of the build's peak memory on axes (bytes): each manifold's evaluation (its beta-PDF
     weights and remap), held by the table and by the best table before it, and, for one manifold at a
     time, the larger of four copies of one field, while it is written or looked up, and one block of
-    interpolation_error's midpoint grid with its remap and three copies of one field. It does not
-    grow with the number of fields."""
+    interpolation_error's midpoint grid with its remap, three copies of one field, and the window
+    and band of its fronts (about 120 bytes a node). It does not grow with the number of fields."""
     n_Z, n_SZ, n_LAMBDA = (len(axes[a]) for a in AXES)
     nodes = n_Z * n_SZ * n_LAMBDA
     fine = (2 * _block(n_Z, block) + 1) * (2 * n_SZ - 1) * (2 * n_LAMBDA - 1)
-    transient = max(4 * 8 * nodes, fine * (2 * 4 + 8 + 3 * 8))
+    transient = max(4 * 8 * nodes, fine * (2 * 4 + 8 + 3 * 8 + 120))
     return sum(2 * (nodes * (2 * 4 + 8) + n_Z * n_SZ * len(m.Z) * 8) for m in manifolds) + transient
 
 
@@ -386,7 +418,8 @@ def place(
     fixed: Mapping[str, Array] | None = None,
     max_iterations: int = 30,
     start: Mapping[str, Array] | None = None,
-    memory_limit: float = MEMORY_LIMIT,
+    memory_limit: float | None = None,
+    fronts: bool = True,
 ) -> Placed:
     """Nodes for every axis not in fixed such that every controlled field's interpolation error is at
     most tolerance in every manifold (one per pressure, on the same Z nodes).
@@ -404,9 +437,11 @@ def place(
     Stops when the largest error is within tolerance, or when every placed axis is done, its own
     error within a third of the tolerance; then the rest of the error is the fixed axes'. Also stops
     when STALL iterations have not lowered the largest error by a tenth, or at once when an iteration
-    leaves it unchanged. A grid whose memory estimate (memory()) exceeds memory_limit is not
-    measured: the placement stops at the grid before it, or raises at the first.
+    leaves it unchanged. A grid whose memory estimate (memory()) exceeds memory_limit (bytes; by
+    default system.memory_budget(), half the available memory) is not measured: the placement stops
+    at the grid before it, or raises at the first.
     """
+    limit = memory_budget() if memory_limit is None else memory_limit
     fixed = dict(fixed or {})
     free = [a for a in AXES if a not in fixed]
     source_Z = manifolds[0].Z
@@ -419,12 +454,12 @@ def place(
         initial["Z"] = source_Z[np.unique(np.abs(initial["Z"][:, None] - source_Z[None, :]).argmin(axis=1))]
     initial.update(start or {})
     axes = {a: np.asarray(fixed.get(a, initial[a]), dtype=float) for a in AXES}
-    over = _over(manifolds, axes, memory_limit)
+    over = _over(manifolds, axes, limit)
     if over is not None:
         raise ValueError(f"the table's first grid, {over}")
     history: list[float] = []
     for iteration in range(1, max_iterations + 1):
-        tables, errors = measure(manifolds, axes, controlled)
+        tables, errors = measure(manifolds, axes, controlled, tolerance if fronts else 0.0)
         worst = max(controlled, key=lambda n: errors.fields[n])
         sizes = ", ".join(f"{a} {len(axes[a])}" for a in AXES)
         report(
@@ -459,10 +494,12 @@ def place(
             ratio = errors.intervals[a] / (tolerance / 3.0)
             parts = np.where(ratio > 1.0, np.ceil(np.sqrt(ratio)), 1.0).astype(np.int64)
             refined[a] = _split_on(axes["Z"], parts, source_Z) if a == "Z" else split(axes[a], parts)
-        over = _over(manifolds, refined, memory_limit)
+        over = _over(manifolds, refined, limit)
         if over is not None:
             LOG.warning(
-                "the grid stops: the next one, %s; the error stays at %.2g%%, above the tolerance %.2g%%, %s",
+                "the grid stops: the next one, %s; the error stays at %.2g%%, above the tolerance %.2g%%, "
+                "%s; for a finer grid, raise table.memory_limit (GiB) where the machine has the memory, "
+                "or loosen table.tolerance",
                 over,
                 100 * largest,
                 100 * tolerance,
@@ -703,9 +740,10 @@ def build(
     tolerance: float = 1e-2,
     controlled: Collection[str] | None = None,
     start: Mapping[str, Array] | None = None,
-    memory_limit: float = MEMORY_LIMIT,
+    memory_limit: float | None = None,
     monotone: bool = True,
     ordering: Ordering = S_CURVE,
+    fronts: bool = True,
 ) -> tuple[Table, Report]:
     """The fpv / saghafian2015 table of flamelets in Z, or the model of another ordering (fpi); the
     progress variable's species join the species block. States labeled by heat_loss give the fpv-h
@@ -764,12 +802,21 @@ def build(
     controlling = controlled_fields(manifolds, block if controlled is None else controlled)
     fixed = {a: g.nodes() for a, g in grids.items()}
     if len(fixed) == len(AXES):
-        over = _over(manifolds, fixed, memory_limit)
+        over = _over(manifolds, fixed, memory_budget() if memory_limit is None else memory_limit)
         if over is not None:
             raise ValueError(f"the table's grid, {over}: coarser table.grids or a larger table.memory_limit")
-        placed = Placed(fixed, *measure(manifolds, fixed, controlling), 0)
+        placed = Placed(fixed, *measure(manifolds, fixed, controlling, tolerance if fronts else 0.0), 0)
     else:
-        placed = place(manifolds, Z_st, tolerance, controlling, fixed, start=start, memory_limit=memory_limit)
+        placed = place(
+            manifolds,
+            Z_st,
+            tolerance,
+            controlling,
+            fixed,
+            start=start,
+            memory_limit=memory_limit,
+            fronts=fronts,
+        )
     Z, SZ, LAMBDA = (placed.axes[a] for a in AXES)
     lead: tuple[str, ...] = ("P",) if len(pressures) > 1 else ()
     n_P, n_H = len(pressures), len(groups) // len(pressures)

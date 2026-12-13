@@ -25,6 +25,7 @@ from chemtab.remap import plan
 from chemtab.solvers.counterflow_zspace import fold
 from chemtab.sources import Source
 from chemtab.states import StateSet, at_pressures, default_progress_variable
+from chemtab.system import memory_budget
 from chemtab.table import Field, Provenance, Table
 
 OFF_TABLE_TOLERANCE = 0.005
@@ -158,6 +159,12 @@ def grid(axis: str, given: GridInput, Z_st: float) -> Grid:
     return g
 
 
+def memory_limit(config: Config) -> float:
+    """The largest estimated memory (GiB) the build's grid may need: table.memory_limit, or half the
+    memory available now (system.memory_budget)."""
+    return config.memory_limit if config.memory_limit is not None else memory_budget() / 2**30
+
+
 def build(config: Config, store: str | Path | None = None) -> Result:
     """Solve the source's states and build the model's table; only the store is written.
 
@@ -174,7 +181,9 @@ def build(config: Config, store: str | Path | None = None) -> Result:
     nodes of the placement before, up to REFINEMENTS times, and kept at its best; it stops when a
     placement lowers that error by less than a tenth, as when the failing state lies between two
     heat-loss levels or pressures, when the states miss only where C does not label them, which no
-    grid fixes (OffTable.cause), and with every axis fixed by table.grids it is not placed again.
+    grid fixes (OffTable.cause), and with every axis fixed by table.grids it is not placed again. A
+    placement again measures every field's error between columns at fixed LAMBDA (fpv.place without
+    fronts), since the states it missed lie there.
     """
     gas = ct.Solution(str(mechanism_file(config.mechanism)))
     for stream in (config.fuel, config.oxidizer):
@@ -220,6 +229,7 @@ def build(config: Config, store: str | Path | None = None) -> Result:
     progress.phase("off-table states", clock())
     clock = Clock()
     tolerance = config.tolerance
+    limit = memory_limit(config) * 2**30
     best: tuple[Table, fpv.Report, OffTable] | None = None
     start = None
     for _ in range(REFINEMENTS + 1):
@@ -233,8 +243,9 @@ def build(config: Config, store: str | Path | None = None) -> Result:
             tolerance=tolerance,
             controlled=controlled,
             start=start,
-            memory_limit=config.memory_limit * 2**30,
+            memory_limit=limit,
             monotone=config.monotone_progress,
+            fronts=start is None,
         )
         start = {a: table.axes[a].nodes for a in fpv.AXES}
         check = _worst(

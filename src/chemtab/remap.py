@@ -145,7 +145,8 @@ class Columns:
     before each (and of all) that the adjustment moved or reordered, those C does not label
     (*column_shape, n_flamelets + 1), counted in each column's order (*column_shape, n_flamelets),
     in which lo counts too: the S-curve's with runs reordered (plan), or without the adjustment
-    (columns(monotone=False)) the order by C; None when every column keeps the S-curve's."""
+    (columns(monotone=False)) the order by C; None when every column keeps the S-curve's. With
+    positions, the LAMBDA of every flamelet in its column's order (at; *column_shape, n_flamelets)."""
 
     C_MIN: Array
     C_MAX: Array
@@ -154,6 +155,7 @@ class Columns:
     t: Array
     moved: NDArray[np.signedinteger[Any]]
     order: NDArray[np.signedinteger[Any]] | None = None
+    at: Array | None = None
 
     def __call__(self, values: Array, rows: slice = slice(None)) -> Array:
         """A field (n_flamelets, *column_shape) remapped: (*column_shape, n_lambda). With rows, the
@@ -170,8 +172,73 @@ class Columns:
         out = v[lo, col] * (1.0 - t) + v[hi, col] * t
         return np.asarray(out.reshape(self.t[rows].shape))
 
+    def window(self, lam: Array, width: float) -> Window:
+        """Where the flamelets lie within width of each LAMBDA node lam of every column (at needed:
+        columns(positions=True)), for Window.band."""
+        assert self.at is not None
+        n = self.at.shape[-1]
+        at = self.at.reshape(-1, n)
+        n_col = len(at)
+        shift = 2.0 * np.arange(n_col)[:, None]
+        key = (at + shift).ravel()
+        first = n * np.arange(n_col)[:, None]
 
-def columns(C: Array, lam: Array, monotone: bool = True, T: Array | None = None) -> Columns:
+        def end(x: Array) -> tuple[NDArray[np.int32], Array]:
+            i = np.clip(np.searchsorted(key, x, side="right") - 1, first, first + n - 2)
+            step = key[i + 1] - key[i]
+            t = np.clip((x - key[i]) / np.where(step > 0.0, step, 1.0), 0.0, 1.0)
+            return i.astype(np.int32).ravel(), t.ravel()
+
+        low = np.clip(lam - width, 0.0, 1.0)[None, :] + shift
+        high = np.clip(lam + width, 0.0, 1.0)[None, :] + shift
+        a = np.searchsorted(key, low, side="left").ravel().astype(np.int32)
+        b = np.searchsorted(key, high, side="right").ravel().astype(np.int32) - 1
+        inside = np.flatnonzero(b >= a).astype(np.int32)
+        level = np.floor(np.log2(b[inside] - a[inside] + 1)).astype(np.int8)
+        levels = []
+        for k in range(int(np.max(level, initial=-1)) + 1):
+            here = inside[level == k]
+            levels.append((here, a[here], b[here] - np.int32((1 << k) - 1)))
+        order = None if self.order is None else (self.order.reshape(n_col, n) + first).ravel()
+        return Window(order, end(low), end(high), levels, (*self.t.shape[:-1], len(lam)))
+
+
+@dataclass(frozen=True)
+class Window:
+    """For each LAMBDA node of each column, the flamelets of the column, in its order and flattened,
+    within a width of it: the interpolation (index, weight) at either end of the width, and, by the
+    largest k with 2^k of them, the nodes with any inside and the first of the two runs of 2^k
+    flamelets that cover them."""
+
+    order: NDArray[np.signedinteger[Any]] | None
+    low: tuple[NDArray[np.int32], Array]
+    high: tuple[NDArray[np.int32], Array]
+    levels: list[tuple[NDArray[np.int32], NDArray[np.int32], NDArray[np.int32]]]
+    shape: tuple[int, ...]
+
+    def band(self, values: Array) -> tuple[Array, Array]:
+        """The least and largest of a field (n_flamelets, *column_shape), piecewise linear between
+        the flamelets, within the window: (*column_shape, n_lambda) each."""
+        v = np.asarray(values, dtype=float).reshape(len(values), -1).T.ravel()
+        if self.order is not None:
+            v = v[self.order]
+        lo = v[self.low[0]] * (1.0 - self.low[1]) + v[self.low[0] + 1] * self.low[1]
+        hi = v[self.high[0]] * (1.0 - self.high[1]) + v[self.high[0] + 1] * self.high[1]
+        lo, hi = np.minimum(lo, hi), np.maximum(lo, hi)
+        least, most = v, v
+        for k, (here, i, j) in enumerate(self.levels):
+            if k:
+                h = 1 << (k - 1)
+                least = np.minimum(least, np.concatenate([least[h:], least[-h:]]))
+                most = np.maximum(most, np.concatenate([most[h:], most[-h:]]))
+            lo[here] = np.minimum(lo[here], np.minimum(least[i], least[j]))
+            hi[here] = np.maximum(hi[here], np.maximum(most[i], most[j]))
+        return lo.reshape(self.shape), hi.reshape(self.shape)
+
+
+def columns(
+    C: Array, lam: Array, monotone: bool = True, T: Array | None = None, positions: bool = False
+) -> Columns:
     """The remap of the columns of C (n_flamelets, *column_shape), in S-curve order, onto lam: C
     adjusted to rise along the S-curve (plan, with the columns' temperatures T of the same shape, when
     given), or, not monotone, every column's flamelets ordered by C as it is, interleaving the parts of
@@ -188,6 +255,7 @@ def columns(C: Array, lam: Array, monotone: bool = True, T: Array | None = None)
     identity = np.arange(n_fl, dtype=index)
     order = None if monotone else np.tile(identity, (n_col, 1))
     C_min, C_max, adjustment = np.empty(n_col), np.empty(n_col), np.zeros(n_col)
+    at = np.zeros((n_col, n_fl)) if positions else None
     for j in range(n_col):
         c = flat_C[:, j]
         if monotone:
@@ -204,6 +272,8 @@ def columns(C: Array, lam: Array, monotone: bool = True, T: Array | None = None)
         C_min[j], C_max[j] = ck[0], ck[-1]
         if ck[-1] <= ck[0]:
             continue
+        if at is not None:
+            at[j] = (ck - ck[0]) / (ck[-1] - ck[0])
         if monotone:
             adjustment[j] = np.max(np.abs(ck - c[k]))
             count[j, 1:] = np.cumsum(unlabeled)
@@ -222,6 +292,7 @@ def columns(C: Array, lam: Array, monotone: bool = True, T: Array | None = None)
         t.reshape(shape),
         count.reshape(*cols, n_fl + 1),
         None if order is None else order.reshape(*cols, n_fl),
+        None if at is None else at.reshape(*cols, n_fl),
     )
 
 
