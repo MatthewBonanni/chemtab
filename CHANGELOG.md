@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Installation instructions use uv throughout (`uv tool install`, `uv pip install`); pip is no longer offered.
 - **Structured output, in Mallard's style.** `chemtab run` prints a header (version, input,
   mechanism), the case in aligned rows (source, axes, streams, progress variable, species, grid,
   output), a row per flamelet as it is solved (branch, chi_st, T_max, Newton iterations, elapsed;
