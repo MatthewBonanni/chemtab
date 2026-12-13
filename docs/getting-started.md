@@ -91,8 +91,8 @@ solving the S-curve on 201 nodes in Z with h2o2.yaml
 wrote h2_fpv.h5; it passes every check of Mallard's table format
 ```
 
-[FPV tables](guide/fpv-tables.md) explains every key of the input file and every field of the
-table; `chemtab init ch4-air` gives a methane flame with FFCM-2.
+The [tutorial](tutorial.md) builds the methane table of `chemtab init ch4-air`, with FFCM-2, and
+explains its input and output step by step; the [input reference](input.md) lists every key.
 
 ## In Mallard
 
