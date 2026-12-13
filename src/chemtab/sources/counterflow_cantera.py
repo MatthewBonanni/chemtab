@@ -17,11 +17,30 @@ from numpy.typing import NDArray
 
 from chemtab.config import ConfigError, Reader, count
 from chemtab.mechanism import Stream, StreamStates
+from chemtab.progress import Clock, report
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE, z_grid
 from chemtab.sources.cantera import CanteraSource, _Flame, _restore
 from chemtab.states import StateSet, Streams, default_progress_variable, onto_z, weight_vector
 
 Array = NDArray[np.float64]
+
+
+def _reported(flame: _Flame, stage: str, branch: str, clock: Clock) -> _Flame:
+    """The flame, reported as solved."""
+    report(
+        "state",
+        "%s flame at chi_st %.4g 1/s, T_max %.1f K",
+        branch,
+        flame.chi_st,
+        flame.T_max,
+        stage=stage,
+        branch=branch,
+        chi_st=flame.chi_st,
+        T_max=flame.T_max,
+        elapsed=clock(),
+    )
+    return flame
+
 
 LEAK = 1e-3
 """The largest distance of Bilger's mixture fraction at an inlet from the stream's (0 or 1): a flame
@@ -204,10 +223,12 @@ class CounterflowCanteraSource(CanteraSource):
         n.solve(loglevel=0)
         return n
 
-    def _burning(self, gas: ct.Solution, st: StreamStates, w: Array) -> tuple[ct.FlameBase, list[_Flame]]:
+    def _burning(
+        self, gas: ct.Solution, st: StreamStates, w: Array, clock: Clock
+    ) -> tuple[ct.FlameBase, list[_Flame]]:
         f: ct.CounterflowDiffusionFlame = self._flame(gas, st)
         f.solve(loglevel=0, auto=True)
-        flames = [self._record(gas, f, st, w)]
+        flames = [_reported(self._record(gas, f, st, w), "S-curve", "burning", clock)]
         T_in = max(self.fuel.T, self.oxidizer.T)
         lit = T_in + 0.25 * (flames[0].T_max - T_in)
         while len(flames) < self.max_flames:
@@ -221,14 +242,14 @@ class CounterflowCanteraSource(CanteraSource):
             if not ok:
                 f.from_array(saved)
                 break
-            flames.append(self._record(gas, f, st, w))
+            flames.append(_reported(self._record(gas, f, st, w), "S-curve", "burning", clock))
             if flames[-2].T_max - flames[-1].T_max > 100.0:
                 break
             width = self.domain(gas, st, float(f.fuel_inlet.mdot))
             if f.grid[-1] > NARROW * width:
                 f = self._resize(gas, st, f, width)
         f.two_point_control_enabled = True
-        sign, dT = 1.0, 10.0
+        sign, dT, turned = 1.0, 10.0, False
         while len(flames) < self.max_flames:
             saved = f.to_array()
             Tc = np.min(f.T) + 0.95 * (np.max(f.T) - np.min(f.T))
@@ -243,7 +264,8 @@ class CounterflowCanteraSource(CanteraSource):
             except ct.CanteraError:
                 ok = False
             if ok:
-                flames.append(flame)
+                turned = turned or flame.chi_st < flames[-1].chi_st
+                flames.append(_reported(flame, "S-curve", "unstable" if turned else "burning", clock))
                 dT = min(1.3 * dT, 20.0)
                 width = self.domain(gas, st, float(f.fuel_inlet.mdot))
                 if f.grid[-1] < width:
@@ -259,7 +281,13 @@ class CounterflowCanteraSource(CanteraSource):
         return f, flames
 
     def _extinguished(
-        self, gas: ct.Solution, st: StreamStates, w: Array, chi_range: tuple[float, float], lit: float
+        self,
+        gas: ct.Solution,
+        st: StreamStates,
+        w: Array,
+        chi_range: tuple[float, float],
+        lit: float,
+        clock: Clock,
     ) -> list[_Flame]:
         """Flames from the streams mixed on the first flame's grid, strained from chi_range's start
         past its end in steps of 2 in chi_st; none may reach the temperature lit."""
@@ -282,11 +310,11 @@ class CounterflowCanteraSource(CanteraSource):
             self._scale(f, 0.999 * chi_range[0] / first.chi_st)
             f.solve(loglevel=0)
             first = self._record(gas, f, st, w)
-        flames = [first]
+        flames = [_reported(first, "S-curve", "extinguished", clock)]
         while flames[-1].chi_st < chi_range[1]:
             self._scale(f, 2.0)
             f.solve(loglevel=0)
-            flames.append(self._record(gas, f, st, w))
+            flames.append(_reported(self._record(gas, f, st, w), "S-curve", "extinguished", clock))
         if max(fl.T_max for fl in flames) > lit:
             raise ValueError("the streams mixed ignite: there is no extinguished branch to trace")
         return flames
@@ -313,12 +341,13 @@ class CounterflowCanteraSource(CanteraSource):
         g = self.solution(gas)
         st = self.streams(g)
         w = weight_vector(g, default_progress_variable(g))
-        f, upper = self._burning(g, st, w)
+        clock = Clock()
+        f, upper = self._burning(g, st, w, clock)
         ext = int(np.argmax([fl.chi_st for fl in upper]))
         chi = [fl.chi_st for fl in upper]
         T_in = max(self.fuel.T, self.oxidizer.T)
         lit = T_in + 0.25 * (upper[0].T_max - T_in)
-        lower = self._extinguished(g, st, w, (min(chi), self.past_extinction * chi[ext]), lit)
+        lower = self._extinguished(g, st, w, (min(chi), self.past_extinction * chi[ext]), lit, clock)
         flames = upper + lower
         leaks = [fl for fl in flames if fl.leak > LEAK]
         if leaks:
@@ -397,11 +426,13 @@ class CounterflowCanteraSource(CanteraSource):
         chi = states.labels["chi_st"]
         traced = self._traced["flames"]
         flames = []
+        clock = Clock()
         for a, b in zip(burning[:-1], burning[1:], strict=True):
             f = self._between(g, st, traced[a], traced[b], float(np.sqrt(chi[b] / chi[a])))
             if f is None:
                 raise ValueError(f"the off-table flame at chi_st {chi[a]:.4g} to {chi[b]:.4g} 1/s went out")
-            flames.append(self._record(g, f, st, weight_vector(g, default_progress_variable(g))))
+            flame = self._record(g, f, st, weight_vector(g, default_progress_variable(g)))
+            flames.append(_reported(flame, "off-table", "burning", clock))
         T, Y = self._states(g, st, flames, states.nodes)
         return StateSet(
             states.mechanism,

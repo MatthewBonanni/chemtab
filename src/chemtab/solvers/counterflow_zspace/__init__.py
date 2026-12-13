@@ -15,6 +15,7 @@ problem of one mechanism, streams and pressure, and its whole S-curve).
 """
 
 from chemtab.solvers.counterflow_zspace.continuation import (
+    BRANCH_NAMES,
     BURNING,
     EXTINGUISHED,
     UNSTABLE,
@@ -38,6 +39,7 @@ from chemtab.solvers.counterflow_zspace.equations import (
 from chemtab.solvers.counterflow_zspace.tracing import Checkpoint, CounterflowZspaceProblem, SCurve, s_curve
 
 __all__ = [
+    "BRANCH_NAMES",
     "BURNING",
     "EXTINGUISHED",
     "UNSTABLE",

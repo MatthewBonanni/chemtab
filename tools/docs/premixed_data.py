@@ -50,7 +50,7 @@ def main() -> None:
     config = parse(args.input.read_text() if args.input else PRESETS["ch4-air-fpi"])
     gas = ct.Solution(str(api.mechanism_file(config.mechanism)))
     start = time.time()
-    result = api.build(config, log=lambda m: print(f"  {m}", flush=True))
+    result = api.build(config)
     print(f"built in {time.time() - start:.0f} s")
     table, states = result.table, result.states
     phi, Z = states.columns["phi"], states.nodes

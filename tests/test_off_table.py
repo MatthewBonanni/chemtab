@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 
 import cantera as ct
@@ -36,13 +37,14 @@ def test_a_flamelet_in_every_gap() -> None:
         assert extra.labels["chi_st"][k] == pytest.approx(np.sqrt(chi[a] * chi[b]), rel=1e-12)
 
 
-def test_placement_refines_until_the_check_passes() -> None:
+def test_placement_refines_until_the_check_passes(caplog: pytest.LogCaptureFixture) -> None:
     """At a tolerance whose table misses some gap, the build places the grid again, tighter, until the
     worst gap is within the check's tolerance; with every axis fixed it cannot, and the check fails."""
-    lines: list[str] = []
     loose = parse(SMALL.replace("tolerance = 1e-2", "tolerance = 5e-2"))
-    result = api.build(loose, log=lines.append)
-    assert any("placing again" in line for line in lines) and result.off_table.passed
+    with caplog.at_level(logging.INFO, logger="chemtab"):
+        result = api.build(loose)
+    notes = [r for r in caplog.records if getattr(r, "event", None) == "note"]
+    assert any("placing the grid again" in r.getMessage() for r in notes) and result.off_table.passed
     fixed = SMALL.replace(
         "[table]\n",
         "[table]\ngrids.Z = { nodes = 9 }\ngrids.SZ = { nodes = 5 }\ngrids.LAMBDA = { nodes = 9 }\n",

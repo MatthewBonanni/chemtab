@@ -12,6 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from chemtab.mechanism import Stream, stream_states
+from chemtab.progress import Clock, report
 from chemtab.solvers.counterflow_zspace.continuation import (
     BURNING,
     EXTINGUISHED,
@@ -131,17 +132,45 @@ class Checkpoint(Protocol):
         ...
 
 
+PHASE_BRANCHES = {"upper": ("burning", "unstable"), "lower": ("extinguished", "unstable")}
+"""The branch of a point of each continuation by the parity of its turning points passed."""
+
+
 def _continue(
     cont: ArclengthContinuation,
     checkpoint: Checkpoint | None,
     phase: str,
     start: Callable[[], tuple[Array, float]],
+    clock: Clock,
+    heat_loss: float,
     **kw: Any,
 ) -> ContinuationResult:
     saved = checkpoint.load(phase) if checkpoint else None
     if isinstance(saved, ContinuationResult):
         return saved
-    on_step = (lambda st: checkpoint.step(phase, st)) if checkpoint else None
+
+    def on_step(st: ContinuationState) -> None:
+        if checkpoint:
+            checkpoint.step(phase, st)
+        p = st.points[-1]
+        T_max = float(np.max(st.T)) if st.T is not None else float("nan")
+        branch = PHASE_BRANCHES[phase][p.branch % 2]
+        report(
+            "state",
+            "%s flamelet at chi_st %.4g 1/s, T_max %.1f K, %d iterations",
+            branch,
+            p.chi_st,
+            T_max,
+            p.newton_iterations,
+            stage="S-curve",
+            branch=branch,
+            chi_st=p.chi_st,
+            T_max=T_max,
+            iterations=p.newton_iterations,
+            heat_loss=heat_loss or None,
+            elapsed=clock(),
+        )
+
     if saved is None:
         Y0, lam0 = start()
         result = cont.run(Y0, lam0, on_step=on_step, **kw)
@@ -208,6 +237,7 @@ def s_curve(
     With a checkpoint, each continuation is kept as it goes and resumed from where it stopped, and the
     S-curve is the same as without one.
     """
+    clock = Clock()
     lam0 = float(np.log(chi_start))
     lam_max = float(np.log(chi_max))
     source = problem.source
@@ -244,7 +274,9 @@ def s_curve(
     def burning() -> tuple[Array, float]:
         return solve_fixed(problem.op, problem.equilibrium(), lam0, settings)[0], lam0
 
-    result = _continue(cont, checkpoint, "upper", burning, lam_min=lam0, lam_max=lam_max, stop=past)
+    result = _continue(
+        cont, checkpoint, "upper", burning, clock, problem.heat_loss, lam_min=lam0, lam_max=lam_max, stop=past
+    )
     points, rejected, reason = list(result.points), result.steps_rejected, result.reason
     lam_ext = max([lam0] + [p.lam for p in points if p.branch <= UNSTABLE])
     lam_end = min(lam_ext + float(np.log(past_extinction)), lam_max)
@@ -269,6 +301,8 @@ def s_curve(
             checkpoint,
             "lower",
             frozen,
+            clock,
+            problem.heat_loss,
             lam_min=lam0 - 1.0,
             lam_max=lam_max,
             direction=-1.0,
@@ -297,7 +331,16 @@ def s_curve(
                 raise ConvergenceError(f"no extinguished flamelet at chi_st = {chi_start:g} 1/s")
             return Y_low, lam0
 
-        lower = _continue(cont, checkpoint, "lower", extinguished, lam_min=lam0 - 1.0, lam_max=lam_end)
+        lower = _continue(
+            cont,
+            checkpoint,
+            "lower",
+            extinguished,
+            clock,
+            problem.heat_loss,
+            lam_min=lam0 - 1.0,
+            lam_max=lam_end,
+        )
         points += [Point(p.lam, p.Y, EXTINGUISHED + p.branch, p.newton_iterations) for p in lower.points]
         rejected += lower.steps_rejected
     T = [problem.temperature(p.Y) for p in points]

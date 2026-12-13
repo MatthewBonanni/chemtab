@@ -13,7 +13,9 @@ from numpy.typing import NDArray
 
 from chemtab.config import ConfigError, Reader, count, heat_loss_levels
 from chemtab.mechanism import Stream
+from chemtab.progress import Clock, report
 from chemtab.solvers.counterflow_zspace import (
+    BRANCH_NAMES,
     BURNING,
     UNSTABLE,
     ContinuationSettings,
@@ -183,6 +185,7 @@ class CounterflowZspaceSource:
         branch, chi = states.labels["branch"], states.labels["chi_st"]
         tabulated = (BURNING,) if heat_loss else (BURNING, UNSTABLE)
         T, Y, lams, branches = [], [], [], []
+        clock = Clock()
         for a in range(len(states) - 1):
             b = a + 1
             if branch[a] != branch[b] or branch[a] not in tabulated:
@@ -191,6 +194,20 @@ class CounterflowZspaceSource:
             guess = 0.5 * (states.Y[a, 1:-1] + states.Y[b, 1:-1])
             y, _ = solve_fixed(problem.op, guess, lam, self.continuation())
             T.append(problem.temperature(y))
+            name = BRANCH_NAMES[int(branch[a])]
+            report(
+                "state",
+                "off-table %s flamelet at chi_st %.4g 1/s, T_max %.1f K",
+                name,
+                np.exp(lam),
+                float(np.max(T[-1])),
+                stage="off-table",
+                branch=name,
+                chi_st=float(np.exp(lam)),
+                T_max=float(np.max(T[-1])),
+                heat_loss=heat_loss or None,
+                elapsed=clock(),
+            )
             Y.append(physical(problem.op.full(y)))
             lams.append(lam)
             branches.append(branch[a])

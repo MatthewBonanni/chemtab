@@ -73,6 +73,9 @@ markdown_extensions:
 
 plugins:
   - search
+  - redirects:
+      redirect_maps:
+        tutorial.md: getting-started/methane-table.md
   - mkdocstrings:
       handlers:
         python:
@@ -90,8 +93,11 @@ plugins:
 
 nav:
   - Home: index.md
-  - Getting started: getting-started.md
-  - Tutorial: tutorial.md
+  - Get started:
+      - Installation: getting-started/index.md
+      - Tutorials:
+          - 1. A first S-curve: getting-started/first-s-curve.md
+          - 2. A methane table: getting-started/methane-table.md
   - Input reference: input.md
   - User guide:
       - Mechanisms: guide/mechanisms.md

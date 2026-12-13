@@ -11,6 +11,7 @@ import pytest
 from chemtab import api
 from chemtab.config import PRESETS, ConfigError, parse
 from chemtab.io import mallard
+from chemtab.progress import Clock
 from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.sources.cantera import _restore
 from chemtab.sources.counterflow_cantera import CounterflowCanteraSource
@@ -155,7 +156,7 @@ def test_a_widened_unstable_flame_stays_on_its_branch() -> None:
     assert isinstance(source, CounterflowCanteraSource)
     gas = source.solution(ct.Solution("h2o2.yaml"))
     st = source.streams(gas)
-    f, flames = source._burning(gas, st, weight_vector(gas, {"H2O": 1.0}))
+    f, flames = source._burning(gas, st, weight_vector(gas, {"H2O": 1.0}), Clock())
     unstable = flames[int(np.argmax([fl.chi_st for fl in flames])) + 5]
     _restore(f, unstable.saved)
     f.fuel_inlet.mdot, f.oxidizer_inlet.mdot = unstable.mdot

@@ -46,9 +46,9 @@ The S-curves of a diluted hydrogen flame and a methane flame with FFCM-2. Each s
 is a flamelet chemtab solved, on the burning, unstable and extinguished branches; the open circles
 are Cantera's counterflow flames, for validation. See [Validation](validation.md).
 
-- [Getting started](getting-started.md): install chemtab, trace a first S-curve and build a first
-  table.
-- [Tutorial](tutorial.md): the default methane table with FFCM-2, every section of its input,
+- [Get started](getting-started/index.md): install chemtab and build a first table; then the
+  tutorials, [a first S-curve](getting-started/first-s-curve.md) from Python and
+  [a methane table](getting-started/methane-table.md) with FFCM-2, every section of its input,
   its output, and the table in Mallard.
 - [Input reference](input.md): every key of the input file, its type, default and meaning.
 - [User guide](guide/mechanisms.md): mechanisms, streams, the flamelet solver and its options, and

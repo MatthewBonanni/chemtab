@@ -11,7 +11,7 @@ from chemtab.cli import main
 from chemtab.config import PRESETS, parse
 from chemtab.io import mallard
 
-TUTORIAL = Path(__file__).resolve().parents[1] / "docs" / "tutorial.md"
+TUTORIAL = Path(__file__).resolve().parents[1] / "docs" / "getting-started" / "methane-table.md"
 
 
 def toml_blocks() -> list[str]:

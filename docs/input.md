@@ -2,7 +2,7 @@
 
 Every key of chemtab's TOML input. Units are SI. chemtab reads every key it is given, and any other
 key is an error, so a misspelled key never passes silently. `chemtab init` writes a complete input
-([Tutorial](tutorial.md)); the [user guide](guide/sources-and-models.md) explains what the keys do.
+([Tutorial](getting-started/methane-table.md)); the [user guide](guide/sources-and-models.md) explains what the keys do.
 
 An input has four sections:
 

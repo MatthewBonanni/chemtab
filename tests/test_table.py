@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
 import tracemalloc
 from collections.abc import Callable
@@ -442,7 +443,7 @@ def test_placement_refines_Z_between_the_source_nodes() -> None:
 
 @pytest.mark.parametrize(("decline", "iterations"), [(0.0, 2), (0.01, fpv.STALL + 1)])
 def test_placement_stops_when_the_error_stalls(
-    monkeypatch: pytest.MonkeyPatch, decline: float, iterations: int
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, decline: float, iterations: int
 ) -> None:
     """A jump that refining cannot remove ends the placement instead of raising after
     max_iterations: at once when an iteration leaves the error unchanged, after fpv.STALL iterations
@@ -460,10 +461,10 @@ def test_placement_stops_when_the_error_stalls(
         return fpv.Errors({**e.fields, "F": F}, {a: np.maximum(v, F) for a, v in e.intervals.items()})
 
     monkeypatch.setattr(fpv, "interpolation_error", stuck)
-    lines: list[str] = []
     fixed = {"Z": Zs, "SZ": np.array([0.0, 1.0])}
-    placed = fpv.place([manifold], 0.3, 1e-2, ["F"], fixed=fixed, log=lines.append)
-    assert placed.iterations == iterations and "stalls" in lines[-1]
+    placed = fpv.place([manifold], 0.3, 1e-2, ["F"], fixed=fixed)
+    assert placed.iterations == iterations and "stalls" in caplog.records[-1].getMessage()
+    assert caplog.records[-1].levelno == logging.WARNING
 
 
 def _peak(run: Callable[[], object]) -> int:
@@ -515,7 +516,7 @@ def test_table_built_written_and_checked_within_its_memory_estimate(
     assert _peak(run) < fpv.memory([manifold], axes) + 4 * flamelets
 
 
-def test_placement_stops_before_a_grid_above_the_memory_limit() -> None:
+def test_placement_stops_before_a_grid_above_the_memory_limit(caplog: pytest.LogCaptureFixture) -> None:
     """A grid whose memory estimate exceeds the limit is not measured: the placement keeps the grid
     before it and says so, and raises when it is the first."""
     n, Zs = 401, np.linspace(0.0, 1.0, 41)
@@ -523,10 +524,9 @@ def test_placement_stops_before_a_grid_above_the_memory_limit() -> None:
     manifold = fpv.Manifold(Zs, {"F": np.tanh((C - 0.8) / 0.03)}, C)
     fixed = {"SZ": np.array([0.0, 1.0])}
     first = fpv.memory([manifold], {"Z": np.zeros(17), "SZ": np.zeros(2), "LAMBDA": np.zeros(17)})
-    lines: list[str] = []
-    placed = fpv.place([manifold], 0.2, 1e-2, ["F"], fixed=fixed, log=lines.append, memory_limit=first)
+    placed = fpv.place([manifold], 0.2, 1e-2, ["F"], fixed=fixed, memory_limit=first)
     assert placed.iterations == 1 and len(placed.axes["LAMBDA"]) == 17
-    assert "above the memory limit" in lines[-1]
+    assert "above the memory limit" in caplog.records[-1].getMessage()
     with pytest.raises(ValueError, match="above the memory limit"):
         fpv.place([manifold], 0.2, 1e-2, ["F"], fixed=fixed, memory_limit=0.5 * first)
 

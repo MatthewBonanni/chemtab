@@ -14,43 +14,96 @@ chemtab init ch4-air-fpi       # writes chemtab.toml, premixed methane and air w
 chemtab run chemtab.toml       # solves the flames, builds, writes and checks ch4_fpi.h5
 ```
 
-`run` reports the flames, the flammability limits reached and the checks:
+`run` reports each flame as it solves it (cut short here), the flammability limits reached, the
+grid, the checks and the time each phase took:
 
 ```text
-solving free premixed flames over the equivalence ratio, at 101 levels of progress, with ffcm2.yaml
-  flame burns: S_L = 0.2822 m/s, T_b = 2225 K (69 s)
-  phi = 0.9524
-  flame burns: S_L = 0.2801 m/s, T_b = 2192 K (5 s)
-  phi = 0.907
-  flame burns: S_L = 0.2725 m/s, T_b = 2145 K (5 s)
+chemtab 0.1.0
+  Input              chemtab.toml
+  Mechanism          ffcm2.yaml: 96 species, 1,054 reactions
+
+== Case ====================================================================================
+  Model              fpi, on Z, SZ, LAMBDA
+  Source             premixed_cantera: free premixed flames over the equivalence ratio, at 101 levels of progress
+  Pressure           101325 Pa
+  Fuel               CH4 1; 300 K
+  Oxidizer           O2 0.21, N2 0.79; 300 K
+  Progress variable  CO2 + CO + H2O + H2
+  Species            OH, CO, CO2, H2O
+  Grid               placed to the tolerance 1%, within 8 GiB
+  Precision          float64
+  Output             ch4_fpi.h5
+  Flamelet store     none
+
+== Flames ==================================================================================
+      #       phi        S_L     T_max  burns    elapsed
+                         m/s         K
+      1         1     0.2822    2225.3    yes     1m 27s
+      2    0.9524     0.2801    2192.2    yes     1m 33s
+      3     0.907     0.2725    2145.2    yes     1m 39s
   ...
-  phi = 1.679
-  flame rejected: S_L = 0.04882 m/s, T_b = 1788 K (15 s)
-  off-table phi = 0.5239
-  flame burns: S_L = 0.05498 m/s, T_b = 1528 K (9 s)
-  ...
-  grid 1: Z 17, SZ 9, LAMBDA 17 nodes, largest error 0.42 (Y_OH)
-  grid 2: Z 59, SZ 31, LAMBDA 55 nodes, largest error 0.037 (OMEGA_C)
-  grid 3: Z 87, SZ 40, LAMBDA 79 nodes, largest error 0.016 (OMEGA_C)
-  grid 4: Z 96, SZ 43, LAMBDA 90 nodes, largest error 0.0095 (OMEGA_C)
-  peak memory 0.69 GiB
+     30     1.669    0.05024    1809.0    yes     9m 07s
+     31      1.69    0.04755    1798.2     no     9m 20s
+     32     1.679    0.04882    1803.6     no     9m 41s
+
   26 free flames, phi 0.5175 to 1.669 (Z 0.02933 to 0.0888), each at 101 levels of progress
   flame speed 0.0502 to 0.282 m/s, the fastest at phi = 1
-  flammability limits reached at phi = 0.5175 and 1.669; beyond them, the limit flames mixed with the pure streams (branch mixing)
-  every state kept; C adjusted to rise through each flame in 0 of 4128 columns, by at most 0% of the range of C
-  interpolation error, the largest relative to each field's range:
-    OMEGA_C 0.0095, HRR 0.009, Y_OH 0.0075, Y_H2 0.0043, RHO0 0.0037, GAMMA0 0.0031
-    Y_CO 0.0031, Y_H2O 0.0027, KAPPA 0.0026, C_MAX 0.0026, CP 0.0024, T0 0.0024
-    MU 0.0022, Y_CO2 0.0021, R 0.0005, E0 0.00032, C_MIN 1.3e-08
-  not controlling the grid's placement:
-    A_KAPPA_CP 0.098, T_A 0.049, A_GAMMA 0.016, A_MU 0.011
-  off-table state at progress = 0.9968, Z = 0.07765, phi = 1.442: T0 within 0.34% of its peak, within 0.5%
+  flammability limits reached at phi = 0.5175 and 1.669; beyond them, the limit flames mixed
+    with the pure streams (branch mixing)
+
+== Off-table states ========================================================================
+      #       phi        S_L     T_max  burns    elapsed
+                         m/s         K
+      1    0.5239    0.05498    1527.8    yes     12.3 s
+      2    0.5434    0.06753    1564.8    yes     24.3 s
+      3    0.5706    0.08626    1615.4    yes     39.2 s
+  ...
+     23     1.514    0.08003    1897.7    yes     3m 25s
+     24      1.59    0.06271    1852.8    yes     3m 38s
+     25     1.649    0.05302    1819.8    yes     3m 51s
+
+== Grid ====================================================================================
+  iteration      Z     SZ  LAMBDA      memory    error  field
+          1     17      9      17     339 KiB      42%  Y_OH
+          2     59     31      55    8.43 MiB     3.7%  OMEGA_C
+          3     87     40      79    20.7 MiB     1.6%  OMEGA_C
+          4     96     43      90    27.3 MiB    0.95%  OMEGA_C
+
+== Table ===================================================================================
+  Nodes              96 Z x 43 SZ x 90 LAMBDA
+  Progress variable  every state kept; C adjusted to rise through each flame
+                     in 0 of 4,128 columns, by at most 0% of the range of C
+  Largest error      0.95% (OMEGA_C), within the tolerance 1%
+  Interpolation error, the largest relative to each field's range:
+    controlling      OMEGA_C 0.0095, HRR 0.009, Y_OH 0.0075, Y_H2 0.0043, RHO0 0.0037, GAMMA0 0.0031
+                     Y_CO 0.0031, Y_H2O 0.0027, KAPPA 0.0026, C_MAX 0.0026, CP 0.0024, T0 0.0024
+                     MU 0.0022, Y_CO2 0.0021, R 0.0005, E0 0.00032, C_MIN 1.3e-08
+    not controlling  A_KAPPA_CP 0.098, T_A 0.049, A_GAMMA 0.016, A_MU 0.011
+
+== Off-table check ================================================================== passed
+  worst state at progress = 0.9968, Z = 0.07765, phi = 1.442: T0 within 0.34% of its peak,
+    within 0.5%
+
+== Summary ========================================================================= 13m 41s
+  Table              ch4_fpi.h5, 54 MiB, float64
+  Largest error      0.95%, within the tolerance 1%
+  Off-table check    passed, T0 within 0.34% of its peak
+  Peak memory        667 MiB
+
+  phase             wall time  of the total
+  states               9m 41s         70.8%
+  off-table states     3m 51s         28.2%
+  grid and table       7.66 s          0.9%
+  write                127 ms          0.0%
+  format check        36.3 ms          0.0%
+  total               13m 41s        100.0%
+
 wrote ch4_fpi.h5; it passes every check of the table format, but Mallard does not read yet
   the fpi model
 ```
 
-The build took 11 minutes on one core and 0.69 GiB, most of it the 26 flames and the 25 off-table
-flames between them. The table passes every check of the format; Mallard reads it once
+The build took 14 minutes on a busy machine and 0.67 GiB, almost all of it the 32 flames the
+continuation tried (26 kept) and the off-table flames between them. The table passes every check of the format; Mallard reads it once
 mallard#1661 lands.
 
 ## The flames
