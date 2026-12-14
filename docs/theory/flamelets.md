@@ -302,6 +302,8 @@ point, 251 1/s, and at extinction, 9301 1/s, and burns down to \(7 \times 10^{-4
 ## The S-curve and tabulated chemistry
 
 The burning branch alone cannot represent a flame that is extinguishing or reigniting, because one
-\(\chi_{st}\) has two or three solutions. The flamelet/progress-variable model ([Pierce and Moin, 2004](../references.md#pierce2004); [Ihme and Pitsch, 2008](../references.md#ihme2008)) labels the flamelets by a reactive scalar instead, which is single-valued along the whole
-S-curve, and so uses the unstable and extinguished branches as well. That is why chemtab traces the
-whole curve.
+\(\chi_{st}\) has two or three solutions. The flamelet/progress-variable model ([Pierce and Moin, 2004](../references.md#pierce2004); [Ihme and Pitsch, 2008](../references.md#ihme2008)) labels the flamelets by a reactive scalar instead, and so uses the unstable and extinguished
+branches as well. That is why chemtab traces the whole curve. The label must be single-valued along
+the S-curve for this to hold, and where it folds back it is not
+([the single-valuedness limit](tables.md#the-single-valuedness-limit)). [FPV and FPI](models.md)
+describes how the flamelets become a table.
