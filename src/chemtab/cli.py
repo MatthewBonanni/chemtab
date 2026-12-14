@@ -21,7 +21,7 @@ from chemtab._console import Console, duration, percent, size
 from chemtab.config import PRESETS, Config, ConfigError, load
 from chemtab.io import mallard
 from chemtab.mechanism import Stream
-from chemtab.solvers.counterflow_zspace import BURNING, EXTINGUISHED, UNSTABLE
+from chemtab.solvers.counterflow_zspace import BRANCH_NAMES, BURNING, EXTINGUISHED, UNSTABLE
 from chemtab.states import StateSet
 
 VERSION = api._version("chemtab")
@@ -63,8 +63,7 @@ def _case(console: Console, config: Config, store: Path | None, limit_given: boo
     fixed = [f"{a} {g.nodes} nodes, {g.kind}" for a, g in config.grids.items()]
     limit = size(int((config.memory_limit or 0.0) * 2**30))
     if not limit_given:
-        limit += " (half the available memory)"
-    placed = f"placed to the tolerance {percent(config.tolerance)}, within {limit}"
+        limit += " (half of available)"
     console.section("Case")
     console.items(
         [
@@ -80,7 +79,8 @@ def _case(console: Console, config: Config, store: Path | None, limit_given: boo
                 else "the default of the fuel's elements",
             ),
             ("Species", "all" if species == "all" else ", ".join(species) or "the progress variable's"),
-            ("Grid", "; ".join(fixed + ([placed] if len(fixed) < 3 else []))),
+            *([("Grid", "; ".join(fixed))] if fixed else []),
+            *([("Tolerance", percent(config.tolerance)), ("Memory limit", limit)] if len(fixed) < 3 else []),
             ("Precision", config.precision),
             ("Output", config.output),
             ("Flamelet store", str(store) if store is not None else "none"),
@@ -107,34 +107,24 @@ def _states_summary(console: Console, states: StateSet) -> None:
                         span = f"chi_st {chi.min():.4g} to {chi.max():.4g} 1/s"
                         console.line(f"{at}{name:12s} branch: {len(chi):4d} flamelets, {span}")
                 if not np.any(labels["branch"] == UNSTABLE):
-                    console.line(
-                        f"{at}monotonic S-curve: no extinction or ignition, "
-                        "the mixture autoignites at every chi_st"
-                    )
+                    console.line(f"{at}monotonic S-curve: autoignites at every chi_st")
                     continue
                 chi_ext, T_ext = api.extinction(group)
                 console.line(f"{at}extinction at chi_st = {chi_ext:.5g} 1/s, T_max = {T_ext:.1f} K")
                 chi_ign = fpv.ignition(group)
                 if chi_ign is not None:
-                    console.line(
-                        f"{at}autoignition: no extinguished flamelet below the ignition point, "
-                        f"chi_st = {chi_ign:.4g} 1/s"
-                    )
+                    console.line(f"{at}autoignition at chi_st = {chi_ign:.4g} 1/s, none extinguished below")
             elif "progress" in labels and "phi" in group.columns:
                 phi, SL, Z = group.columns["phi"], group.columns["SL"], group.nodes
-                console.line(
-                    f"{at}{len(Z)} free flames, phi {phi[0]:.4g} to {phi[-1]:.4g} "
-                    f"(Z {Z[0]:.4g} to {Z[-1]:.4g}), each at {len(group)} levels of progress"
-                )
                 k = int(np.argmax(SL))
-                console.line(
-                    f"{at}flame speed {SL.min():.3g} to {SL.max():.3g} m/s, the fastest at phi = {phi[k]:.4g}"
-                )
-                console.text(
-                    f"flammability limits reached at phi = {phi[0]:.4g} and {phi[-1]:.4g}; beyond them, "
-                    "the limit flames mixed with the pure streams (branch mixing)",
-                    at,
-                )
+                for label, value in (
+                    ("free flames", f"{len(Z)}, each at {len(group)} levels of progress"),
+                    ("phi", f"{phi[0]:.4g} to {phi[-1]:.4g}: the flammability limits reached"),
+                    ("Z", f"{Z[0]:.4g} to {Z[-1]:.4g}"),
+                    ("S_L", f"{SL.min():.3g} to {SL.max():.3g} m/s, fastest at phi {phi[k]:.4g}"),
+                    ("beyond limits", "limit flames mixed with the pure streams (branch mixing)"),
+                ):
+                    console.line(f"{at}{label:<15}{value}")
             else:
                 console.line(f"{at}{len(group)} states")
 
@@ -256,74 +246,64 @@ def _table_section(console: Console, config: Config, result: api.Result) -> floa
     console.section("Table")
     console.item("Nodes", " x ".join(f"{len(a.nodes)} {name}" for name, a in table.axes.items()))
     if config.monotone_progress:
-        console.item("Progress variable", f"every {kept} kept; C adjusted to rise {along}")
+        shift = 100 * float(np.max(report.adjustment)) / C_range
         console.item(
-            "",
-            f"in {int(np.count_nonzero(moved)):,} of {moved.size:,} columns, by at most "
-            f"{100 * float(np.max(report.adjustment)) / C_range:.2g}% of the range of C",
+            "C adjusted", f"{int(np.count_nonzero(moved)):,} / {moved.size:,} columns, to rise {along}"
         )
+        console.item("C shift", f"at most {shift:.2g}% of C's range")
     else:
-        console.item(
-            "Progress variable",
-            f"every {kept} kept; C not adjusted (table.monotone_progress = false): columns ordered by C",
-        )
+        console.item("C adjusted", "no (table.monotone_progress = false)")
     errors = sorted(report.interpolation_error.items(), key=lambda kv: -kv[1])
     controlling = [(n, e) for n, e in errors if n in report.controlled]
     largest = controlling[0][1] if controlling else 0.0
     if controlling:
-        met = "within" if largest <= config.tolerance else "above"
-        console.item(
-            "Largest error",
-            f"{percent(largest)} ({controlling[0][0]}), {met} the tolerance {percent(config.tolerance)}",
-        )
-    console.line("  Interpolation error, the largest relative to each field's range:")
+        worst = controlling[0][0]
+        console.item("Largest error", f"{percent(largest)} / {percent(config.tolerance)} ({worst})")
+    console.line("  Error by field, relative to its range:")
     for heading, listed in (
-        ("controlling", controlling),
-        ("not controlling", [(n, e) for n, e in errors if n not in report.controlled]),
+        ("sets the grid", controlling),
+        ("reported only", [(n, e) for n, e in errors if n not in report.controlled]),
     ):
-        for k in range(0, len(listed), 6):
+        for k in range(0, len(listed), 4):
             console.item(
-                f"  {heading if k == 0 else ''}", ", ".join(f"{n} {e:.2g}" for n, e in listed[k : k + 6])
+                f"  {heading if k == 0 else ''}",
+                "".join(f"{n:<11}{percent(e):>6}   " for n, e in listed[k : k + 4]).rstrip(),
             )
     return largest
+
+
+def _where(labels: dict[str, float], premixed: bool) -> str:
+    names = fpi.BRANCHES if premixed else dict(enumerate(BRANCH_NAMES))
+    return ", ".join(
+        str(names.get(int(v), v)) if k == "branch" else f"{k} {v:.4g}" for k, v in labels.items()
+    )
 
 
 def _off_table_section(console: Console, config: Config, result: api.Result) -> None:
     off = result.off_table
     premixed = config.model == "fpi"
-    where = ", ".join(
-        f"{k} = {fpi.BRANCHES.get(int(v), v)}" if premixed and k == "branch" else f"{k} = {v:.4g}"
-        for k, v in off.labels.items()
-    )
     fold, folds = ("FPI_FOLD", "C falls back through the flame") if premixed else ("FPV_FOLD", "C folds back")
-    curve = "flame" if premixed else "S-curve"
-    tol = 100 * api.OFF_TABLE_TOLERANCE
-    verdict = "within" if off.within else "NOT within"
     console.section("Off-table check", "passed" if off.passed else "FAILED")
-    console.text(
-        f"worst state at {where}: T0 within {100 * off.error:.2f}% of its peak, {verdict} {tol:.1f}%"
+    console.items(
+        [
+            ("Worst error", f"T0 {100 * off.error:.2f}% / {100 * api.OFF_TABLE_TOLERANCE:.1f}% of its peak"),
+            ("At", _where(off.labels, premixed)),
+        ]
     )
     if not off.within and off.labeled <= api.OFF_TABLE_TOLERANCE:
-        if off.ambiguity > api.OFF_TABLE_TOLERANCE:
-            console.text(
-                f"{fold}: there {folds}; another state of the {curve} with its (Z, C) differs by "
-                f"{100 * off.ambiguity:.2g}% of its peak T, and the table's C is adjusted by "
-                f"{100 * off.adjustment:.2g}% of the range of C"
-            )
-        else:
-            console.text(
-                f"{fold}: there {folds} and the table's C is adjusted by "
-                f"{100 * off.adjustment:.2g}% of the range of C; no other state of the {curve} with its "
-                f"(Z, C) differs by more than {100 * off.ambiguity:.2g}% of its peak T"
-            )
-        console.text(
-            f"no (Z, C) table can miss this {curve} by less than {100 * off.bound:.2g}% somewhere; where C "
-            f"labels the states, within {100 * off.labeled:.2f}% (at near-ties of C within a LAMBDA cell, "
-            f"{100 * off.near:.2f}% from the temperatures they tie); elsewhere {100 * off.excess:.2f}% "
-            "beyond twice that"
+        console.items(
+            [
+                ("Cause", f"{fold}: {folds}"),
+                ("Same (Z, C)", f"another state differs by {100 * off.ambiguity:.2g}% of peak T"),
+                ("C shift", f"{100 * off.adjustment:.2g}% of C's range"),
+                ("Best possible", f"{100 * off.bound:.2g}% for any (Z, C) table"),
+                ("Where C labels", f"{100 * off.labeled:.2f}%"),
+                ("At C near-ties", f"{100 * off.near:.2f}%"),
+                ("Elsewhere", f"{100 * off.excess:.2f}% beyond twice that"),
+            ]
         )
         if off.passed:
-            console.text(f"{off.cause}")
+            console.item("Accepted", off.cause)
 
 
 def _summary(
@@ -338,13 +318,13 @@ def _summary(
 ) -> None:
     off = result.off_table
     console.section("Summary", duration(wall))
-    met = "within" if largest <= config.tolerance else "above"
     rows = [
-        ("Table", f"{path}, {size(path.stat().st_size)}, {config.precision}"),
-        ("Largest error", f"{percent(largest)}, {met} the tolerance {percent(config.tolerance)}"),
+        ("Table", f"{path}, {size(path.stat().st_size)}"),
+        ("Largest error", f"{percent(largest)} / {percent(config.tolerance)}"),
         (
             "Off-table check",
-            f"{'passed' if off.passed else 'FAILED'}, T0 within {100 * off.error:.2f}% of its peak"
+            f"{'passed' if off.passed else 'FAILED'}, "
+            f"{100 * off.error:.2f}% / {100 * api.OFF_TABLE_TOLERANCE:.1f}%"
             + (
                 ""
                 if off.within or not off.passed
@@ -416,12 +396,10 @@ def _build(args: argparse.Namespace, console: Console, progress: _Progress) -> i
         return 1
     unread = mallard.unread(path)
     if unread:
-        console.result(
-            f"wrote {path}; it passes every check of the table format, but Mallard does not read yet"
-        )
+        console.result(f"wrote {path}: table format OK; Mallard does not read yet:")
         console.result(f"  {', '.join(unread)}")
     else:
-        console.result(f"wrote {path}; it passes every check of Mallard's table format")
+        console.result(f"wrote {path}: Mallard table format OK")
     return 0
 
 

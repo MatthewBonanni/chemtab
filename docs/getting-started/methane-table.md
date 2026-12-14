@@ -98,7 +98,8 @@ chemtab 0.1.0
   Oxidizer           O2 0.21, N2 0.79; 300 K
   Progress variable  CO2 + CO + H2O + H2
   Species            OH, CO, CO2, H2O
-  Grid               placed to the tolerance 1%, within 4.88 GiB (half the available memory)
+  Tolerance          1%
+  Memory limit       8.24 GiB (half of available)
   Precision          float64
   Output             ch4_fpv.h5
   Flamelet store     ch4_fpv.flamelets.h5
@@ -106,11 +107,11 @@ chemtab 0.1.0
 == S-curve =================================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.1049e-02    2199.3     3     13.2 s
-      2  burning       1.2832e-02    2195.8     3     13.6 s
+      1  burning       1.1049e-02    2199.3     3     12.0 s
+      2  burning       1.2832e-02    2195.8     3     12.3 s
   ...
-    139  extinguished  6.7177e+01     300.0     1     1m 13s
-    140  extinguished  1.1076e+02     300.0     1     1m 13s
+    139  extinguished  6.7177e+01     300.0     1     1m 06s
+    140  extinguished  1.1076e+02     300.0     1     1m 06s
 
   burning      branch:   38 flamelets, chi_st 0.01 to 29.38 1/s
   unstable     branch:   82 flamelets, chi_st 0.009608 to 29.38 1/s
@@ -120,11 +121,11 @@ chemtab 0.1.0
 == Off-table states ========================================================================
       #  branch            chi_st     T_max  iter    elapsed
                               1/s         K
-      1  burning       1.0511e-02    2200.4     -     193 ms
-      2  burning       1.1907e-02    2197.6     -     1.95 s
+      1  burning       1.0511e-02    2200.4     -     182 ms
+      2  burning       1.1907e-02    2197.6     -     1.71 s
   ...
-    117  unstable      1.1828e-02    1165.7     -     11.1 s
-    118  unstable      1.0297e-02    1157.3     -     11.2 s
+    117  unstable      1.1828e-02    1165.7     -     9.91 s
+    118  unstable      1.0297e-02    1157.3     -     9.99 s
 
 == Grid ====================================================================================
   iteration      Z     SZ  LAMBDA      memory    error  field
@@ -141,43 +142,45 @@ chemtab 0.1.0
 
 == Table ===================================================================================
   Nodes              115 Z x 51 SZ x 675 LAMBDA
-  Progress variable  every flamelet kept; C adjusted to rise along the S-curve
-                     in 3,543 of 5,865 columns, by at most 8% of the range of C
-  Largest error      0.93% (Y_CO), within the tolerance 1%
-  Interpolation error, the largest relative to each field's range:
-    controlling      Y_CO 0.0093, Y_CO2 0.0089, Y_OH 0.0053, HRR 0.0045, RHO0 0.0037, Y_H2O 0.0034
-                     CP 0.0034, OMEGA_C 0.0033, KAPPA 0.0033, C_MAX 0.0031, GAMMA0 0.003, T0 0.0029
-                     MU 0.0027, Y_H2 0.0025, R 0.0016, E0 0.00053, C_MIN 0
-    not controlling  T_A 1.6, A_KAPPA_CP 0.18, A_GAMMA 0.021, A_MU 0.008
+  C adjusted         3,543 / 5,865 columns, to rise along the S-curve
+  C shift            at most 8% of C's range
+  Largest error      0.93% / 1% (Y_CO)
+  Error by field, relative to its range:
+    sets the grid    Y_CO        0.93%   Y_CO2       0.89%   Y_OH        0.53%   HRR         0.45%
+                     RHO0        0.37%   Y_H2O       0.34%   CP          0.34%   OMEGA_C     0.33%
+                     KAPPA       0.33%   C_MAX       0.31%   GAMMA0       0.3%   T0          0.29%
+                     MU          0.27%   Y_H2        0.25%   R           0.16%   E0         0.053%
+                     C_MIN          0%
+    reported only    T_A          158%   A_KAPPA_CP    18%   A_GAMMA      2.1%   A_MU         0.8%
 
 == Off-table check ================================================================== passed
-  worst state at branch = 1, chi_st = 0.02916: T0 within 10.82% of its peak, NOT within 0.5%
-  FPV_FOLD: there C folds back; another state of the S-curve with its (Z, C) differs by 11%
-    of its peak T, and the table's C is adjusted by 6.6% of the range of C
-  no (Z, C) table can miss this S-curve by less than 6.2% somewhere; where C labels the
-    states, within 0.23% (at near-ties of C within a LAMBDA cell, 0.10% from the
-    temperatures they tie); elsewhere 0.00% beyond twice that
-  it misses only where C folds back along the S-curve, where the table adjusts C to rise or
-    another state of the S-curve shares the state's (Z, C) at another temperature: the
-    single-valuedness limit of FPV (docs/theory/tables.md#the-single-valuedness-limit); no
-    grid fixes it, another progress variable may
+  Worst error        T0 10.82% / 0.5% of its peak
+  At                 unstable, chi_st 0.02916
+  Cause              FPV_FOLD: C folds back
+  Same (Z, C)        another state differs by 11% of peak T
+  C shift            6.6% of C's range
+  Best possible      6.2% for any (Z, C) table
+  Where C labels     0.23%
+  At C near-ties     0.10%
+  Elsewhere          0.00% beyond twice that
+  Accepted           C folds back on the S-curve; no (Z, C) grid resolves that (docs/theory/tables.md#the-single-valuedness-limit)
 
-== Summary ========================================================================== 2m 12s
-  Table              ch4_fpv.h5, 574 MiB, float64
-  Largest error      0.93%, within the tolerance 1%
-  Off-table check    passed, T0 within 10.82% of its peak, at FPV_FOLD
+== Summary ========================================================================== 2m 04s
+  Table              ch4_fpv.h5, 574 MiB
+  Largest error      0.93% / 1%
+  Off-table check    passed, 10.82% / 0.5%, at FPV_FOLD
   Flamelet store     ch4_fpv.flamelets.h5, 21 MiB
-  Peak memory        1.04 GiB
+  Peak memory        1.11 GiB
 
   phase             wall time  of the total
-  states               1m 13s         55.4%
-  off-table states     11.3 s          8.5%
-  grid and table       46.9 s         35.5%
-  write                299 ms          0.2%
-  format check        82.6 ms          0.1%
-  total                2m 12s        100.0%
+  states               1m 06s         53.5%
+  off-table states     10.1 s          8.1%
+  grid and table       46.6 s         37.7%
+  write                330 ms          0.3%
+  format check        87.7 ms          0.1%
+  total                2m 04s        100.0%
 
-wrote ch4_fpv.h5; it passes every check of Mallard's table format
+wrote ch4_fpv.h5: Mallard table format OK
 ```
 
 What it says, section by section:
@@ -187,7 +190,8 @@ What it says, section by section:
   temperature, Newton iterations and the time since the solve began (cut short here). Then the
   summary: 142 flamelets on three branches, with extinction at \(\chi_{st}\) = 29.4 1/s and a
   peak temperature of 1791 K there.
-- **Off-table states.** The flamelets between those the table is built from, solved to check it.
+- **Off-table states.** Flamelets solved halfway in \(\ln \chi_{st}\) between every two the
+  table is built from, and left out of it: a held-out test set for the off-table check.
 - **Grid.** A row per iteration of the placement: the nodes on each axis, the memory estimate, and
   the largest interpolation error with its field. The placement meets the tolerance at
   115 × 51 × 675 nodes, with `Y_CO` the last field to meet it. On the unstable branch, near where
@@ -197,7 +201,8 @@ What it says, section by section:
   memory than `memory_limit`, the placement would have stopped before it and warned.
 - **Table.** The nodes, how much \(C\) was adjusted to rise along the S-curve, and every field's
   interpolation error.
-- **Off-table check.** chemtab looks the off-table states up in the table. Where \(C\) labels the
+- **Off-table check.** chemtab looks every flamelet up in the table, the held-out ones included,
+  and compares the temperature with its solution; the limit is 0.5% of the peak. Where \(C\) labels the
   states, the table finds them within 0.23% of the peak temperature. The largest miss, 10.8%, lies
   where \(C\) folds back along the S-curve, so that two flamelets share a \((Z, C)\): no FPV
   table can resolve that, and the check names it `FPV_FOLD` and passes

@@ -161,9 +161,7 @@ def test_run_prints_sections_and_progress_rows_that_parse(run_h2: tuple[Path, ap
     assert grid and int(grid[-1].group(2)) == len(result.table.axes["Z"].nodes)
     summary = "\n".join(sections["Summary"])
     assert f"  Table              {out}" in summary and re.search(rf"  total +{DURATION} +100\.0%", summary)
-    assert (
-        printed.rstrip().splitlines()[-1] == f"wrote {out}; it passes every check of Mallard's table format"
-    )
+    assert printed.rstrip().splitlines()[-1] == f"wrote {out}: Mallard table format OK"
 
 
 def test_check_and_info_print_the_same_sections(
@@ -228,8 +226,8 @@ def test_off_table_check_passes_the_table_and_fails_a_coarse_one(
 @pytest.mark.parametrize(
     ("T", "line"),
     [
-        (1100.0, "autoignition: no extinguished flamelet below the ignition point, chi_st = "),
-        (2000.0, "monotonic S-curve: no extinction or ignition"),
+        (1100.0, "autoignition at chi_st = "),
+        (2000.0, "monotonic S-curve: autoignites at every chi_st"),
     ],
 )
 def test_preheated_air_builds_and_says_why_the_s_curve_is_short(

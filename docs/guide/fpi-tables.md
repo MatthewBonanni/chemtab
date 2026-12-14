@@ -30,7 +30,8 @@ chemtab 0.1.0
   Oxidizer           O2 0.21, N2 0.79; 300 K
   Progress variable  CO2 + CO + H2O + H2
   Species            OH, CO, CO2, H2O
-  Grid               placed to the tolerance 1%, within 4.99 GiB (half the available memory)
+  Tolerance          1%
+  Memory limit       8.7 GiB (half of available)
   Precision          float64
   Output             ch4_fpi.h5
   Flamelet store     none
@@ -38,67 +39,66 @@ chemtab 0.1.0
 == Flames ==================================================================================
       #       phi        S_L     T_max  burns    elapsed
                          m/s         K
-      1         1     0.2822    2225.3    yes     1m 27s
-      2    0.9524     0.2801    2192.2    yes     1m 33s
-      3     0.907     0.2725    2145.2    yes     1m 39s
+      1         1     0.2822    2225.3    yes     1m 07s
+      2    0.9524     0.2801    2192.2    yes     1m 12s
   ...
-     30     1.669    0.05024    1809.0    yes     9m 07s
-     31      1.69    0.04755    1798.2     no     9m 20s
-     32     1.679    0.04882    1803.6     no     9m 41s
+     31      1.69    0.04755    1798.2     no     6m 40s
+     32     1.679    0.04882    1803.6     no     6m 54s
 
-  26 free flames, phi 0.5175 to 1.669 (Z 0.02933 to 0.0888), each at 101 levels of progress
-  flame speed 0.0502 to 0.282 m/s, the fastest at phi = 1
-  flammability limits reached at phi = 0.5175 and 1.669; beyond them, the limit flames mixed
-    with the pure streams (branch mixing)
+  free flames    26, each at 101 levels of progress
+  phi            0.5175 to 1.669: the flammability limits reached
+  Z              0.02933 to 0.0888
+  S_L            0.0502 to 0.282 m/s, fastest at phi 1
+  beyond limits  limit flames mixed with the pure streams (branch mixing)
 
 == Off-table states ========================================================================
       #       phi        S_L     T_max  burns    elapsed
                          m/s         K
-      1    0.5239    0.05498    1527.8    yes     12.3 s
-      2    0.5434    0.06753    1564.8    yes     24.3 s
-      3    0.5706    0.08626    1615.4    yes     39.2 s
+      1    0.5239    0.05498    1527.8    yes     8.49 s
+      2    0.5434    0.06753    1564.8    yes     16.8 s
   ...
-     23     1.514    0.08003    1897.7    yes     3m 25s
-     24      1.59    0.06271    1852.8    yes     3m 38s
-     25     1.649    0.05302    1819.8    yes     3m 51s
+     24      1.59    0.06271    1852.8    yes     2m 36s
+     25     1.649    0.05302    1819.8    yes     2m 46s
 
 == Grid ====================================================================================
   iteration      Z     SZ  LAMBDA      memory    error  field
-          1     17      9      17     521 KiB      42%  Y_OH
-          2     56     28      55    16.3 MiB     3.9%  Y_OH
-          3     71     37      79      39 MiB     1.6%  Y_OH
-          4     83     40      90    49.5 MiB    0.86%  Y_OH
+          1     17      9      17    2.01 MiB      42%  Y_OH
+          2     56     28      55    33.9 MiB     3.9%  Y_OH
+          3     71     37      79    70.2 MiB     1.6%  Y_OH
+          4     83     40      90    89.5 MiB    0.86%  Y_OH
 
 == Table ===================================================================================
   Nodes              83 Z x 40 SZ x 90 LAMBDA
-  Progress variable  every state kept; C adjusted to rise through each flame
-                     in 0 of 3,320 columns, by at most 0% of the range of C
-  Largest error      0.86% (Y_OH), within the tolerance 1%
-  Interpolation error, the largest relative to each field's range:
-    controlling      Y_OH 0.0086, Y_H2 0.005, OMEGA_C 0.0046, HRR 0.0039, RHO0 0.0032, GAMMA0 0.0031
-                     KAPPA 0.0026, Y_H2O 0.0026, C_MAX 0.0026, Y_CO 0.0025, CP 0.0024, T0 0.0024
-                     MU 0.0022, Y_CO2 0.0022, R 0.00065, E0 0.00032, C_MIN 1.7e-08
-    not controlling  A_KAPPA_CP 0.098, T_A 0.066, A_GAMMA 0.016, A_MU 0.011
+  C adjusted         0 / 3,320 columns, to rise through each flame
+  C shift            at most 0% of C's range
+  Largest error      0.86% / 1% (Y_OH)
+  Error by field, relative to its range:
+    sets the grid    Y_OH        0.86%   Y_H2         0.5%   OMEGA_C     0.46%   HRR         0.39%
+                     RHO0        0.32%   GAMMA0      0.31%   KAPPA       0.26%   Y_H2O       0.26%
+                     C_MAX       0.26%   Y_CO        0.25%   CP          0.24%   T0          0.24%
+                     MU          0.22%   Y_CO2       0.22%   R          0.065%   E0         0.032%
+                     C_MIN      1.7e-06%
+    reported only    A_KAPPA_CP   9.8%   T_A          6.6%   A_GAMMA      1.6%   A_MU         1.1%
 
 == Off-table check ================================================================== passed
-  worst state at progress = 0.9968, Z = 0.07765, phi = 1.442: T0 within 0.34% of its peak,
-    within 0.5%
+  Worst error        T0 0.34% / 0.5% of its peak
+  At                 progress 0.9968, Z 0.07765, phi 1.442
 
-== Summary ========================================================================= 13m 41s
-  Table              ch4_fpi.h5, 43.5 MiB, float64
-  Largest error      0.86%, within the tolerance 1%
-  Off-table check    passed, T0 within 0.34% of its peak
-  Peak memory        682 MiB
+== Summary ========================================================================== 9m 44s
+  Table              ch4_fpi.h5, 43.5 MiB
+  Largest error      0.86% / 1%
+  Off-table check    passed, 0.34% / 0.5%
+  Peak memory        717 MiB
 
   phase             wall time  of the total
-  states               9m 57s         72.8%
-  off-table states     3m 35s         26.2%
-  grid and table       8.22 s          1.0%
-  write               85.6 ms          0.0%
-  format check        14.6 ms          0.0%
-  total               13m 41s        100.0%
+  states               6m 54s         70.9%
+  off-table states     2m 46s         28.4%
+  grid and table       3.58 s          0.6%
+  write                 34 ms          0.0%
+  format check        11.7 ms          0.0%
+  total                9m 44s        100.0%
 
-wrote ch4_fpi.h5; it passes every check of the table format, but Mallard does not read yet
+wrote ch4_fpi.h5: table format OK; Mallard does not read yet:
   the fpi model
 ```
 

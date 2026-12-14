@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `chemtab run` prints at most one or two facts per line: tolerance and memory limit on their own
+  lines, errors as `value / limit` (`0.43% / 1%`), branches by name, per-field errors in aligned
+  columns, and the off-table check's diagnosis as labeled rows. The getting-started page explains
+  off-table states: flamelets held out of the table to test it.
 - An `fpv-h` table's `H_MIN` is `H_MAX` less the mean enthalpy defect of the deepest level, so
   `H_MIN <= H_MAX` at every node, also where the levels coincide (Z = 0 and 1, S_Z = 1) and the two
   means, computed apart, could round either way: on macOS such a table failed Mallard's format
