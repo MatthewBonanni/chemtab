@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- An `fpv-h` table's `H_MIN` is `H_MAX` less the mean enthalpy defect of the deepest level, so
+  `H_MIN <= H_MAX` at every node, also where the levels coincide (Z = 0 and 1, S_Z = 1) and the two
+  means, computed apart, could round either way: on macOS such a table failed Mallard's format
+  check with `H_MAX < H_MIN at some node`.
 - chemtab's logo and wordmark: the README opens with the wordmark (light and dark), and the docs
   site has the logo in its header, a favicon, and a home page hero with the wordmark, as on
   Mallard's.
