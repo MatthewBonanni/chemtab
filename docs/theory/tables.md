@@ -3,8 +3,11 @@
 An FPV table ([Pierce and Moin, 2004](../references.md#pierce2004);
 [Ihme and Pitsch, 2008](../references.md#ihme2008)) stores the flamelets' state as a function of the
 mean mixture fraction \(\tilde Z\), its normalized variance \(S_Z\) and the normalized progress
-variable \(\Lambda\). chemtab builds it in four steps: the flamelets of the whole S-curve, their fields,
-their means over a presumed PDF, and the remap from the flamelets' label to \(\Lambda\).
+variable \(\Lambda\). This page details the steps of [the build](models.md#how-a-table-is-assembled)
+for the S-curve: the flamelets and their order, their fields, their means over a presumed PDF, the
+remap from the flamelets' label to \(\Lambda\), and the check of the single-valuedness this
+needs. An FPI table goes through the same steps with premixed flames in place of the S-curve
+([FPI](models.md#fpi)).
 
 ## The flamelets and their label
 
@@ -72,20 +75,80 @@ composition, zero where \(\dot\omega_C\) vanishes or changes sign within the dif
 
 ## Presumed PDF
 
-Turbulent mixing is represented by a beta PDF of \(Z\) with mean \(\tilde Z\) and variance
-\(\widetilde{Z''^2} = S_Z \tilde Z (1 - \tilde Z)\), and a delta in the label. For fields stored at
-the nodes and linear between them, the mean is exact:
+A table cell holds a filtered (LES) or averaged (RANS) state, over which \(Z\) fluctuates. chemtab
+presumes the joint PDF of the mixture fraction and the flamelet label:
 
 \[
-\int_0^1 \phi(Z) P(Z)\, \mathrm{d}Z = \sum_i \frac{z_{i+1} \Delta F_i - \Delta G_i}{h_i} \phi_i
+\tilde P(Z, \lambda) = \beta(Z;\, \tilde Z, S_Z)\; \delta(\lambda - \lambda^*),
+\]
+
+with \(\lambda\) the flamelet (a place on the S-curve, or a level of progress through FPI's flames;
+on an `fpv-h` table also its heat-loss level, and on a `P` axis its pressure, each a \(\delta\)).
+The PDF factors, so \(Z\) and the label are taken as statistically independent, and the label does
+not fluctuate within the cell. The mean of a field \(\phi\) is then the flamelet's \(\phi(Z)\)
+averaged over the \(\beta\) PDF alone:
+
+\[
+\tilde\phi(\tilde Z, S_Z, \lambda^*) = \int_0^1 \phi(Z; \lambda^*)\, \beta(Z;\, \tilde Z, S_Z)\, \mathrm{d}Z .
+\]
+
+This is done for every field of every state, before the remap: `T0`, `E0`, `R`, `GAMMA0`, `A_GAMMA`,
+`RHO0`, `MU`, `KAPPA`, `CP`, the source `OMEGA_C`, `HRR`, the exponents and the mass fractions, and
+\(C\) itself, which gives each flamelet's \(\tilde C\) at \((\tilde Z, S_Z)\) and so its
+\(\Lambda\) ([below](#remap-to)). The table's source is the mean of the source,
+\(\tilde{\dot\omega}_C = \int \dot\omega_C\, \tilde P\, \mathrm{d}Z\), not the source at the mean
+state, which is what makes it a closure of the mean reaction rate; likewise every other field,
+`GAMMA0` and `RHO0` included, is the mean of the field, with the same weights. `fpi`'s `SL` and
+`DELTA_L`, and `fpv-h`'s enthalpy bounds, are averaged the same way (`chemtab.fpv.integrate`).
+The table records this in its `pdf` attribute: `beta` on `Z`, `delta` on `LAMBDA` (and `H_NORM`).
+
+**The \(\beta\) distribution.** The variance \(\widetilde{Z''^2}\) is bounded by
+\(\tilde Z (1 - \tilde Z)\), its value when \(Z\) is only ever 0 or 1, so the table's axis is the
+normalized variance
+
+\[
+S_Z = \frac{\widetilde{Z''^2}}{\tilde Z (1 - \tilde Z)} \in [0, 1].
+\]
+
+The \(\beta\) PDF with this mean and variance is
+
+\[
+\beta(Z;\, \tilde Z, S_Z) = \frac{Z^{a - 1} (1 - Z)^{b - 1}}{B(a, b)}, \qquad
+a = \tilde Z \left(\frac{1}{S_Z} - 1\right), \qquad b = (1 - \tilde Z)\left(\frac{1}{S_Z} - 1\right),
+\]
+
+since \(a + b = 1/S_Z - 1\) and the \(\beta\) variance \(\tilde Z (1 - \tilde Z) / (a + b + 1)\) is
+then \(S_Z \tilde Z (1 - \tilde Z)\). Where \(a < 1\) or \(b < 1\), at small or large \(\tilde Z\)
+or large \(S_Z\), the density diverges at \(Z = 0\) or 1, integrably.
+
+**The limits** (`chemtab.pdf.beta_matrix`):
+
+- \(S_Z = 0\): \(\delta(Z - \tilde Z)\), the laminar flamelet. The weights interpolate the flamelet
+  linearly between the two source nodes around \(\tilde Z\).
+- \(S_Z = 1\), or \(\tilde Z\) at 0 or 1: two deltas at the streams,
+  \((1 - \tilde Z)\, \delta(Z) + \tilde Z\, \delta(1 - Z)\), unmixed fluid. Every flamelet holds the
+  streams there, so every field is on the mixing line and the source is 0
+  ([The table across S_Z](#the-table-across-s_z)).
+
+**The integral.** The states are known at the source's nodes \(z_i\) (201 for the presets) and the
+table treats them as linear between them, so the mean is exact for that profile, with no quadrature:
+
+\[
+\int_0^1 \phi(Z)\, \beta(Z)\, \mathrm{d}Z = \sum_i \frac{z_{i+1} \Delta F_i - \Delta G_i}{h_i} \phi_i
 + \frac{\Delta G_i - z_i \Delta F_i}{h_i} \phi_{i+1},
 \]
 
-with \(F(z) = I_z(a, b)\) the regularized incomplete beta function, \(G(z) = \tilde Z I_z(a + 1, b)\)
-its partial first moment, \(a = \tilde Z (1/S_Z - 1)\), \(b = (1 - \tilde Z)(1/S_Z - 1)\),
-\(h_i = z_{i+1} - z_i\) and \(\Delta\) the change over \([z_i, z_{i+1}]\). The integrable
-singularities of the PDF at 0 and 1 need no quadrature. \(S_Z = 0\) is the laminar flamelet, and
-\(S_Z = 1\) the two unmixed streams in proportion \(1 - \tilde Z\) and \(\tilde Z\).
+with \(F(z) = I_z(a, b)\), the regularized incomplete beta function (the \(\beta\) CDF), and
+\(G(z) = \int_0^z Z \beta\, \mathrm{d}Z = \tilde Z\, I_z(a + 1, b)\) its partial first moment,
+\(h_i = z_{i+1} - z_i\) and \(\Delta\) the change over \([z_i, z_{i+1}]\). On each interval the
+linear \(\phi\) needs only \(\int \beta\) and \(\int Z \beta\), which \(F\) and \(G\) give in closed
+form (`scipy.special.betainc`). The singular endpoints need no special treatment: \(F\) and \(G\)
+are finite there, and the first and last intervals carry the exact weight of the singularity, however
+coarse they are. Each pair of interval weights is nonnegative and is clipped at 0 against round-off
+when \(\Delta F\) and \(\Delta G\) nearly cancel. The weights depend only on the source's nodes and
+\((\tilde Z, S_Z)\), so one set of weights serves every field and every flamelet: the convolution is
+a matrix product (`chemtab.fpv.Manifold.evaluate`). The error of the mean is thus that of the
+flamelet's own resolution in \(Z\), not of the integration.
 
 ![The beta PDF at two means and several S_Z](../images/beta-pdf-light.svg#gh-light-mode-only)
 ![The beta PDF at two means and several S_Z](../images/beta-pdf-dark.svg#gh-dark-mode-only)

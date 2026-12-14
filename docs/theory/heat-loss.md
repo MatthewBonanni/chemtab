@@ -3,7 +3,8 @@
 The `fpv-h` model adds the enthalpy to the table, for flames that lose heat to cold walls or by
 radiation. It tabulates flamelets at several prescribed levels of heat loss, each an S-curve of its
 own, and adds an axis that locates a state between the levels from its enthalpy
-([user guide](../guide/fpv-tables.md#heat-loss)). The flamelet figures on this page are of the `ch4-air`
+([user guide](../guide/fpv-tables.md#heat-loss)). Each level goes through every step of
+[the build](models.md#how-a-table-is-assembled) on its own, on nodes it shares with the others. The flamelet figures on this page are of the `ch4-air`
 preset, methane in air with FFCM-2, at the default levels on 101 nodes in \(Z\); the first table figure
 is of the `h2-air` preset's `fpv-h` table, the slices through the table's volume of the `ch4-air`
 preset's.
@@ -110,6 +111,16 @@ nodes of `H_NORM` are the levels themselves, deepest first. `C_MIN` and `C_MAX` 
 \((\tilde Z, S_Z, H_\mathrm{norm})\), since each level's flamelets reach their own least and largest
 \(C\). A lookup goes in that order: \(H_\mathrm{norm}\) from \(H\) with `H_MIN` and `H_MAX`, then
 \(\Lambda\) from \(\tilde C\) with `C_MIN` and `C_MAX` at that \(H_\mathrm{norm}\), then the fields.
+
+`H_MAX` is the \(\beta\)-PDF mean of \(h_\mathrm{ad}\), and `H_MIN` is `H_MAX` less the mean of the
+deepest level's defect \(h_\mathrm{ad} - h\), a mean of nonnegative values, so that
+`H_MIN` \(\le\) `H_MAX` at every node however the sums round, also where the levels coincide, at
+\(Z\) = 0 and 1 and at \(S_Z = 1\) (`chemtab.fpv.enthalpy_bounds`). The PDF in \(H_\mathrm{norm}\),
+as in \(\Lambda\), is a \(\delta\): the enthalpy does not fluctuate within the cell, and every field
+is interpolated linearly in it, at a fixed \(\Lambda\), between two levels. An enthalpy outside \([H_\mathrm{MIN}, H_\mathrm{MAX}]\) is
+clipped to the nearest level. That linear blend is not a state any level holds; the off-table check
+measures it on an S-curve it solves halfway across the widest interval between levels, and when it
+fails there, `run` says the levels are too far apart.
 
 ![Slices of the h2-air fpv-h table across H_NORM](../images/heat-loss-table-light.svg#gh-light-mode-only)
 ![Slices of the h2-air fpv-h table across H_NORM](../images/heat-loss-table-dark.svg#gh-dark-mode-only)
