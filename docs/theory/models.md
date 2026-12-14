@@ -82,6 +82,8 @@ same \(\beta\) PDF; outside the limits `SL` is 0 and `DELTA_L` the limit flame's
   mixture of nearly uniform \(Z\) within the flammability limits, and wherever the model needs the
   laminar flame's speed and thickness: a thickened-flame (TFLES) closure scales the thickening and
   the efficiency with \(\delta_L\) and \(s_L\), which only the `fpi` table holds, at every \(Z\).
+  Mallard's TFLES takes the thinnest flame's \(\delta_L\) and the fastest flame's \(s_L\) from the
+  table unless `les.combustion.delta_L` or `s_L` sets them.
 
 ## How a table is assembled
 
