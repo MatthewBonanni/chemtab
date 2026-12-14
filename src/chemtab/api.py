@@ -32,16 +32,10 @@ OFF_TABLE_TOLERANCE = 0.005
 MOVED = 1e-6
 REFINEMENTS = 4
 FPV_FOLD = (
-    "it misses only where C folds back along the S-curve, where the table adjusts C to rise or another "
-    "state of the S-curve shares the state's (Z, C) at another temperature: the single-valuedness limit "
-    "of FPV (docs/theory/tables.md#the-single-valuedness-limit); no grid fixes it, another progress "
-    "variable may"
+    "C folds back on the S-curve; no (Z, C) grid resolves that "
+    "(docs/theory/tables.md#the-single-valuedness-limit)"
 )
-FPI_FOLD = (
-    "it misses only where C falls back through a flame, where the table adjusts C to rise or another "
-    "state of the flame shares the state's (Z, C) at another temperature; no grid fixes it, another "
-    "progress variable may"
-)
+FPI_FOLD = "C falls back through a flame; no (Z, C) grid resolves that"
 
 
 @dataclass(frozen=True)
@@ -262,9 +256,9 @@ def build(config: Config, store: str | Path | None = None) -> Result:
         tolerance *= max(0.25, 0.8 * OFF_TABLE_TOLERANCE / check.labeled)
         progress.report(
             "note",
-            "off-table error %.2f%% at %s: placing the grid again at the tolerance %.2g%%",
+            "off-table error %.2f%% > %.1f%%: regridding at tolerance %.2g%%",
             100 * check.error,
-            ", ".join(f"{k} = {v:.4g}" for k, v in check.labels.items()),
+            100 * OFF_TABLE_TOLERANCE,
             100 * tolerance,
         )
     progress.phase("grid and table", clock())

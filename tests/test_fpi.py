@@ -235,6 +235,6 @@ def test_run_reports_the_flames_and_that_mallard_does_not_read_fpi_yet(
     config.write_text(H2)
     assert main(["run", str(config), "-o", str(tmp_path / "fpi.h5")]) == 0
     out = capsys.readouterr().out
-    assert "free flames, phi 0.6 to 1.2" in out and "flammability limits reached at phi = 0.6 and 1.2" in out
-    assert "C adjusted to rise through each flame" in out
+    assert "0.6 to 1.2: the flammability limits reached" in out
+    assert "to rise through each flame" in out
     assert "Mallard does not read yet" in out and "the fpi model" in out

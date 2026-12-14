@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `chemtab run` prints at most one or two facts per line: tolerance and memory limit on their own
+  lines, errors as `value / limit` (`0.43% / 1%`), branches by name, per-field errors in aligned
+  columns, and the off-table check's diagnosis as labeled rows. The getting-started page explains
+  off-table states: flamelets held out of the table to test it.
 - Theory: a page on the FPV and FPI models, what each assumes and tabulates and when to use which,
   how a table is assembled from the states to the written file, and the pressure axis; the
   presumed-PDF section now derives the beta PDF from S_Z, its limits, the exact integration over

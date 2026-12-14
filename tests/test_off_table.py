@@ -70,7 +70,7 @@ def test_placement_refines_until_the_check_passes(caplog: pytest.LogCaptureFixtu
     with caplog.at_level(logging.INFO, logger="chemtab"):
         result = api.build(loose)
     notes = [r for r in caplog.records if getattr(r, "event", None) == "note"]
-    assert any("placing the grid again" in r.getMessage() for r in notes) and result.off_table.passed
+    assert any("regridding at tolerance" in r.getMessage() for r in notes) and result.off_table.passed
     fixed = SMALL.replace(
         "[table]\n",
         "[table]\ngrids.Z = { nodes = 9 }\ngrids.SZ = { nodes = 5 }\ngrids.LAMBDA = { nodes = 9 }\n",

@@ -35,7 +35,8 @@ def size(n: float) -> str:
 
 def percent(fraction: float) -> str:
     """A fraction as a percentage with two significant digits: "2.5%", "0.23%"."""
-    return f"{100 * fraction:.2g}%"
+    value = 100 * fraction
+    return f"{value:.0f}%" if abs(value) >= 100 else f"{value:.2g}%"
 
 
 class Console:
