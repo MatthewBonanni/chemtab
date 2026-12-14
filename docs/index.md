@@ -59,8 +59,9 @@ are Cantera's counterflow flames, for validation. See [Validation](validation.md
 - [Input reference](input.md): every key of the input file, its type, default and meaning.
 - [User guide](guide/mechanisms.md): mechanisms, streams, the flamelet solver and its options, and
   FPV tables: the input file, the fields and Mallard.
-- [Theory](theory/flamelets.md): the flamelet equations, the scalar dissipation rate profile, the
-  continuation, and the presumed PDF and remap that make a table.
+- [Theory](theory/models.md): the FPV and FPI models and how a table is assembled, the flamelet
+  equations, the scalar dissipation rate profile, the continuation, the presumed PDF and remap that
+  make a table, pressure and heat loss.
 - [Validation](validation.md): extinction and both branches against Cantera's counterflow flames,
   and grid convergence.
 - [API reference](api.md): every public class and function.

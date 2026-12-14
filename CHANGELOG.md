@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Theory: a page on the FPV and FPI models, what each assumes and tabulates and when to use which,
+  how a table is assembled from the states to the written file, and the pressure axis; the
+  presumed-PDF section now derives the beta PDF from S_Z, its limits, the exact integration over
+  piecewise-linear flamelets and what is convolved; the heat-loss page adds H_MIN, the delta PDF in
+  H_NORM and the check between levels.
+
 - An `fpv-h` table's `H_MIN` is `H_MAX` less the mean enthalpy defect of the deepest level, so
   `H_MIN <= H_MAX` at every node, also where the levels coincide (Z = 0 and 1, S_Z = 1) and the two
   means, computed apart, could round either way: on macOS such a table failed Mallard's format

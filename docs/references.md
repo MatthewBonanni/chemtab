@@ -4,6 +4,11 @@ R. W. Bilger, S. H. Stårner and R. J. Kee. On reduced mechanisms for methane-ai
 nonpremixed flames. *Combustion and Flame* 80 (1990) 135-149.
 {: #bilger1990 }
 
+O. Gicquel, N. Darabiha and D. Thévenin. Laminar premixed hydrogen/air counterflow flame
+simulations using flame prolongation of ILDM with differential diffusion. *Proceedings of the
+Combustion Institute* 28 (2000) 1901-1908.
+{: #gicquel2000 }
+
 M. Ihme and H. Pitsch. Prediction of extinction and reignition in nonpremixed turbulent flames
 using a flamelet/progress variable model. 1. A priori study and presumed PDF closure. *Combustion
 and Flame* 155 (2008) 70-89.
