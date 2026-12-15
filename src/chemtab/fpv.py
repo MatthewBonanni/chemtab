@@ -799,8 +799,8 @@ def build(
     fronts: bool = True,
 ) -> tuple[Table, Report]:
     """The fpv / saghafian2015 table of flamelets in Z, or the model of another ordering (fpi); the
-    progress variable's species join the species block. States labeled by heat_loss give the fpv-h
-    table, with the axis H_NORM between SZ and LAMBDA: each level's enthalpy H normalized by the
+    progress variable's species join the species block. States labeled by heat_loss add the axis
+    H_NORM between SZ and LAMBDA: each level's enthalpy H normalized by the
     adiabatic one's (H_MAX) and the deepest one's (H_MIN), its states only those that hold its
     enthalpy.
 
@@ -827,7 +827,7 @@ def build(
                 f"the {model} model needs more states{' at ' + at if at else ''}: " + "; ".join(missing)
             )
     if heated and not any(f == 0.0 for _, f, _ in groups):
-        raise ValueError("the fpv-h model needs the adiabatic level, heat loss 0")
+        raise ValueError(f"the {model} model with heat loss needs the adiabatic level, heat loss 0")
     block = list(species) + [s for s in progress_weights if s not in species]
     streams = states.streams
     if streams is None:
@@ -915,7 +915,7 @@ def build(
         values = Tabulated(name, tuple(manifolds), tuple(placed.tables), arrange, shape)
         fields[name] = Field(values, on, UNITS.get(name, "1"))
     table = Table(
-        model=f"{model}-h" if heated else model,
+        model=model,
         thermodynamics="saghafian2015",
         axes=axes,
         fields=fields,

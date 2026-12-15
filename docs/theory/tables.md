@@ -83,7 +83,7 @@ presumes the joint PDF of the mixture fraction and the flamelet label:
 \]
 
 with \(\lambda\) the flamelet (a place on the S-curve, or a level of progress through FPI's flames;
-on an `fpv-h` table also its heat-loss level, and on a `P` axis its pressure, each a \(\delta\)).
+with heat loss also its level, and on a `P` axis its pressure, each a \(\delta\)).
 The PDF factors, so \(Z\) and the label are taken as statistically independent, and the label does
 not fluctuate within the cell. The mean of a field \(\phi\) is then the flamelet's \(\phi(Z)\)
 averaged over the \(\beta\) PDF alone:
@@ -99,7 +99,7 @@ This is done for every field of every state, before the remap: `T0`, `E0`, `R`, 
 \(\tilde{\dot\omega}_C = \int \dot\omega_C\, \tilde P\, \mathrm{d}Z\), not the source at the mean
 state, which is what makes it a closure of the mean reaction rate; likewise every other field,
 `GAMMA0` and `RHO0` included, is the mean of the field, with the same weights. `fpi`'s `SL` and
-`DELTA_L`, and `fpv-h`'s enthalpy bounds, are averaged the same way (`chemtab.fpv.integrate`).
+`DELTA_L`, and the enthalpy bounds of heat loss, are averaged the same way (`chemtab.fpv.integrate`).
 The table records this in its `pdf` attribute: `beta` on `Z`, `delta` on `LAMBDA` (and `H_NORM`).
 
 **The \(\beta\) distribution.** The variance \(\widetilde{Z''^2}\) is bounded by

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Heat-loss tables are `fpv` tables with the axis `H_NORM`**, as Mallard's table format
+  specifies them (its section 5.4, mallard#1904); the tag `fpv-h` is retired, and Mallard and
+  `chemtab check` refuse it. In the input, `table.model = "fpv"` with `source.heat_loss` levels
+  replaces `table.model = "fpv-h"`, which is now an error that says so; `source.heat_loss` has no
+  default levels. Regenerate an `fpv-h` table from its flamelet store. `chemtab check` checks
+  `H_NORM` on `fpv` and `fpi` tables, with `SL` and `DELTA_L` on `(Z, SZ)`.
+- `run`, `check` and `info` no longer say Mallard does not read `fpi` tables, which it reads since
+  mallard#1794. They say which extensions Mallard does not run yet: a pressure axis `P`, and
+  `H_NORM` until Mallard's solver couples the enthalpy to the table.
 - `chemtab run` prints at most one or two facts per line: tolerance and memory limit on their own
   lines, errors as `value / limit` (`0.43% / 1%`), branches by name, per-field errors in aligned
   columns, and the off-table check's diagnosis as labeled rows. The getting-started page explains
@@ -12,7 +21,7 @@
   piecewise-linear flamelets and what is convolved; the heat-loss page adds H_MIN, the delta PDF in
   H_NORM and the check between levels.
 
-- An `fpv-h` table's `H_MIN` is `H_MAX` less the mean enthalpy defect of the deepest level, so
+- A heat-loss table's `H_MIN` is `H_MAX` less the mean enthalpy defect of the deepest level, so
   `H_MIN <= H_MAX` at every node, also where the levels coincide (Z = 0 and 1, S_Z = 1) and the two
   means, computed apart, could round either way: on macOS such a table failed Mallard's format
   check with `H_MAX < H_MIN at some node`.

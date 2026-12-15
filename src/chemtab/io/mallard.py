@@ -3,12 +3,12 @@
 The specification is Mallard's docs/design/table_format.md; check() implements its section 7 for the
 fpv model with saghafian2015 thermodynamics, plus the consistency checks of mallard#1533 (progress
 variable species in the block, C from the bounds equal to sum_k w_k Y_k, stream mass fractions summing
-to one), and the extensions its section 5.3 reserves as chemtab writes them: a leading pressure axis
-P, the fpv-h model (an H_NORM bounds axis between SZ and LAMBDA, located from the enthalpy bounds
-H_MIN and H_MAX on (Z, SZ)), and the fpi model (fpv's axes and fields, LAMBDA the progress through
-one premixed flame at each Z; model data flame and flammability, and the optional fields SL and
-DELTA_L on (Z, SZ); mallard#1661). unread() names the extensions a table uses that Mallard does not
-read yet.
+to one), the fpi model (fpv's axes and fields, LAMBDA the progress through one premixed flame at
+each Z; model data flame and flammability, and the optional fields SL and DELTA_L on (Z, SZ);
+mallard#1661), the heat-loss axis H_NORM of fpv and fpi (section 5.4, mallard#1904: a bounds axis of
+the enthalpy H between SZ and LAMBDA, located from H_MIN and H_MAX on (Z, SZ); C_MIN and C_MAX on
+(Z, SZ, H_NORM)), and the extension chemtab writes ahead of the format: a leading pressure axis P.
+pending() names the extensions a table uses that Mallard does not run yet.
 """
 
 from __future__ import annotations
@@ -29,7 +29,8 @@ FORMAT = "mallard-table"
 VERSION = 1
 TRANSPORTS = ("unity-lewis", "mixture-averaged", "multicomponent")
 TRANSFORMS = ("identity", "normalized-variance", "bounds", "log")
-MODELS = ("fpv", "fpv-h", "fpi")
+MODELS = ("fpv", "fpi")
+RETIRED_MODELS = ("fpv-h",)
 THERMODYNAMICS = ("saghafian2015",)
 RESERVED_MODELS = ("fgm", "slfm")
 FLAMES = ("free", "burner")
@@ -43,9 +44,9 @@ FPV_AXES = (
     ("LAMBDA", "C", "bounds", None),
 )
 FPV_H_AXES = (*FPV_AXES[:2], ("H_NORM", "H", "bounds", None), FPV_AXES[2])
-ENTHALPY_BOUNDS = {"H_MIN": ("J kg-1", "enthalpy", "finite"), "H_MAX": ("J kg-1", "enthalpy", "finite")}
+ENTHALPY_BOUNDS = {"H_MIN": ("J kg-1", "mixture", "finite"), "H_MAX": ("J kg-1", "mixture", "finite")}
 
-# name -> (units, axes: "all" or "bounds", check)
+# name -> (units, axes: "all", "bounds" (all but LAMBDA) or "mixture" (through SZ), check)
 CONTRACT: dict[str, tuple[str, str, str]] = {
     "C_MIN": ("1", "bounds", ">=0"),
     "C_MAX": ("1", "bounds", ">=0"),
@@ -61,7 +62,7 @@ CONTRACT: dict[str, tuple[str, str, str]] = {
     "A_GAMMA": ("K-1", "all", "finite"),
 }
 OPTIONAL = {"HRR": ("W m-3", "all", "finite")}
-FPI_OPTIONAL = {"SL": ("m s-1", "bounds", ">=0"), "DELTA_L": ("m", "bounds", ">0")}
+FPI_OPTIONAL = {"SL": ("m s-1", "mixture", ">=0"), "DELTA_L": ("m", "mixture", ">0")}
 
 
 def _strings(values: Any) -> list[str]:
@@ -236,18 +237,18 @@ def _is_string(x: Any) -> bool:
     return isinstance(x, (str, bytes))
 
 
-def unread(path: str | Path) -> list[str]:
-    """The extensions of the format the table uses that Mallard does not read yet."""
+def pending(path: str | Path) -> list[str]:
+    """The extensions of the format the table uses that Mallard does not run yet: a P axis, which it
+    does not read, and H_NORM, which it reads and checks but runs refuse (mallard#1904)."""
     with h5py.File(path, "r") as f:
         names = _strings(f.attrs.get("axes", []))
-        model = f.attrs.get("model")
     out = ["a pressure axis P"] if "P" in names else []
-    return out + ([f"the {model} model"] if model in ("fpv-h", "fpi") else [])
+    return out + (["the heat-loss axis H_NORM"] if "H_NORM" in names else [])
 
 
 def check(path: str | Path) -> list[str]:
     """Every way the table breaks the format (empty when it conforms), independently of Mallard;
-    Mallard also refuses the extensions unread() names."""
+    Mallard also refuses runs with the extensions pending() names."""
     p = _Problems()
     try:
         f = h5py.File(path, "r")
@@ -264,9 +265,14 @@ def _check(f: h5py.File, p: _Problems) -> None:
         return
     p.need(_is_number(a.get("version")) and int(a["version"]) == VERSION, "root attribute version is not 1")
     model, thermo = a.get("model"), a.get("thermodynamics")
-    if model in RESERVED_MODELS:
+    if model in RETIRED_MODELS:
+        p.append(
+            f"model {model!r} is retired: heat-loss tables are fpv with the axis H_NORM; regenerate the table"
+        )
+    elif model in RESERVED_MODELS:
         p.append(f"model {model!r} is reserved and not supported; supported: {', '.join(MODELS)}")
-    p.need(model in MODELS, f"model {model!r} is not one of {', '.join(MODELS)}")
+    elif model not in MODELS:
+        p.append(f"model {model!r} is not one of {', '.join(MODELS)}")
     if thermo in RESERVED_THERMODYNAMICS:
         p.append(f"thermodynamics {thermo!r} is reserved and not supported")
     p.need(thermo in THERMODYNAMICS, f"thermodynamics {thermo!r} is not one of {', '.join(THERMODYNAMICS)}")
@@ -334,7 +340,7 @@ def _check_axes(f: h5py.File, names: list[str], p: _Problems) -> dict[str, NDArr
     rest = names[1:] if lead else names
     p.need("P" not in rest, "a P axis must come first")
     model = f.attrs.get("model")
-    layout = FPV_H_AXES if model == "fpv-h" else FPV_AXES
+    layout = FPV_H_AXES if "H_NORM" in rest else FPV_AXES
     if rest == [n for n, *_ in layout]:
         for (name, quantity, transform, of), nodes in zip(layout, (axes.get(n) for n in rest), strict=True):
             d = f[f"axes/{name}"]
@@ -352,7 +358,10 @@ def _check_axes(f: h5py.File, names: list[str], p: _Problems) -> dict[str, NDArr
             else:
                 p.need(nodes[-1] == 1.0, f"{where}: last node must be exactly 1")
     elif model in MODELS:
-        p.append(f"{model} axes must be {', '.join(n for n, *_ in layout)} in this order, optionally after P")
+        p.append(
+            f"{model} axes must be Z, SZ, LAMBDA, or with heat loss Z, SZ, H_NORM, LAMBDA, in this order, "
+            "optionally after P"
+        )
     return axes
 
 
@@ -496,7 +505,7 @@ def _check_contract(
     on_axes = {
         "bounds": bounds_axes,
         "all": axis_names,
-        "enthalpy": axis_names[: axis_names.index("H_NORM")] if "H_NORM" in axis_names else [],
+        "mixture": axis_names[: axis_names.index("H_NORM")] if "H_NORM" in axis_names else bounds_axes,
     }
     optional = {**OPTIONAL, **(FPI_OPTIONAL if f.attrs.get("model") == "fpi" else {})}
     for name, (units, on, test) in {**required, **optional}.items():

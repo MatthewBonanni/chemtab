@@ -55,7 +55,7 @@ def _weights(weights: dict[str, float]) -> str:
 
 def _case(console: Console, config: Config, store: Path | None, limit_given: bool = True) -> None:
     source = config.source
-    axes = {"fpv": "Z, SZ, LAMBDA", "fpv-h": "Z, SZ, H_NORM, LAMBDA", "fpi": "Z, SZ, LAMBDA"}[config.model]
+    axes = "Z, SZ, H_NORM, LAMBDA" if getattr(source, "heat_loss", None) else "Z, SZ, LAMBDA"
     pressures = config.pressures or (source.pressure,)
     if len(pressures) > 1:
         axes = "P, " + axes
@@ -394,10 +394,10 @@ def _build(args: argparse.Namespace, console: Console, progress: _Progress) -> i
         for problem in problems:
             console.error(f"  {problem}")
         return 1
-    unread = mallard.unread(path)
-    if unread:
-        console.result(f"wrote {path}: table format OK; Mallard does not read yet:")
-        console.result(f"  {', '.join(unread)}")
+    pending = mallard.pending(path)
+    if pending:
+        console.result(f"wrote {path}: table format OK; Mallard does not run yet:")
+        console.result(f"  {', '.join(pending)}")
     else:
         console.result(f"wrote {path}: Mallard table format OK")
     return 0
@@ -414,8 +414,8 @@ def _check(args: argparse.Namespace) -> int:
             failed.append((path, problems))
             rows.append([path, "-", f"{len(problems)} problems"])
             continue
-        unread = mallard.unread(path)
-        result = "valid" + (f"; Mallard does not read yet: {', '.join(unread)}" if unread else "")
+        pending = mallard.pending(path)
+        result = "valid" + (f"; Mallard does not run yet: {', '.join(pending)}" if pending else "")
         rows.append([path, size(Path(path).stat().st_size), result])
     console.table(["table", "size", "result"], rows, [False, True, False])
     for path, problems in failed:
@@ -453,9 +453,9 @@ def _info(args: argparse.Namespace) -> int:
                 weights = {k: float(v) for k, v in md["progress_variable"].attrs.items()}
                 rows.append(("Progress variable", _weights(weights)))
         rows.append(("Size", size(path.stat().st_size)))
-        unread = mallard.unread(path)
-        if unread:
-            rows.append(("Mallard", f"does not read yet: {', '.join(unread)}"))
+        pending = mallard.pending(path)
+        if pending:
+            rows.append(("Mallard", f"does not run yet: {', '.join(pending)}"))
         console.items(rows)
         console.section("Axes")
         console.table(

@@ -28,7 +28,7 @@ def result() -> api.Result:
 def test_table_on_a_pressure_axis(result: api.Result, tmp_path: Path) -> None:
     """Each pressure's slice tabulates that pressure's flamelets (the source term, unlike T at given
     Z and C, depends strongly on pressure), and the table, written, conforms to
-    the format with P first and no root pressure, which Mallard does not read yet."""
+    the format with P first and no root pressure, which Mallard does not run yet."""
     table, states = result.table, result.states
     gas = ct.Solution("h2o2.yaml")
     assert list(table.axes) == ["P", "Z", "SZ", "LAMBDA"] and table.pressure is None
@@ -54,7 +54,7 @@ def test_table_on_a_pressure_axis(result: api.Result, tmp_path: Path) -> None:
     assert result.off_table.passed
     path = tmp_path / "p.h5"
     mallard.write(table, path)
-    assert mallard.check(path) == [] and mallard.unread(path) == ["a pressure axis P"]
+    assert mallard.check(path) == [] and mallard.pending(path) == ["a pressure axis P"]
     with h5py.File(path, "r") as f:
         assert "pressure" not in f.attrs
     assert mallard.read(path).pressure is None

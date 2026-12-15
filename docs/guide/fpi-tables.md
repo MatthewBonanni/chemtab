@@ -98,13 +98,12 @@ chemtab 0.1.0
   format check        11.7 ms          0.0%
   total                9m 44s        100.0%
 
-wrote ch4_fpi.h5: table format OK; Mallard does not read yet:
-  the fpi model
+wrote ch4_fpi.h5: Mallard table format OK
 ```
 
 The build took 14 minutes on a busy machine and 0.68 GiB, almost all of it the 32 flames the
-continuation tried (26 kept) and the off-table flames between them. The table passes every check of the format; Mallard reads it once
-mallard#1661 lands.
+continuation tried (26 kept) and the off-table flames between them. The table passes every check of the format, and Mallard reads it
+(mallard#1794).
 
 ## The flames
 
@@ -213,7 +212,7 @@ like every other field:
 
 The model tag is `fpi`, and `/model_data` holds `flame = "free"` and `flammability`, the limits
 reached in \(Z\), besides FPV's progress variable, streams and \(Z_{st}\). `chemtab check` checks
-them. Mallard does not read `fpi` tables yet (mallard#1661); `run` and `check` say so.
+them. Mallard reads `fpi` tables (mallard#1794).
 
 ## From Python
 

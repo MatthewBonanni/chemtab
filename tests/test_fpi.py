@@ -218,7 +218,7 @@ def test_the_written_table_passes_the_check(result: api.Result, tmp_path: Path) 
     path = tmp_path / "fpi.h5"
     mallard.write(result.table, path)
     assert mallard.check(path) == []
-    assert mallard.unread(path) == ["the fpi model"]
+    assert mallard.pending(path) == []
     again = mallard.read(path)
     assert again.model == "fpi" and again.model_data == result.table.model_data
     with h5py.File(path, "r+") as f:
@@ -228,7 +228,7 @@ def test_the_written_table_passes_the_check(result: api.Result, tmp_path: Path) 
     assert any("flammability" in p for p in problems) and any("flame" in p for p in problems)
 
 
-def test_run_reports_the_flames_and_that_mallard_does_not_read_fpi_yet(
+def test_run_reports_the_flames_and_that_mallard_runs_fpi(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config = tmp_path / "fpi.toml"
@@ -237,4 +237,4 @@ def test_run_reports_the_flames_and_that_mallard_does_not_read_fpi_yet(
     out = capsys.readouterr().out
     assert "0.6 to 1.2: the flammability limits reached" in out
     assert "to rise through each flame" in out
-    assert "Mallard does not read yet" in out and "the fpi model" in out
+    assert "Mallard table format OK" in out and "does not run yet" not in out

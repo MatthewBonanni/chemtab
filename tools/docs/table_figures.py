@@ -4,10 +4,10 @@ the stored table beside its (Z, C) lookup.
     uv run --extra dev python tools/docs/table_figures.py [name ...]
 
 Every table is the ch4-air preset's (methane in air, FFCM-2), built here by chemtab.api.build: with
-the fpv model, with the fpv-h model at the default heat-loss levels, and with the source at four
+the fpv model, with the heat-loss levels HEAT_LOSS, and with the source at four
 pressures. Every value drawn is a value the table stores, at its nodes, or one table.lookup returns.
 With CHEMTAB_FIGURE_STORES set to a directory, each table's flamelets are kept there in a flamelet
-store (fpv.flamelets.h5, fpv-h.flamelets.h5, pressure.flamelets.h5), and read from it when drawn again.
+store (fpv.flamelets.h5, heat-loss.flamelets.h5, pressure.flamelets.h5), and read from it when drawn again.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from matplotlib.figure import Figure
 from numpy.typing import NDArray
 
 from chemtab import api
-from chemtab.config import PRESETS, parse
+from chemtab.config import HEAT_LOSS, PRESETS, parse
 from chemtab.table import Table
 
 Array = NDArray[np.float64]
@@ -53,10 +53,12 @@ LAMBDA = { kind = "uniform", nodes = 101 }
 
 
 def config(kind: str = "fpv") -> str:
-    """The ch4-air preset on fixed GRIDS: fpv, fpv-h at the default levels, or fpv at PRESSURES."""
+    """The ch4-air preset on fixed GRIDS: fpv, with the heat-loss levels HEAT_LOSS, or at PRESSURES."""
     text = PRESETS["ch4-air"] + GRIDS
-    if kind == "fpv-h":
-        text = text.replace('model = "fpv"', 'model = "fpv-h"')
+    if kind == "heat-loss":
+        text = text.replace(
+            'type = "counterflow_zspace"', f'type = "counterflow_zspace"\nheat_loss = {list(HEAT_LOSS)}', 1
+        )
     elif kind == "pressure":
         listed = ", ".join(f"{p * ATM:.1f}" for p in PRESSURES)
         text = text.replace("pressure = 101325.0 ", f"pressure = [{listed}] ", 1)
@@ -359,7 +361,7 @@ def levels_figure(kind: str) -> Any:
 
     def draw(P: dict[str, Any]) -> Figure:
         t = built(kind)
-        axis = "H_NORM" if kind == "fpv-h" else "P"
+        axis = "H_NORM" if kind == "heat-loss" else "P"
         nodes = t.axes[axis].nodes
         n = len(nodes)
         fig = plt.figure(figsize=(3.6 * n + 1.0, 7.6))
@@ -464,7 +466,7 @@ FIGURES = {
     "ch4-s-curve": s_curve,
     "table-sz-maps": sz_maps,
     "table-volume": volume_figure,
-    "table-volume-heat-loss": levels_figure("fpv-h"),
+    "table-volume-heat-loss": levels_figure("heat-loss"),
     "table-volume-pressure": levels_figure("pressure"),
     "table-stored": stored,
 }

@@ -283,10 +283,10 @@ tolerance = 1e-2                    # largest interpolation error of the fields,
 | `source.past_extinction` | the extinguished branch reaches this multiple of the extinction \(\chi_{st}\) | 3 |
 | `source.max_angle` | largest turn of the S-curve's tangent in one continuation step (rad); smaller puts more flamelets where the curve bends, at extinction above all | 0.1 |
 | `source.max_dT` | largest temperature change in one continuation step, at any node (K) | 50 |
-| `source.heat_loss` | the [heat-loss levels](#heat-loss) of `fpv-h`: fractions of the adiabatic equilibrium's sensible enthalpy, from 0, increasing, below 1 | `[0.0, 0.1, 0.2, 0.3, 0.4]` with `fpv-h` |
+| `source.heat_loss` | the [heat-loss levels](#heat-loss), which add the axis `H_NORM`: fractions of the adiabatic equilibrium's sensible enthalpy, from 0, increasing, below 1 | none: adiabatic |
 | `source.heat_loss_method` | how a level removes enthalpy: `"prescribed"` | `"prescribed"` |
 | `source.store` | the [flamelet store](#the-flamelet-store)'s path, or `false` for none | next to the table |
-| `table.model` | what the table tabulates: `"fpv"`, or `"fpv-h"` with [heat loss](#heat-loss) | `"fpv"` |
+| `table.model` | what the table tabulates: `"fpv"` | `"fpv"` |
 | `table.progress_variable` | weights of the species' mass fractions in \(C\) | `{ H2O = 1 }` without carbon, `{ CO2 = 1, CO = 1, H2O = 1, H2 = 1 }` with carbon |
 | `table.output` | the table's path | required |
 | `table.species` | mass fractions stored for output, a list or `"all"`; the progress variable's species are always stored; with `"all"`, only the progress variable's control the grid ([the table's grid](#the-tables-grid)) | `[]` |
@@ -344,12 +344,20 @@ largest \(\dot\omega_C\) grows from 505 to 1536 and 4308 kg/(m³ s), and extinct
 \(\chi_{st}\) = 29.4 to 42.0 and 53.9 1/s. **\(\tilde Z\) spans [0, 1] on a square-root scale.**
 
 The `counterflow_zspace` and `counterflow_cantera` sources take a list; `precomputed` takes one
-pressure. The pressure axis is an extension of the table format that Mallard does not read yet.
+pressure. The pressure axis is an extension of the table format that Mallard does not run yet.
 `chemtab check` and `chemtab run` say so.
 
 ## Heat loss
 
-`model = "fpv-h"` tabulates flamelets that have lost heat, for flames near cold walls or radiating.
+`source.heat_loss` tabulates flamelets that have lost heat, for flames near cold walls or radiating,
+on one more axis of the `fpv` table, `H_NORM`:
+
+```toml
+[source]
+type = "counterflow_zspace"
+heat_loss = [0.0, 0.1, 0.2, 0.3, 0.4]
+```
+
 The `counterflow_zspace` source solves an S-curve at each level \(f\) of `source.heat_loss`, with
 the enthalpy lowered by a fraction \(f\) of the sensible enthalpy of the adiabatic equilibrium:
 
@@ -384,14 +392,17 @@ across the widest interval of levels, which it solves. A finer grid cannot lower
 linear between levels; when that check fails, the heat-loss levels are too far apart, and `run`
 says so.
 
-For the `h2-air` preset with the default levels, 0 to 0.4, extinction falls from \(\chi_{st}\) =
+For the `h2-air` preset with the levels above, 0 to 0.4, extinction falls from \(\chi_{st}\) =
 2755 1/s and a peak of 1243 K at the adiabatic level to 85 1/s and 1140 K at 0.4. The table has
 148, 50, 5 and 191 nodes in \(Z\), \(S_Z\), \(H_\mathrm{norm}\) and \(\Lambda\), placed twice,
 and its worst off-table error is 0.31% of the peak temperature, at the adiabatic level.
 `chemtab run` takes 142 s on 2 threads.
 
-The `fpv-h` model is an extension of the table format that Mallard does not read yet. `chemtab check`
-and `chemtab run` say so.
+The table is tagged `fpv`, with the optional axis `H_NORM` of Mallard's table format (its section
+5.4); chemtab's first heat-loss tables were tagged `fpv-h`, which is retired: regenerate such a
+table, from its flamelet store. Mallard reads and checks the axis, and runs take it once the solver
+couples the enthalpy to the table; until then `chemtab check` and `chemtab run` say Mallard does
+not run it yet.
 
 ## The flamelet store
 

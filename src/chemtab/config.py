@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -144,7 +144,7 @@ def _stream(reader: Reader) -> Stream:
 
 
 HEAT_LOSS = (0.0, 0.1, 0.2, 0.3, 0.4)
-"""The heat-loss levels of the fpv-h model when source.heat_loss does not give them."""
+"""The heat-loss levels the guide suggests for source.heat_loss."""
 
 
 def heat_loss_levels(source: Reader) -> tuple[float, ...] | None:
@@ -191,8 +191,14 @@ def parse(text: str) -> Config:
     if source_type not in SOURCES:
         raise ConfigError(f"source.type {source_type!r} is not one of {', '.join(map(repr, SOURCES))}")
     model = table.get("model", str, "fpv")
+    if model == "fpv-h":
+        raise ConfigError(
+            'table.model "fpv-h" is retired: heat loss is table.model = "fpv" with source.heat_loss'
+        )
     if pressures is not None and not SOURCES[source_type].any_pressure:
         raise ConfigError(f"source.pressure: a {source_type} source takes one pressure")
+    if "heat_loss" in source.data and not getattr(SOURCES[source_type], "heat_losses", False):
+        raise ConfigError(f"source.heat_loss: a {source_type} source has no heat loss")
     if model not in MODELS:
         raise ConfigError(f"table.model {model!r} is not one of {', '.join(map(repr, MODELS))}")
     species = table.get("species", (list, str), [])
@@ -242,13 +248,6 @@ def parse(text: str) -> Config:
             f"table.model {model!r} does not take a {source_type} source: "
             'the fpi model takes premixed flames (source.type = "premixed_cantera"), and only it does'
         )
-    if model == "fpv-h":
-        if not getattr(SOURCES[source_type], "heat_losses", False):
-            raise ConfigError(f'table.model "fpv-h": a {source_type} source has no heat loss')
-        if config.source.heat_loss is None:
-            config = replace(config, source=replace(config.source, heat_loss=HEAT_LOSS))
-    elif getattr(config.source, "heat_loss", None) is not None:
-        raise ConfigError('source.heat_loss needs table.model = "fpv-h"')
     unused = root.unused()
     if unused:
         raise ConfigError(f"unknown keys: {', '.join(unused)}")

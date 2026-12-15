@@ -31,7 +31,7 @@ model = "fpv"         # chemtab.models.MODELS
 
 | `type` | States | Labels |
 |---|---|---|
-| `"counterflow_zspace"` | steady flamelets in \(Z\) over the whole S-curve ([Flamelets and S-curves](flamelets.md)), at each [heat-loss level](fpv-tables.md#heat-loss) for `fpv-h` | `chi_st` (1/s), `branch`, `heat_loss` with levels |
+| `"counterflow_zspace"` | steady flamelets in \(Z\) over the whole S-curve ([Flamelets and S-curves](flamelets.md)), at each [heat-loss level](fpv-tables.md#heat-loss) of `source.heat_loss` | `chi_st` (1/s), `branch`, `heat_loss` with levels |
 | `"counterflow_cantera"` | Cantera's counterflow diffusion flames over the S-curve, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
 | `"precomputed"` | flamelets read from files, mapped onto \(Z\) | `chi_st` (1/s), `branch` |
 | `"premixed_cantera"` | Cantera's free premixed flames over \(\phi\), each a node in \(Z\), for the [fpi model](fpi-tables.md) | `progress` per state; `phi`, `SL`, `DELTA_L` per node |
@@ -253,7 +253,7 @@ source's.
 | `model` | Axes | Takes |
 |---|---|---|
 | `"fpv"` | \(Z, S_Z, \Lambda\) | non-premixed states on \(Z\) with their streams ([FPV tables](fpv-tables.md)) |
-| `"fpv-h"` | \(Z, S_Z, H_\mathrm{norm}, \Lambda\) | the same at several heat-loss levels, from a source that solves them: `counterflow_zspace` ([Heat loss](fpv-tables.md#heat-loss)) |
+| `"fpv"` with heat loss | \(Z, S_Z, H_\mathrm{norm}, \Lambda\) | the same at several heat-loss levels, from a source that solves them: `counterflow_zspace` with `source.heat_loss` ([Heat loss](fpv-tables.md#heat-loss)) |
 | `"fpi"` | \(Z, S_Z, \Lambda\) | premixed flames, one per node of \(Z\), from `premixed_cantera` ([FPI tables](fpi-tables.md)) |
 
 ## Adding a source
@@ -262,7 +262,7 @@ A source is a frozen dataclass of its settings in `chemtab/sources/`, registered
 `chemtab.sources.SOURCES`, with
 
 - `name`, its `type`, `stores`, whether it keeps a store, `any_pressure`, whether it takes a list
-  of pressures, and optionally `heat_losses`, whether it solves the heat-loss levels of `fpv-h`,
+  of pressures, and optionally `heat_losses`, whether it solves the heat-loss levels of `source.heat_loss`,
   and `premixed`, whether its states are premixed flames for `fpi`;
 - `parse(section, fuel, oxidizer)`, a classmethod that reads its keys from the `[source]` section
   through `chemtab.config.Reader`, so that an unused key is an error;

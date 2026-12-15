@@ -1,12 +1,12 @@
 # Heat loss
 
-The `fpv-h` model adds the enthalpy to the table, for flames that lose heat to cold walls or by
-radiation. It tabulates flamelets at several prescribed levels of heat loss, each an S-curve of its
+Heat loss adds the enthalpy to an `fpv` table (`source.heat_loss`), for flames that lose heat to
+cold walls or by radiation. It tabulates flamelets at several prescribed levels of heat loss, each an S-curve of its
 own, and adds an axis that locates a state between the levels from its enthalpy
 ([user guide](../guide/fpv-tables.md#heat-loss)). Each level goes through every step of
 [the build](models.md#how-a-table-is-assembled) on its own, on nodes it shares with the others. The flamelet figures on this page are of the `ch4-air`
-preset, methane in air with FFCM-2, at the default levels on 101 nodes in \(Z\); the first table figure
-is of the `h2-air` preset's `fpv-h` table, the slices through the table's volume of the `ch4-air`
+preset, methane in air with FFCM-2, at the levels 0 to 0.4 on 101 nodes in \(Z\); the first table figure
+is of the `h2-air` preset's heat-loss table, the slices through the table's volume of the `ch4-air`
 preset's.
 
 ## The enthalpy defect
@@ -122,19 +122,19 @@ clipped to the nearest level. That linear blend is not a state any level holds; 
 measures it on an S-curve it solves halfway across the widest interval between levels, and when it
 fails there, `run` says the levels are too far apart.
 
-![Slices of the h2-air fpv-h table across H_NORM](../images/heat-loss-table-light.svg#gh-light-mode-only)
-![Slices of the h2-air fpv-h table across H_NORM](../images/heat-loss-table-dark.svg#gh-dark-mode-only)
+![Slices of the h2-air heat-loss table across H_NORM](../images/heat-loss-table-light.svg#gh-light-mode-only)
+![Slices of the h2-air heat-loss table across H_NORM](../images/heat-loss-table-dark.svg#gh-dark-mode-only)
 
-The `h2-air` preset's `fpv-h` table at \(S_Z = 0\), on its five `H_NORM` nodes, one per
+The `h2-air` preset's heat-loss table at \(S_Z = 0\), on its five `H_NORM` nodes, one per
 level: \(T_0\) at \(\Lambda = 1\) against \(\tilde Z\) (left), and \(T_0\) (middle) and the source of
 \(C\) (right) against \(\Lambda\) at the \(\tilde Z\) node nearest \(Z_{st}\). On a defect level
 \(\Lambda = 0\) is the level's own least \(C\), on the lowest flamelet of its unstable branch, not
 frozen mixing, so \(T_0\) there is above the adiabatic level's 300 K.
 
-![T0 and the source of C of the ch4-air fpv-h table at every heat-loss level on slices through its volume](../images/table-volume-heat-loss-light.svg#gh-light-mode-only)
-![T0 and the source of C of the ch4-air fpv-h table at every heat-loss level on slices through its volume](../images/table-volume-heat-loss-dark.svg#gh-dark-mode-only)
+![T0 and the source of C of the ch4-air heat-loss table at every heat-loss level on slices through its volume](../images/table-volume-heat-loss-light.svg#gh-light-mode-only)
+![T0 and the source of C of the ch4-air heat-loss table at every heat-loss level on slices through its volume](../images/table-volume-heat-loss-dark.svg#gh-dark-mode-only)
 
-The `ch4-air` preset's `fpv-h` table at the default levels, on fixed grids of 129, 33 and 101 nodes in
+The `ch4-air` preset's heat-loss table at the levels 0 to 0.4, on fixed grids of 129, 33 and 101 nodes in
 \(\tilde Z\), \(S_Z\) and \(\Lambda\): \(T_0\) (top) and \(\dot\omega_C\) (bottom) on the planes
 \(\tilde Z = Z_{st}\), \(S_Z = 0\) and \(\Lambda = 0.84\), where \(\dot\omega_C\) peaks at the adiabatic
 level, one view per `H_NORM` node, deepest first, on one color scale per field (that of
