@@ -4,7 +4,7 @@ chemtab.api.build with every flamelet of the S-curve, checked against every stat
 
     uv run --extra dev python tools/docs/fold_data.py [case] [--store FILE] [--out FILE]
 
-case is ch4 (the preset, the default), h2, ch4-h (fpv-h at the default heat-loss levels), ch4-P
+case is ch4 (the preset, the default), h2, ch4-h (the heat-loss levels HEAT_LOSS), ch4-P
 (on a P axis, 1 and 2 atm) or ch4-half (the preset at 0.5 atm). Writes tools/docs/data/fold_ch4.json
 for ch4, which tools/docs/fold_figures.py draws, and prints the off-table check's distribution for any case.
 """
@@ -25,7 +25,7 @@ from numpy.typing import NDArray
 from sources_data import short
 
 from chemtab import api, fpv, remap
-from chemtab.config import PRESETS, parse
+from chemtab.config import HEAT_LOSS, PRESETS, parse
 from chemtab.manifold import state_fields
 from chemtab.solvers.counterflow_zspace import BURNING, UNSTABLE
 from chemtab.states import StateSet
@@ -36,10 +36,12 @@ NAMES = {BURNING: "burning", UNSTABLE: "unstable", 2: "extinguished"}
 
 
 def config(case: str) -> str:
-    """The input of a case: a preset, with the fpv-h model or on a P axis."""
+    """The input of a case: a preset, with heat-loss levels or on a P axis."""
     text = PRESETS["h2-air" if case == "h2" else "ch4-air"]
     if case == "ch4-h":
-        text = text.replace('model = "fpv"', 'model = "fpv-h"')
+        text = text.replace(
+            'type = "counterflow_zspace"', f'type = "counterflow_zspace"\nheat_loss = {list(HEAT_LOSS)}', 1
+        )
     if case == "ch4-half":
         text = text.replace("pressure = 101325.0", "pressure = 50662.5")
     if case == "ch4-P":

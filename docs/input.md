@@ -51,7 +51,7 @@ chemtab's steady flamelets in mixture-fraction space, over the whole S-curve
 | `source.past_extinction` | number, above 1 | 3 | counterflow_zspace, counterflow_cantera | The extinguished branch reaches this multiple of the extinction \(\chi_{st}\) |
 | `source.max_angle` | number (rad) | 0.1 | counterflow_zspace | Largest turn of the S-curve's tangent in one continuation step; smaller puts more flamelets where the curve bends |
 | `source.max_dT` | number (K) | 50 | counterflow_zspace | Largest temperature change at any node in one continuation step |
-| `source.heat_loss` | list of numbers | `[0.0, 0.1, 0.2, 0.3, 0.4]` with `fpv-h` | counterflow_zspace | The [heat-loss levels](guide/fpv-tables.md#heat-loss): fractions of the adiabatic equilibrium's sensible enthalpy, at least 2, from 0, increasing, below 1. Only with `table.model = "fpv-h"` |
+| `source.heat_loss` | list of numbers | none: adiabatic | counterflow_zspace | The [heat-loss levels](guide/fpv-tables.md#heat-loss), which add the axis `H_NORM` to the table: fractions of the adiabatic equilibrium's sensible enthalpy, at least 2, from 0, increasing, below 1, such as `[0.0, 0.1, 0.2, 0.3, 0.4]` |
 | `source.heat_loss_method` | string | `"prescribed"` | counterflow_zspace | How a heat-loss level removes enthalpy: `"prescribed"` |
 
 ### `counterflow_cantera`
@@ -95,7 +95,7 @@ Cantera's free premixed flames over the equivalence ratio, for the `fpi` model
 | Key | Type | Default | Applies to | Meaning |
 |---|---|---|---|---|
 | `table.output` | string | required | all | The table's path |
-| `table.model` | string | `"fpv"` | all | What the table tabulates: `"fpv"`, `"fpv-h"` ([heat loss](guide/fpv-tables.md#heat-loss); `counterflow_zspace` only) or `"fpi"` (`premixed_cantera` only) |
+| `table.model` | string | `"fpv"` | all | What the table tabulates: `"fpv"` (with [heat loss](guide/fpv-tables.md#heat-loss) when `source.heat_loss` lists levels) or `"fpi"` (`premixed_cantera` only). `"fpv-h"` is retired |
 | `table.progress_variable` | table of species to numbers | `{ H2O = 1 }` without carbon, `{ CO2 = 1, CO = 1, H2O = 1, H2 = 1 }` with carbon | all | Weights of the species' mass fractions in the progress variable \(C\), non-negative |
 | `table.species` | list of strings, or `"all"` | `[]` | all | Mass fractions stored for output; the progress variable's are always stored. With `"all"`, only the progress variable's control the grid ([the table's grid](guide/fpv-tables.md#the-tables-grid)) |
 | `table.precision` | string | `"float64"` | all | `"float64"` or `"float32"` for the fields; the axes stay float64 |

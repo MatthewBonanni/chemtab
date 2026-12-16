@@ -25,11 +25,11 @@ and locates \(\Lambda\) from \(\tilde C\) with the column's bounds ([Remap to Λ
 | Model | Flames | Axes | Λ = 0 | Λ = 1 |
 |---|---|---|---|---|
 | `fpv` | the S-curve of counterflow diffusion flamelets, all three branches, and the mixing solution | `Z`, `SZ`, `LAMBDA` | the streams mixed without reacting | the burning end of the S-curve, the smallest \(\chi_{st}\), nearest equilibrium |
-| `fpv-h` | the same at several levels of heat loss | `Z`, `SZ`, `H_NORM`, `LAMBDA` | each level's least \(C\) | each level's largest \(C\) |
+| `fpv` with heat loss | the same at several levels of heat loss | `Z`, `SZ`, `H_NORM`, `LAMBDA` | each level's least \(C\) | each level's largest \(C\) |
 | `fpi` | a freely propagating premixed flame at each \(Z\) within the flammability limits; outside them the limit flame mixed with the pure stream | `Z`, `SZ`, `LAMBDA` | the unburnt mixture | the burnt end of the flame |
 
 A table takes a leading `P` axis when the source is solved at several pressures
-([Pressure](#pressure)), and `fpv-h` its `H_NORM` axis from heat-loss levels
+([Pressure](#pressure)), and an `H_NORM` axis from heat-loss levels
 ([Enthalpy deficit](#enthalpy-deficit)).
 
 ## FPV
@@ -76,7 +76,7 @@ same \(\beta\) PDF; outside the limits `SL` is 0 and `DELTA_L` the limit flame's
 
 - **FPV** for non-premixed and partially premixed flames, where the reaction zone sits near
   \(Z_{st}\) and strain controls extinction and reignition: jet flames, bluff-body and swirl
-  burners fed with separate fuel and oxidizer. Use `fpv-h` where heat loss to walls or by radiation
+  burners fed with separate fuel and oxidizer. Add heat-loss levels (`source.heat_loss`) where heat loss to walls or by radiation
   changes the temperature at a given \((Z, C)\) ([Heat loss](heat-loss.md)).
 - **FPI** for premixed and stratified flames, where the reaction zone propagates through a
   mixture of nearly uniform \(Z\) within the flammability limits, and wherever the model needs the
@@ -155,7 +155,7 @@ pressure: the table is looked up at the local (mean) pressure.
 
 ## Enthalpy deficit
 
-`fpv-h` adds heat loss the same way pressure is added, as independent S-curves, one per level
+Heat loss is added the same way pressure is, as independent S-curves, one per level
 \(f\) of `source.heat_loss`, each with the enthalpy \(h_\mathrm{ad}(Z) - f h_s(Z)\). Unlike the
 pressures, the levels become a bounds axis, `H_NORM`, between `SZ` and `LAMBDA`, located from the
 mean enthalpy as \(\Lambda\) is from \(\tilde C\), with a \(\delta\) PDF in it. Each level is

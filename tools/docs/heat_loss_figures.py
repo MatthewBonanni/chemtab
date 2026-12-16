@@ -1,8 +1,8 @@
-"""Figures of heat loss and the fpv-h model.
+"""Figures of heat loss and the H_NORM axis of the fpv model.
 
     uv run --extra dev python tools/docs/heat_loss_figures.py [name ...]
 
-Each case is a preset with the fpv-h model at the default heat-loss levels, 0 to 0.4. ch4-air
+Each case is a preset with the heat-loss levels HEAT_LOSS, 0 to 0.4. ch4-air
 (FFCM-2, 101 nodes) gives the S-curves, profiles and enthalpy figures from its source's states alone;
 h2-air (201 nodes) is built by chemtab.api.build for the table figure. The flamelets at a fixed
 chi_st are solved at each level from that level's nearest burning flamelet.
@@ -23,7 +23,7 @@ from matplotlib.lines import Line2D
 from numpy.typing import NDArray
 
 from chemtab import api
-from chemtab.config import PRESETS, parse
+from chemtab.config import HEAT_LOSS, PRESETS, parse
 from chemtab.solvers.counterflow_zspace import solve_fixed
 
 Array = NDArray[np.float64]
@@ -36,15 +36,16 @@ STYLES = ("-", "--", "-.", ":", (0, (5, 1, 1, 1, 1, 1)))
 
 
 def config(case: str) -> str:
-    """The case's preset with the fpv-h model at the default heat-loss levels, on NODES nodes."""
-    text = PRESETS[f"{case}-air"].replace('model = "fpv"', 'model = "fpv-h"')
+    """The case's preset with the heat-loss levels HEAT_LOSS, on NODES nodes."""
     source = 'type = "counterflow_zspace"'
-    return text.replace(source, f"{source}\nnodes = {NODES[case]}", 1)
+    return PRESETS[f"{case}-air"].replace(
+        source, f"{source}\nnodes = {NODES[case]}\nheat_loss = {list(HEAT_LOSS)}", 1
+    )
 
 
 @cache
 def built(case: str = "ch4") -> dict[str, Any]:
-    """The fpv-h table where TABLES says so, else the source's states alone; and per level its
+    """The heat-loss table where TABLES says so, else the source's states alone; and per level its
     states, their C and C at Z_st, and the level's problem."""
     cfg = parse(config(case))
     gas = ct.Solution(str(api.mechanism_file(cfg.mechanism)))
@@ -220,7 +221,7 @@ def table_slices(P: dict[str, Any]) -> Figure:
         ax.set_title(rf"$\tilde Z = {Zn[i]:.3g}$, $S_Z = 0$", fontsize=13)
     axes[1].set_ylabel(r"$T_0$ (K)")
     axes[2].set_ylabel(r"$\dot\omega_C$ (kg/(m³ s))")
-    fig.suptitle("the h2-air preset's fpv-h table", fontsize=14)
+    fig.suptitle("the h2-air preset's heat-loss table", fontsize=14)
     fig.legend([h for _, h, _ in handles], [n for _, _, n in handles], loc="lower center", ncol=3)
     fig.tight_layout(rect=(0, 0.15, 1, 1))
     return fig

@@ -31,6 +31,7 @@ from chemtab.table import Provenance
 FIXTURES = Path(__file__).parent / "data" / "mallard"
 FIXTURE = FIXTURES / "fixture_fpv.h5"
 FIXTURE_F32 = FIXTURES / "fixture_fpv_f32.h5"
+FIXTURE_HEAT_LOSS = FIXTURES / "fixture_fpv_heat_loss.h5"
 
 Z = np.concatenate([[0.0], np.sort(np.random.default_rng(3).uniform(0.0, 1.0, 23)), [1.0]])
 PHI = np.random.default_rng(4).normal(size=Z.size)
@@ -157,9 +158,39 @@ def test_remap_single_flamelet_column() -> None:
     assert r.fields["F"][0].tolist() == [5.0] * 4 and r.adjustment[0] == 0.0
 
 
-@pytest.mark.parametrize("fixture", [FIXTURE, FIXTURE_F32])
+@pytest.mark.parametrize("fixture", [FIXTURE, FIXTURE_F32, FIXTURE_HEAT_LOSS])
 def test_check_accepts_mallard_fixtures(fixture: Path) -> None:
     assert mallard.check(fixture) == []
+
+
+def test_heat_loss_fixture_tag_and_lookup() -> None:
+    """Mallard's heat-loss fixture (mallard#1904) is tagged fpv and is looked up as Mallard does:
+    H_NORM from H between H_MIN and H_MAX at (Z, SZ), then LAMBDA from C between C_MIN and C_MAX at
+    (Z, SZ, H_NORM), each clipped. Its fields are multilinear in the axes, so a lookup returns the
+    formulas of its /provenance/input; the retired tag fpv-h is refused."""
+    assert mallard.pending(FIXTURE_HEAT_LOSS) == ["the heat-loss axis H_NORM"]
+    table = mallard.read(FIXTURE_HEAT_LOSS)
+    assert table.model == "fpv" and list(table.axes) == ["Z", "SZ", "H_NORM", "LAMBDA"]
+    Z, SZ, h, lam = np.random.default_rng(5).uniform(size=(4, 200))
+    H_MAX = -1e5 + 2e5 * Z
+    H_MIN = H_MAX - 3e5 * (1.0 - 0.5 * SZ)
+    C_MIN, C_MAX = 0.01 * h, (0.1 + 0.2 * Z) * (1.0 - 0.5 * SZ) * (0.5 + 0.5 * h)
+    C = C_MIN + lam * (C_MAX - C_MIN)
+    T0 = 300.0 + 1500.0 * lam * (1.0 - 0.5 * SZ) * (0.6 + 0.4 * h) + 20.0 * Z
+    H = H_MIN + h * (H_MAX - H_MIN)
+    np.testing.assert_allclose(table.lookup("T0", Z, SZ, C, H=H), T0, rtol=1e-12)
+    colder = table.lookup("T0", Z, SZ, np.full_like(Z, 1.0), H=H_MIN - 1e4)
+    np.testing.assert_allclose(colder, 300.0 + 1500.0 * (1.0 - 0.5 * SZ) * 0.6 + 20.0 * Z, rtol=1e-12)
+
+
+def test_check_refuses_the_retired_heat_loss_tag(tmp_path: Path) -> None:
+    path = tmp_path / "t.h5"
+    shutil.copy(FIXTURE_HEAT_LOSS, path)
+    with h5py.File(path, "a") as f:
+        f.attrs["model"] = "fpv-h"
+    assert mallard.check(path) == [
+        "model 'fpv-h' is retired: heat-loss tables are fpv with the axis H_NORM; regenerate the table"
+    ]
 
 
 @pytest.mark.parametrize("precision", ["float64", "float32"])

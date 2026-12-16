@@ -11,7 +11,7 @@ type, and that solves for a StateSet:
 
 stores says whether it keeps its states in a store, any_pressure whether it solves at any pressure,
 for a P axis, and heat_losses (when present and true) whether it solves the heat-loss levels of the
-fpv-h model, labeled heat_loss; premixed (when present and true) whether its states are premixed
+H_NORM axis, labeled heat_loss; premixed (when present and true) whether its states are premixed
 flames, which only the fpi model takes and the fpi model needs. SOURCES maps each type to its class.
 """
 
