@@ -30,6 +30,9 @@
   --md-typeset-a-color: #5fcfc1;
 }
 
+/* Layout: a wider grid for tables and figures, as on Mallard's site */
+.md-grid { max-width: 68rem; }
+
 .md-typeset h1,
 .md-typeset h2 {
   font-family: "Source Serif 4", Georgia, serif;
